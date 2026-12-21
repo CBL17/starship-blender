@@ -41,7 +41,7 @@ COL = {
     "asphalt": (0.38, 0.37, 0.36),
     "column": (0.54, 0.49, 0.47),  # the tower's weathered corner columns
     "mud": (0.155, 0.135, 0.13),  # dark wet tidal flat; this and the next three were read off the video
-    "pond": (0.18, 0.27, 0.37),  # shallow water that mirrors the sky
+    "pond": (0.18, 0.20, 0.25),  # shallow water that mirrors the sky
     "scrub": (0.43, 0.36, 0.26),  # brown-green marsh ridges and dune belt
     "fill": (0.90, 0.80, 0.70),  # pale graded sand around the pad
 }
