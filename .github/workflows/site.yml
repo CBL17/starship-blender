@@ -1,0 +1,37 @@
+name: site
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:            # required check: the whole scene must build from source
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.11" }
+      - run: sudo apt-get update -q && sudo apt-get install -yq libegl1 libgl1 libsm6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1
+      - run: pip install -q bpy==5.0.1
+      - run: npm ci --ignore-scripts
+        working-directory: viewer
+      - run: python scripts/build_site.py
+      - uses: actions/upload-artifact@v7      # reviewers: download, unzip, `python3 -m http.server`, open it
+        if: github.event_name == 'pull_request'
+        with: { name: viewer-preview, path: _site, retention-days: 14 }
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'push'
+        with: { path: _site }
+  deploy:           # only after a human has merged to main
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    concurrency: { group: pages, cancel-in-progress: false }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v5
