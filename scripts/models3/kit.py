@@ -8,6 +8,8 @@ import math
 import bpy
 import numpy as np
 
+import materials
+
 COL = {
     "sand": (0.55, 0.47, 0.37),
     "pipeB": (0.42, 0.36, 0.31),
@@ -17,6 +19,7 @@ COL = {
     "concD": (0.47, 0.45, 0.41),
     "concL": (0.80, 0.77, 0.71),
     "steel": (0.72, 0.74, 0.76),
+    "stainless": (0.72, 0.74, 0.76),
     "steelD": (0.36, 0.37, 0.39),
     "white": (0.88, 0.88, 0.87),
     "black": (0.055, 0.058, 0.065),
@@ -36,6 +39,10 @@ COL = {
     "blue": (0.12, 0.25, 0.5),
     "glass": (0.06, 0.08, 0.1),
     "asphalt": (0.38, 0.37, 0.36),
+    "mud": (0.17, 0.165, 0.16),  # dark wet tidal flat; this and the next three were read off the video
+    "pond": (0.18, 0.27, 0.37),  # shallow water that mirrors the sky
+    "scrub": (0.33, 0.31, 0.22),  # brown-green marsh ridges and dune belt
+    "fill": (0.66, 0.61, 0.53),  # pale graded sand around the pad
 }
 
 
@@ -52,10 +59,11 @@ class Kit:
         s.name = name
         s.d = {}
         s.T = np.eye(4)
+        s.rng = np.random.default_rng(len(name))  # part tones only: models use their own generators
         s.mat("steel")
 
     def mat(s, m):
-        s.cur = s.d.setdefault(m, [[], []])
+        s.cur = s.d.setdefault(m, [[], [], []])
         return s
 
     def frame(s, o=(0, 0, 0), yaw=0):
@@ -68,6 +76,7 @@ class Kit:
         n = len(s.cur[0])
         s.cur[0].extend(v.tolist())
         s.cur[1].extend([tuple(i + n for i in q) for q in f])
+        s.cur[2].extend([s.rng.random()] * len(v))
 
     def hexa(s, p):
         s.add(
@@ -334,7 +343,7 @@ class Kit:
         root = bpy.data.objects.new(s.name, None)
         bpy.context.scene.collection.objects.link(root)
         nf = 0
-        for m, (v, f) in s.d.items():
+        for m, (v, f, tone) in s.d.items():
             if not v:
                 continue
             me = bpy.data.meshes.new(s.name[4:] + "_" + m)
@@ -347,13 +356,8 @@ class Kit:
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
             bm.to_mesh(me)
             bm.free()
-            ma = bpy.data.materials.get(m) or bpy.data.materials.new(m)
-            ma.diffuse_color = (*COL[m], 1)
-            ma.use_nodes = True
-            b = ma.node_tree.nodes.get("Principled BSDF")
-            b.inputs["Base Color"].default_value = (*[c**1.9 * 0.95 for c in COL[m]], 1)
-            b.inputs["Roughness"].default_value = 0.75
-            me.materials.append(ma)
+            me.attributes.new(materials.TONE, "FLOAT", "POINT").data.foreach_set("value", tone)
+            me.materials.append(materials.build(m, COL))
             me.shade_smooth()
             me.set_sharp_from_angle(angle=math.radians(35))
             o = bpy.data.objects.new(me.name, me)

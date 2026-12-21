@@ -9,11 +9,11 @@ The goal is a 3D scene as close to the real place as possible. As a bonus, a cam
 ![Tank farm](docs/farm.jpg)
 
 ## Status
-Geometry is in place for the tower, launch mount, booster, tank farm, pump rows and pad. There are no textures or effects yet.
+Geometry is in place for the tower, launch mount, booster, tank farm, pump rows and pad. Surfaces are procedural (no image textures); there are no effects yet.
 
 Good places to help:
 - **Terrain:** heights and land cover come from public lidar and imagery (`scripts/make_terrain.py`); it still needs plants, tyre tracks and textures.
-- **Textures and materials** for every model.
+- **Materials:** compare `scripts/models3/materials.py` with the video, surface by surface.
 - **Hidden sides:** faces the drone never sees are inferred from satellite and aerial photos.
 - **Effects:** frost venting, deluge, exhaust and steam.
 
