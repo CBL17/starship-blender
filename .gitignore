@@ -20,5 +20,5 @@ __pycache__/
 !/work/w3/sat.json
 !/work/sat/
 /work/sat/*
-!/work/sat/coast.json
+!/work/sat/terrain.npz
 /.venv/
