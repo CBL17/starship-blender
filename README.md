@@ -15,7 +15,7 @@ Good places to help:
 - **Terrain:** heights and land cover come from public lidar and imagery (`scripts/make_terrain.py`); it still needs plants, tyre tracks and textures.
 - **Materials:** compare `scripts/models3/materials.py` with the video, surface by surface.
 - **Hidden sides:** faces the drone never sees are inferred from satellite and aerial photos.
-- **Effects:** `scripts/models3/effects.py` was matched to five frames by eye; the timing between them, the flame's detail and the steam's motion need work.
+- **Effects:** `scripts/models3/effects.py` was matched to five video frames (cloud and flame outlines measured, colours by eye). The timing between those frames, the depth of the clouds and the flicker are guesses.
 
 ## Build it
 ```bash

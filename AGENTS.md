@@ -43,8 +43,10 @@ built scene only when the hash of the whole commit matches. It proves what chang
 - Surfaces: `kit.py` has the base colours (`COL`), `materials.py` has everything else (metal, roughness, weathering, the booster's frost
   line, daylight). Blender and the viewer both read it, so tune looks there. No image textures.
 - Sky: `sky.py` has the clouds; `viewer/index.html` repeats its formula in GLSL, so change both together.
-- Effects: `effects.py` makes `GRP_effects` (vapour, spray, flame, steam) as procedural volumes. The `AMOUNT` table holds the key
-  frames; most of them are guesses. Off by default: only `look.py` adds it, for `frame=` views; `LOOK_FX=0` turns it off.
+- Effects: `effects.py` makes `GRP_effects` (vapour, spray, flame, smoke, steam) as procedural volumes. The `AMOUNT` and `WHERE` tables
+  hold the key frames; those at 1, 150, 300, 500 and 700 were read off the video, the rest are guesses. EEVEE's volumes throw no shadow
+  on surfaces, so invisible `fx_shadow_*` balls at the same places do. Off by default: only `look.py` adds it, for `frame=` views;
+  `LOOK_FX=0` turns it off. A 960x540 frame takes 25 to 40 s on a Mac; use `LOOK_SIZE=480x270` to check motion.
 - `uv run --no-sync python scripts/build3.py -- out.blend [module ...]` builds all or some models and adds the animated camera. `.blend` files are generated, never committed.
 - Camera: `work/w3/cams.json`, per frame `{Rt (world->camera 4x4), f, cx, cy, k1}` for a 960x540 image, f = 1950 px.
   Project: `p = Rt @ X`, `u = cx + f*px/(-pz)`, `v = cy - f*py/(-pz)`. Treat it as fixed: it is what the models were measured with.

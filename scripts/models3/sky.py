@@ -26,7 +26,7 @@ CLOUDS = {
         {"base": 9.6, "height": 0.8, "cell": 2.2, "cover": 0.35, "seed": 350.116, "alpha": 0.75},
         {"base": 19.0, "height": 3.0, "cell": 8.0, "cover": 0.3, "seed": 21.3, "alpha": 0.9},
     ),
-    "thin": {"turn": 12.0, "scale": (0.35, 0.9), "seed": 7.4, "alpha": 0.4},
+    "thin": {"turn": -6.0, "scale": (0.5, 1.4), "seed": 277.45, "alpha": 0.6},
     "lit": (0.93, 0.93, 0.95),
     "shade": (0.42, 0.53, 0.68),
 }
