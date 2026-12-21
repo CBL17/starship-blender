@@ -20,11 +20,12 @@ Good places to help:
 
 ## Build it
 ```bash
-cd viewer && npm ci && cd ..
-blender -b --factory-startup --python scripts/build_site.py   # Blender 5.0.1
-python3 -m http.server 8791 --directory _site                 # then open http://127.0.0.1:8791
+scripts/setup.sh                                # once per clone
+scripts/check.sh --build                        # lint, build the scene and the website
+python3 -m http.server 8791 --directory _site   # then open http://127.0.0.1:8791
 ```
-Without Blender installed: `pip install bpy==5.0.1` (Python 3.11), then `python scripts/build_site.py`.
+You need [uv](https://docs.astral.sh/uv/) and Node.js. You do **not** need Blender: setup installs it as a Python package (`bpy`, 200-350 MB).
+Works on Linux (x86-64), Windows (in Git Bash; untested) and Apple Silicon Macs (untested). There is no `bpy` for Intel Macs.
 
 ## Contribute
 People and AI agents are both welcome, through pull requests from a fork. Every PR is built automatically and must be approved by a human before it merges; merging updates the viewer. Read [AGENTS.md](AGENTS.md) first, and run `scripts/check.sh --fix` before you push.

@@ -1,7 +1,5 @@
 """Build the scene and the static website into _site/ (this is what CI runs).
-python scripts/build_site.py          with `pip install bpy==5.0.1` (Python 3.11), or
-blender -b --factory-startup --python scripts/build_site.py
-Run `npm ci` in viewer/ first."""
+uv run --no-sync python scripts/build_site.py   (run scripts/setup.sh once first)"""
 
 import os
 import runpy

@@ -1,0 +1,24 @@
+[project]
+name = "starship-blender"
+version = "0.1.0"
+description = "Metric 3D recreation of Starbase Pad 2 and the Booster 23 static fire"
+license = "MIT"
+requires-python = "==3.11.*" # the only version bpy 5.0 supports
+dependencies = [
+  "bpy==5.0.1", # Blender itself, as a Python module: no separate Blender install needed
+  "numpy",
+  "opencv-python-headless",
+  "scipy",
+]
+
+[dependency-groups]
+dev = ["ruff==0.17.8"]
+
+[tool.uv]
+package = false
+# the platforms bpy is published for (no Intel Mac)
+environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "sys_platform == 'win32'",
+]

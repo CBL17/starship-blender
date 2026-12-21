@@ -1,6 +1,6 @@
 """W3 measuring kit: video cameras, RGV photo camera, satellite.
 
-Run from the project folder; needs requirements.txt.
+Run from the project folder; uv run --no-sync python.
 """
 
 import json

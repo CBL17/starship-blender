@@ -1,4 +1,4 @@
-"""Build the W3 scene: blender -b --factory-startup --python scripts/build3.py -- out.blend [module ...]"""
+"""Build the W3 scene: uv run --no-sync python scripts/build3.py -- out.blend [module ...]"""
 
 import importlib
 import json

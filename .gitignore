@@ -21,3 +21,4 @@ __pycache__/
 !/work/sat/
 /work/sat/*
 !/work/sat/coast.json
+/.venv/
