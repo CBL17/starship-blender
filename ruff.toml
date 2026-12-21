@@ -1,0 +1,15 @@
+# Formatter and linter settings. Run scripts/check.sh before pushing.
+required-version = "==0.17.8"   # keep in step with requirements-dev.txt
+target-version = "py311"        # Blender 5.0's Python
+line-length = 110
+src = ["scripts", "scripts/models3"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4"]
+ignore = [
+  "B023", # small helper functions defined and called inside the same loop pass
+  "B905", # zip() without strict=: pairing points with their neighbours is meant to stop early
+]
+
+[lint.isort]
+known-third-party = ["bpy", "bmesh", "mathutils", "bpy_extras"]

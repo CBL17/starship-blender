@@ -5,6 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:          # a new push to a PR cancels the older run
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:            # required check: the whole scene must build from source
     runs-on: ubuntu-latest
@@ -14,6 +17,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
+      - name: Format and lint (fails fast, before the heavy installs)
+        run: pip install -q -r requirements-dev.txt && scripts/check.sh
       - run: sudo apt-get update -q && sudo apt-get install -yq libegl1 libgl1 libsm6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1
       - run: pip install -q bpy==5.0.1
       - run: npm ci --ignore-scripts
