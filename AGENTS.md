@@ -4,35 +4,54 @@
 Recreate the SpaceX drone video "Full-duration static fire with Super Heavy Booster 23" (3840x2160, 23.976 fps, 746 frames, one shot)
 as a real, metric 3D scene filmed by a moving camera. No compositing footage over the render.
 **The video is the truth.** Published Starship dimensions are starting points; if they disagree with the footage, the footage wins.
+The core of the project is the 3D scene. The camera path that recreates the shot is a bonus: do not spend effort on it, and it is not reviewed.
 Current focus: realistic geometry, then textures, then effects.
 
 ## Workflow
-1. Fork, branch, and change one thing per PR (one model or one tool).
+1. Fork, clone, run `scripts/setup.sh` once, then branch. Change one thing per PR (one model or one tool).
+   Setup installs Blender 5.0.1 as the Python package `bpy` in `.venv`; run everything with `uv run --no-sync python ...`. Do not install or look for the Blender app.
+   Keep `--no-sync`: the `bpy` package is mislabelled, so without it uv reinstalls Blender on every command and can break a job running in parallel.
+   After pulling a change to `uv.lock`, run setup again.
 2. Run the checks locally **before every push**; CI runs exactly the same ones, so do not use CI to find errors:
-   - `scripts/check.sh --fix` formats and lints the Python with Ruff (a second or two; version pinned in `requirements-dev.txt`).
+   - `scripts/check.sh --fix` formats and lints the Python with Ruff (a second or two).
    - `scripts/check.sh --build` also builds the scene and site. Use it whenever a model, a script or the viewer changed.
-   - Once per clone: `git config core.hooksPath .githooks`, so `git push` stops if formatting or linting fails.
-3. Open a PR with the template filled in: before/after images and where your numbers came from.
+   - Setup also turns on a pre-push hook that runs the quick check.
+3. Open a PR with the template filled in, including where your numbers came from. Then publish before/after renders to it (next section).
 4. A human reviews and merges. Agents must not approve or merge PRs, or change `.github/`, unless a maintainer asked for that.
 
 Never commit video frames, satellite tiles or other people's photos. Say plainly what you guessed and what you did not check.
+
+## Evidence
+GitHub does not render anything. You render on your machine and publish to the PR's **Artifacts** tab, a GitHub preview feature:
+1. Once: `gh extension install github/gh-pr-artifact`. If publishing is refused, the account may need Feature preview > Pull Request Artifacts turned on.
+2. `uv run --no-sync python scripts/evidence.py` builds `main` and your branch and compares a hash of every model. If they all match it says so and renders nothing.
+   Otherwise it renders both and writes `work/evidence/report.md`. Look at the images yourself.
+   It aims close-ups at up to 3 changed areas per model and warns about changes no image shows. For each warning, add your own view
+   or explain it in the PR; do not ignore it. Add a view with `--views "name:x,y,z,tx,ty,tz,fov"` (camera position, target, lens angle).
+3. Commit, push, open the PR, then `uv run --no-sync python scripts/evidence.py --publish <PR number>` (repeat any `--views`). Run it again after every push:
+   the report is tied to one commit.
+
+If publishing fails, say so in the PR and paste the table from `report.md`; do not commit the images.
+The report is built to give false alarms rather than miss a change: it covers shape, shading, colour, materials and loose objects, and reuses a
+built scene only when the hash of the whole commit matches. It proves what changed, not that it is right. For that, write in the PR what you compared it with and the offsets you measured
+(for example "f300: tank tops within 2 px at 960 px wide"). **Never publish video frames, satellite tiles or photos, including video-vs-render sheets.**
 
 ## Scene
 - Frame: metres, z up, origin = launch-ring axis on the ground, x right, y away from the drone. True north is not +y.
 - Models: `scripts/models3/{tower,mount,booster,farm,rackfield,leftside,ground}.py`. Each has `build()` and makes one `GRP_*` empty
   (`ground.py` makes `GRP_site`). They use the helpers in `kit.py` (`box`, `beam`, `tube`, `lathe`, `tank`, `pipe`, `truss`, `rack`, `rail`, `stair`...).
-- `scripts/build3.py -- out.blend [module ...]` builds all or some models and adds the animated camera. `.blend` files are generated, never committed.
+- `uv run --no-sync python scripts/build3.py -- out.blend [module ...]` builds all or some models and adds the animated camera. `.blend` files are generated, never committed.
 - Camera: `work/w3/cams.json`, per frame `{Rt (world->camera 4x4), f, cx, cy, k1}` for a 960x540 image, f = 1950 px.
-  Project: `p = Rt @ X`, `u = cx + f*px/(-pz)`, `v = cy - f*py/(-pz)`. Treat it as fixed; discuss camera changes in an issue first.
+  Project: `p = Rt @ X`, `u = cx + f*px/(-pz)`, `v = cy - f*py/(-pz)`. Treat it as fixed: it is what the models were measured with.
 - Sun: azimuth -112.3 deg (counter-clockwise from +x), elevation 23.2 deg, measured from tank shadows.
 - Facts to keep: the booster is 9 m wide with **three** grid fins 90 deg apart; the pit has 5 + 6 horizontal tanks.
 
 ## Checking against the video
 The video is not in the repo. Get your own copy from SpaceX's post (https://x.com/i/status/2131794819584491979) and save it as
-`reference/b23_static_fire.mp4`. You also need `ffmpeg` and `pip install -r requirements.txt`.
-- `PY=python3 scripts/round3.sh` (Linux) builds, renders untextured views to `work/w3/clay/`, and writes `work/w3/cmp_f{1,300,700}.jpg` (video | render | blend).
+`reference/b23_static_fire.mp4`. You also need `ffmpeg`. These comparisons are for your own checking; do not publish them.
+- `scripts/round3.sh` builds, renders untextured views to `work/w3/clay/`, and writes `work/w3/cmp_f{1,300,700}.jpg` (video | render | blend).
   An optional argument adds views: `"name:x,y,z,tx,ty,tz,fov ..."`.
-- `python3 scripts/cmp3.py render.jpg frame x0 y0 x1 y1 out.jpg` zooms in on a region (960-px units).
+- `uv run --no-sync python scripts/cmp3.py render.jpg frame x0 y0 x1 y1 out.jpg` zooms in on a region (960-px units).
 - `scripts/w3.py` measures: `on(frame, (u,v), axis, value)` puts a pixel on a plane; `solve(...)` triangulates from several frames; `vid(frame, X)` projects.
 - Check early, middle and late frames. A fit that only used early frames once hid a tank farm that was 29 m too deep.
 
@@ -41,4 +60,4 @@ Ruff's formatter decides layout. One statement per line, explicit imports (no `i
 A cleanup PR must not move geometry: say how you compared before and after.
 
 ## Machine safety
-Run Blender through `scripts/blender_slot.sh` on Linux: it caps memory and limits parallel jobs.
+`check.sh`, `round3.sh` and `evidence.py` already limit parallel jobs, and cap memory on Linux. Wrap other heavy commands in `scripts/slot.sh`.

@@ -1,6 +1,6 @@
 """video crop | render crop | 50% blend.
 
-cmp3.py render.jpg frame x0 y0 x1 y1 (960-px units) out.jpg [height]"""
+uv run --no-sync python scripts/cmp3.py render.jpg frame x0 y0 x1 y1 (960-px units) out.jpg [height]"""
 
 import sys
 

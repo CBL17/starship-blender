@@ -15,15 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: actions/setup-python@v7
-        with: { python-version: "3.11" }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
       - name: Format and lint (fails fast, before the heavy installs)
-        run: pip install -q -r requirements-dev.txt && scripts/check.sh
+        run: scripts/check.sh
       - run: sudo apt-get update -q && sudo apt-get install -yq libegl1 libgl1 libsm6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1
-      - run: pip install -q bpy==5.0.1
-      - run: npm ci --ignore-scripts
-        working-directory: viewer
-      - run: python scripts/build_site.py
+      - run: scripts/setup.sh
+      - run: scripts/check.sh --build
       - uses: actions/upload-artifact@v7      # reviewers: download, unzip, `python3 -m http.server`, open it
         if: github.event_name == 'pull_request'
         with: { name: viewer-preview, path: _site, retention-days: 14 }

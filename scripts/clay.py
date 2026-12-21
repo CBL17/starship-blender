@@ -1,5 +1,6 @@
 """Clay (untextured, cavity-shaded Workbench) renders from free viewpoints, for judging geometry.
-blender -b work/scene_w3.blend --python scripts/clay.py -- out_dir name:x,y,z,tx,ty,tz,fov[:GRP_a+GRP_b] ...
+uv run --no-sync python scripts/clay.py -- work/scene_w3.blend out_dir view ...
+view = name:x,y,z,tx,ty,tz,fov[:GRP_a+GRP_b]
 name:frame=N renders the video camera at frame N. Optional last field shows only those groups (+ terrain)."""
 
 import math
@@ -10,6 +11,8 @@ import bpy
 from mathutils import Vector
 
 a = sys.argv[sys.argv.index("--") + 1 :]
+if a[0].endswith(".blend"):
+    bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a.pop(0)))
 out = a[0]
 os.makedirs(out, exist_ok=True)
 sc = bpy.context.scene

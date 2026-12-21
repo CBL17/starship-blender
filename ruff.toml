@@ -1,5 +1,5 @@
 # Formatter and linter settings. Run scripts/check.sh before pushing.
-required-version = "==0.17.8"   # keep in step with requirements-dev.txt
+required-version = "==0.17.8" # keep in step with pyproject.toml
 target-version = "py311"        # Blender 5.0's Python
 line-length = 110
 src = ["scripts", "scripts/models3"]
