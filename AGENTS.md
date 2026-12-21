@@ -24,7 +24,8 @@ Never commit video frames, satellite tiles or other people's photos. Say plainly
 GitHub does not render anything. You render on your machine and publish to the PR's **Artifacts** tab, a GitHub preview feature:
 1. Once: `gh extension install github/gh-pr-artifact`. If publishing is refused, the account may need Feature preview > Pull Request Artifacts turned on.
 2. `uv run --no-sync python scripts/evidence.py` builds `main` and your branch, renders both, and writes `work/evidence/report.md`. Look at the images yourself.
-   Add close-ups of what you changed: `--views "name:x,y,z,tx,ty,tz,fov"` (camera position, target, lens angle).
+   It aims close-ups at up to 3 changed areas per model and warns about changes no image shows. For each warning, add your own view
+   or explain it in the PR; do not ignore it. Add a view with `--views "name:x,y,z,tx,ty,tz,fov"` (camera position, target, lens angle).
 3. Commit, push, open the PR, then `uv run --no-sync python scripts/evidence.py --publish <PR number>` (repeat any `--views`). Run it again after every push:
    the report is tied to one commit.
 
