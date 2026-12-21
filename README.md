@@ -1,7 +1,7 @@
 # starship-blender
 
 A metric 3D recreation, in Blender, of Starbase Pad 2 during the full-duration static fire of Super Heavy Booster 23.
-The end goal is to match the original drone video (746 frames, one continuous shot) pixel for pixel, using a real 3D scene and a camera move alone.
+The goal is a 3D scene as close to the real place as possible. As a bonus, a camera move recreates the original drone video (746 frames, one continuous shot).
 
 **[Open the 3D viewer](https://cbl17.github.io/starship-blender/)**
 
@@ -14,7 +14,6 @@ Geometry is in place for the tower, launch mount, booster, tank farm, pump rows 
 Good places to help:
 - **Terrain:** a flat sheet with rough ponds; the real place has tidal channels, vegetation and dunes.
 - **Textures and materials** for every model.
-- **Late camera:** by frame 700 the booster top sits about 16 px (at 960 px wide) too high.
 - **Hidden sides:** faces the drone never sees are inferred from satellite and aerial photos.
 - **Effects:** frost venting, deluge, exhaust and steam.
 

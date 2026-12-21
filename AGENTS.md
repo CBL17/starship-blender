@@ -4,6 +4,7 @@
 Recreate the SpaceX drone video "Full-duration static fire with Super Heavy Booster 23" (3840x2160, 23.976 fps, 746 frames, one shot)
 as a real, metric 3D scene filmed by a moving camera. No compositing footage over the render.
 **The video is the truth.** Published Starship dimensions are starting points; if they disagree with the footage, the footage wins.
+The core of the project is the 3D scene. The camera path that recreates the shot is a bonus: do not spend effort on it, and it is not reviewed.
 Current focus: realistic geometry, then textures, then effects.
 
 ## Workflow
@@ -23,14 +24,16 @@ Never commit video frames, satellite tiles or other people's photos. Say plainly
 ## Evidence
 GitHub does not render anything. You render on your machine and publish to the PR's **Artifacts** tab, a GitHub preview feature:
 1. Once: `gh extension install github/gh-pr-artifact`. If publishing is refused, the account may need Feature preview > Pull Request Artifacts turned on.
-2. `uv run --no-sync python scripts/evidence.py` builds `main` and your branch, renders both, and writes `work/evidence/report.md`. Look at the images yourself.
+2. `uv run --no-sync python scripts/evidence.py` builds `main` and your branch and compares a hash of every model. If they all match it says so and renders nothing.
+   Otherwise it renders both and writes `work/evidence/report.md`. Look at the images yourself.
    It aims close-ups at up to 3 changed areas per model and warns about changes no image shows. For each warning, add your own view
    or explain it in the PR; do not ignore it. Add a view with `--views "name:x,y,z,tx,ty,tz,fov"` (camera position, target, lens angle).
 3. Commit, push, open the PR, then `uv run --no-sync python scripts/evidence.py --publish <PR number>` (repeat any `--views`). Run it again after every push:
    the report is tied to one commit.
 
 If publishing fails, say so in the PR and paste the table from `report.md`; do not commit the images.
-The report proves what changed, not that it is right. For that, write in the PR what you compared it with and the offsets you measured
+The report is built to give false alarms rather than miss a change: it covers shape, shading, colour, materials and loose objects, and reuses a
+built scene only when the hash of the whole commit matches. It proves what changed, not that it is right. For that, write in the PR what you compared it with and the offsets you measured
 (for example "f300: tank tops within 2 px at 960 px wide"). **Never publish video frames, satellite tiles or photos, including video-vs-render sheets.**
 
 ## Scene
@@ -39,7 +42,7 @@ The report proves what changed, not that it is right. For that, write in the PR 
   (`ground.py` makes `GRP_site`). They use the helpers in `kit.py` (`box`, `beam`, `tube`, `lathe`, `tank`, `pipe`, `truss`, `rack`, `rail`, `stair`...).
 - `uv run --no-sync python scripts/build3.py -- out.blend [module ...]` builds all or some models and adds the animated camera. `.blend` files are generated, never committed.
 - Camera: `work/w3/cams.json`, per frame `{Rt (world->camera 4x4), f, cx, cy, k1}` for a 960x540 image, f = 1950 px.
-  Project: `p = Rt @ X`, `u = cx + f*px/(-pz)`, `v = cy - f*py/(-pz)`. Treat it as fixed; discuss camera changes in an issue first.
+  Project: `p = Rt @ X`, `u = cx + f*px/(-pz)`, `v = cy - f*py/(-pz)`. Treat it as fixed: it is what the models were measured with.
 - Sun: azimuth -112.3 deg (counter-clockwise from +x), elevation 23.2 deg, measured from tank shadows.
 - Facts to keep: the booster is 9 m wide with **three** grid fins 90 deg apart; the pit has 5 + 6 horizontal tanks.
 

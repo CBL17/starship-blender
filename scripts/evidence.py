@@ -5,18 +5,24 @@ uv run --no-sync python scripts/evidence.py [options]
     --views "name:x,y,z,tx,ty,tz,fov ..."    add your own close-ups
     --publish 12    also publish to the Artifacts tab of PR 12
 
-Finds which faces changed, aims close-ups at them, and warns about changes that no image shows.
+Rule: a false alarm is fine, a missed change is not. So a built scene is only reused when the hash of every
+tracked file in its commit, of the recording script and of the Blender version all match.
+
+If every model hash matches, it says so and renders nothing. Otherwise it finds which faces changed, aims
+close-ups at them, and warns about changes that no image shows.
 Writes work/evidence/report.md and images. Renders show only our own models: never add video frames,
 satellite tiles or photos. Publishing needs `gh extension install github/gh-pr-artifact`.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from importlib.metadata import version
 
 import cv2
 import numpy as np
@@ -26,6 +32,14 @@ from scipy.spatial import cKDTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = "work/evidence"
+CACHE = "work/evidence_cache"
+KEEP = 6  # built scenes to keep, about 10 MB each
+REST = "everything else"  # same as in evidence_worker.py
+UPGRADE_WARNING = (
+    "**Package versions** changed. Both sides were built with the versions installed now, "
+    "so differences caused by an upgrade are not shown."
+)
+CANNOT_CHANGE_SCENE = ("docs/", "viewer/", ".github/", ".githooks/", "LICENSE", ".gitignore")
 CELL = 8.0  # changed faces closer than about this many metres count as one area
 MAX_AREAS = 3  # close-ups per model
 FRAMES = ["f1:frame=1", "f300:frame=300", "f700:frame=700"]
@@ -62,8 +76,58 @@ def workers(tmp, jobs):
         sys.exit(1)
 
 
-def pick_views(base):
-    changed = run("git", "diff", "--name-only", base, "--", "scripts").splitlines()
+def changed_files(base):
+    """Everything that differs from base, including uncommitted and new files."""
+    new = run("git", "ls-files", "--others", "--exclude-standard")
+    return run("git", "diff", "--name-only", base).splitlines() + new.splitlines()
+
+
+def build_scenes(tmp, sides):
+    """Return the folder of each side's built scene. sides: name -> commit, or None for the working folder."""
+    folders, jobs, trees = {}, [], []
+    with open("scripts/evidence_worker.py", "rb") as f:
+        recorder = f.read()
+    for side, commit in sides.items():
+        if commit is None:
+            folders[side] = f"{tmp}/built-{side}"
+            jobs.append(["build", ROOT, folders[side]])
+            continue
+        tree = run("git", "rev-parse", commit + "^{tree}")
+        key = f"{tree} {version('bpy')} {version('numpy')} {sys.platform}"
+        key = hashlib.sha256(key.encode() + recorder).hexdigest()[:24]
+        folders[side] = f"{ROOT}/{CACHE}/{key}"
+        if os.path.exists(folders[side]):
+            os.utime(folders[side])
+        elif not any(job[2] == f"{tmp}/new-{key}" for job in jobs):
+            # build from a clean checkout, so ignored local files cannot leak in
+            trees.append(f"{tmp}/tree-{side}")
+            run("git", "worktree", "add", "--detach", trees[-1], commit)
+            jobs.append(["build", trees[-1], f"{tmp}/new-{key}"])
+    try:
+        for _, _, out in jobs:
+            os.makedirs(out)
+        workers(tmp, jobs)
+    finally:
+        for tree in trees:
+            run("git", "worktree", "remove", "--force", tree)
+    os.makedirs(CACHE, exist_ok=True)
+    for _, _, out in jobs:
+        if "/new-" in out:  # copy, then rename, so an interrupted run never leaves half a scene
+            final = f"{ROOT}/{CACHE}/{out.rsplit('/new-', 1)[1]}"
+            part = f"{final}.{os.getpid()}"
+            shutil.copytree(out, part)
+            try:
+                os.rename(part, final)
+            except OSError:  # another run stored the same scene first
+                shutil.rmtree(part)
+    kept = sorted(os.scandir(CACHE), key=lambda e: e.stat().st_mtime, reverse=True)
+    for old in kept[KEEP:]:
+        shutil.rmtree(old.path, ignore_errors=True)
+    print(f"Built {len(jobs)} scenes, reused {len(sides) - len(jobs)}")
+    return folders
+
+
+def pick_views(changed):
     names = {os.path.basename(p)[:-3] for p in changed if p.startswith("scripts/models3/")}
     if names - set(VIEWS):  # kit.py or a new file: anything may have moved
         names = set(VIEWS)
@@ -80,10 +144,10 @@ def only_in(a, b):
     return a[~np.isin(*keys)]
 
 
-def find_areas(tmp, changed):
+def find_areas(built, changed):
     """Group the added, removed and moved faces of each changed model into areas, largest first."""
-    old, new = np.load(f"{tmp}/before/faces.npz"), np.load(f"{tmp}/after/faces.npz")
-    none, areas, skipped = np.empty((0, 11), "f"), [], {}
+    old, new = (np.load(f"{built[side]}/faces.npz") for side in ("before", "after"))
+    none, areas, skipped = np.empty((0, 13), "f"), [], {}
     for group in changed:
         a, b = (x[group] if group in x else none for x in (old, new))
         removed, added = only_in(a, b)[:, :3], only_in(b, a)[:, :3]
@@ -117,7 +181,7 @@ def find_areas(tmp, changed):
     return areas, skipped
 
 
-def aim(tmp, areas):
+def aim(tmp, built, areas):
     """Fill in the camera ("view") and visible share ("seen") of every area."""
     jobs = []
     for side in ("before", "after"):
@@ -126,7 +190,7 @@ def aim(tmp, areas):
             with open(f"{tmp}/{side}/areas.json", "w") as f:
                 json.dump(mine, f)
             jobs.append((side, mine))
-    workers(tmp, [["aim", f"{tmp}/{side}", f"{tmp}/{side}/areas.json"] for side, _ in jobs])
+    workers(tmp, [["aim", f"{built[side]}/scene.blend", f"{tmp}/{side}"] for side, _ in jobs])
     for side, mine in jobs:
         with open(f"{tmp}/{side}/aimed.json") as f:
             for area, found in zip(mine, json.load(f)):
@@ -134,9 +198,10 @@ def aim(tmp, areas):
 
 
 def compare(tmp, name):
-    """Write a before | after sheet. Returns the share of pixels that visibly changed, in percent."""
+    """Write a before | after sheet. Returns the percent of pixels that differ at all, and clearly."""
     a, b = (cv2.imread(f"{tmp}/{side}/{name}.jpg") for side in ("before", "after"))
-    share = float((np.abs(a.astype(int) - b).max(2) > 12).mean() * 100)
+    difference = np.abs(a.astype(int) - b).max(2)
+    share = float((difference > 0).mean() * 100), float((difference > 12).mean() * 100)
     for image, label in ((a, "BEFORE"), (b, "AFTER")):
         cv2.rectangle(image, (0, 0), (190, 46), (0, 0, 0), -1)
         cv2.putText(image, label, (12, 34), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 2)
@@ -149,17 +214,29 @@ def find_warnings(changed, areas, skipped, shares):
     for group in changed:
         mine = [a for a in areas if a["group"] == group]
         if not mine:
-            warnings.append(f"**{group}** changed, but no face moved: only its mesh structure differs.")
+            what = "the world, lights or loose objects" if group == REST else "its structure"
+            warnings.append(f"**{group}** changed, but no face did. Look for a change in {what}.")
         for a in mine:
-            if not a["seen"] or shares[a["name"]] == 0:
+            if not a["seen"] or shares[a["name"]][1] == 0:
                 x, y, z = (round(v, 1) for v in a["center"])
                 warnings.append(
                     f"**{group}**: {a['faces']} changed faces near ({x}, {y}, {z}) are not visible in their "
-                    "close-up. They may be hidden inside or behind something."
+                    "close-up. They may be hidden, or differ only in material settings, "
+                    "which these plain renders do not show."
                 )
         if skipped.get(group):
             warnings.append(f"**{group}**: {skipped[group]} more changed areas have no close-up.")
     return warnings
+
+
+def write_short_report(base, head, dirty, reason, warnings):
+    """Nothing changed, so there is nothing to render."""
+    text = f"## No model changed\nBase `{base[:10]}`, this change `{head[:10]}`"
+    text += f"{' **plus uncommitted edits**' if dirty else ''}: {reason}. No images were rendered.\n"
+    text += "".join(f"\n- {w}\n" for w in warnings)
+    with open(f"{OUT}/report.md", "w") as f:
+        f.write(text)
+    print(f"No model changed: {reason}. Nothing rendered.")
 
 
 def write_report(base, head, dirty, old, new, areas, warnings, shares):
@@ -179,10 +256,10 @@ def write_report(base, head, dirty, old, new, areas, warnings, shares):
         a, b = a or {"faces": 0, "size": "-"}, b or {"faces": 0, "size": "-"}
         cells = [f"{a[k]}" if a[k] == b[k] else f"{a[k]} → {b[k]}" for k in ("faces", "size")]
         lines.append(f"| {g} | {state} | {cells[0]} | {cells[1]} |")
-    shown = [n for n, s in shares.items() if s > 0]
+    shown = [n for n, s in shares.items() if s[0] > 0]
     about = {a["name"]: a for a in areas}
     for n in sorted(shown, key=lambda n: n not in about):  # automatic close-ups first
-        lines += ["", f"### {n} ({shares[n]:.2f}% of pixels changed)"]
+        lines += ["", f"### {n} ({shares[n][0]:.2f}% of pixels differ, {shares[n][1]:.2f}% clearly)"]
         if n in about:
             a = about[n]
             x, y, z = (round(v, 1) for v in a["center"])
@@ -190,7 +267,7 @@ def write_report(base, head, dirty, old, new, areas, warnings, shares):
         lines.append(f"![{n}, before and after](./{n}.jpg)")
     same = [n for n in shares if n not in shown]
     if same:
-        lines += ["", "No visible change in: " + ", ".join(same) + "."]
+        lines += ["", "Identical images: " + ", ".join(same) + "."]
     with open(f"{OUT}/report.md", "w") as f:
         f.write("\n".join(lines) + "\n")
     return shown
@@ -217,29 +294,37 @@ def main():
     args = p.parse_args()
     os.chdir(ROOT)
     base, head = run("git", "merge-base", args.base, "HEAD"), run("git", "rev-parse", "HEAD")
-    dirty = bool(run("git", "status", "--porcelain", "--", "scripts", "work/w3", "work/sat"))
-    views = pick_views(base) + args.views.split()
+    dirty = bool(run("git", "status", "--porcelain"))
+    files = changed_files(base)
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
+    upgrade = {"uv.lock", "pyproject.toml", ".python-version"} & set(files)
+    if all(f.endswith(".md") or f.startswith(CANNOT_CHANGE_SCENE) for f in files) and not args.views:
+        write_short_report(base, head, dirty, "only documentation, website or GitHub files changed", [])
+        if args.publish:
+            publish(args.publish, head, dirty, [])
+        return
+    warnings = [UPGRADE_WARNING] if upgrade else []
     with tempfile.TemporaryDirectory() as tmp:
-        sides = {"before": f"{tmp}/base", "after": ROOT}
-        run("git", "worktree", "add", "--detach", f"{tmp}/base", base)
-        try:
-            for side in sides:
-                os.makedirs(f"{tmp}/{side}")
-            workers(tmp, [["build", repo, f"{tmp}/{side}", *views] for side, repo in sides.items()])
-        finally:
-            run("git", "worktree", "remove", "--force", f"{tmp}/base")
-        old, new = (json.load(open(f"{tmp}/{side}/stats.json")) for side in sides)
+        built = build_scenes(tmp, {"before": base, "after": None if dirty else head})
+        scenes = {side: f"{folder}/scene.blend" for side, folder in built.items()}
+        for side in built:
+            os.makedirs(f"{tmp}/{side}")
+        old, new = (json.load(open(f"{folder}/stats.json")) for folder in built.values())
         changed = [g for g in sorted(old.keys() | new.keys()) if old.get(g) != new.get(g)]
-        areas, skipped = find_areas(tmp, changed)
+        if not changed and not args.views:
+            write_short_report(base, head, dirty, f"all {len(new)} model hashes match", warnings)
+            if args.publish:
+                publish(args.publish, head, dirty, [])
+            return
+        views = pick_views(files) + args.views.split()
+        areas, skipped = find_areas(built, changed)
         if areas:
-            aim(tmp, areas)
-            close = [f"{a['name']}:{a['view']}" for a in areas]
-            workers(tmp, [["render", f"{tmp}/{side}", *close] for side in sides])
-            views += close
+            aim(tmp, built, areas)
+        views += [f"{a['name']}:{a['view']}" for a in areas]
+        workers(tmp, [["render", scenes[side], f"{tmp}/{side}", *views] for side in built])
         shares = {n: compare(tmp, n) for n in (v.split(":")[0] for v in views)}
-    warnings = find_warnings(changed, areas, skipped, shares)
+    warnings += find_warnings(changed, areas, skipped, shares)
     shown = write_report(base, head, dirty, old, new, areas, warnings, shares)
     print(f"Wrote {OUT}/report.md: {len(changed)} changed models, {len(shown)} views with changes")
     for w in warnings:
