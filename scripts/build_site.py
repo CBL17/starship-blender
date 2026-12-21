@@ -23,7 +23,7 @@ if mb > 60:
     raise SystemExit(f"w3.glb is {mb:.0f} MB; keep it under 60 MB so the viewer loads quickly")
 shutil.rmtree("_site", ignore_errors=True)
 os.makedirs("_site")
-for f in ("index.html", "w3.glb", "w3.json"):
+for f in ("index.html", "fly.js", "w3.glb", "w3.json"):
     shutil.copy("viewer/" + f, "_site/")
 T = "node_modules/three/"
 shutil.copytree("viewer/" + T + "build", "_site/" + T + "build")
