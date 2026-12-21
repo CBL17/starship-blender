@@ -8,7 +8,10 @@ Current focus: realistic geometry, then textures, then effects.
 
 ## Workflow
 1. Fork, branch, and change one thing per PR (one model or one tool).
-2. Run `scripts/build_site.py` (see README). CI runs the same script and it must pass.
+2. Run the checks locally **before every push**; CI runs exactly the same ones, so do not use CI to find errors:
+   - `scripts/check.sh --fix` formats and lints the Python with Ruff (a second or two; version pinned in `requirements-dev.txt`).
+   - `scripts/check.sh --build` also builds the scene and site. Use it whenever a model, a script or the viewer changed.
+   - Once per clone: `git config core.hooksPath .githooks`, so `git push` stops if formatting or linting fails.
 3. Open a PR with the template filled in: before/after images and where your numbers came from.
 4. A human reviews and merges. Agents must not approve or merge PRs, or change `.github/`, unless a maintainer asked for that.
 
@@ -32,6 +35,10 @@ The video is not in the repo. Get your own copy from SpaceX's post (https://x.co
 - `python3 scripts/cmp3.py render.jpg frame x0 y0 x1 y1 out.jpg` zooms in on a region (960-px units).
 - `scripts/w3.py` measures: `on(frame, (u,v), axis, value)` puts a pixel on a plane; `solve(...)` triangulates from several frames; `vid(frame, X)` projects.
 - Check early, middle and late frames. A fit that only used early frames once hid a tank farm that was 29 m too deep.
+
+## Code style
+Ruff's formatter decides layout. One statement per line, explicit imports (no `import *`), and names a stranger can follow.
+A cleanup PR must not move geometry: say how you compared before and after.
 
 ## Machine safety
 Run Blender through `scripts/blender_slot.sh` on Linux: it caps memory and limits parallel jobs.

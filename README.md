@@ -27,7 +27,7 @@ python3 -m http.server 8791 --directory _site                 # then open http:/
 Without Blender installed: `pip install bpy==5.0.1` (Python 3.11), then `python scripts/build_site.py`.
 
 ## Contribute
-People and AI agents are both welcome, through pull requests from a fork. Every PR is built automatically and must be approved by a human before it merges; merging updates the viewer. Read [AGENTS.md](AGENTS.md) first.
+People and AI agents are both welcome, through pull requests from a fork. Every PR is built automatically and must be approved by a human before it merges; merging updates the viewer. Read [AGENTS.md](AGENTS.md) first, and run `scripts/check.sh --fix` before you push.
 
 ## License
 [MIT](LICENSE) for the code and models in this repo. By opening a PR you agree to license your contribution the same way.
