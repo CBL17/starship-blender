@@ -234,15 +234,18 @@ def pit(K):
         for i in range(6):
             c = a + (b - a) * (i + 0.24) / 5.45
             K.beam(c - UP * 0.95, c, 0.12)
-    # white return pipes: up from the wall, elbow at the top, into the first tank of bank B
+    # white return pipes: two twins run low from the wall, arch over at about 8.7 m, then dive to a low run
+    # under the nearest tank of each bank. Shape from two aerials, arch height and place from the video.
     K.mat("white")
-    K.pipe([(40.5, 67.2, 1.2), (37.0, 77.9, 9.0), (39.0, 79.8, 8.3)], 0.65, 18, 1.7)
-    K.pipe([(41.6, 71.0, 1.6), (38.4, 79.7, 8.6), (43.0, 82.3, 7.4), (44.0, 82.6, 5.6)], 0.65, 18, 1.7)
-    K.pipe([(43.6, 71.6, 2.5), (41.0, 83.0, 2.5), (43.2, 83.9, 3.0)], 0.5, 14, 2)
-    for x, y, z in ((40.5, 67.2, 1.2), (41.6, 71.0, 1.6)):
-        K.tube((x, y, 0), (x, y, z + 0.4), 0.72, 16)
-        K.mat("steel").tube((x, y, z - 0.3), (x, y, z - 0.1), 0.95, 16)
-        K.mat("white")
+    for east, north, dive, tank in (
+        (0, 0, (34.75, 83.4, 1.8), (31.9, 82.6)),
+        (1.8, 1.3, (36.9, 84.5, 2.7), (43.5, 86.2)),
+    ):
+        arch = [(39.7, 64.6, 2.3), (37.5, 72.2, 2.3), (36.7, 77.3, 8.7), (36.5, 77.9, 8.7)]
+        arch = [(x + east, y + north, z) for x, y, z in arch]
+        K.pipe([*arch, dive, (*tank, dive[2]), (*tank, 3.6)], 0.7, 20, 2.6)
+    # third, thinner pipe: stays low beside the first tank of bank B and turns under it
+    K.pipe([(44.8, 65.8, 2.25), (40.65, 82.6, 2.25), (43.6, 84.6, 2.25), (43.6, 84.6, 3.6)], 0.55, 16, 3)
     # valve skids and grey bottles
     for x, y, yaw, m in (
         (33.2, 97.0, 11, "red"),
