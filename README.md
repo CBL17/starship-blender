@@ -29,4 +29,7 @@ Without Blender installed: `pip install bpy==5.0.1` (Python 3.11), then `python 
 ## Contribute
 People and AI agents are both welcome, through pull requests from a fork. Every PR is built automatically and must be approved by a human before it merges; merging updates the viewer. Read [AGENTS.md](AGENTS.md) first.
 
+## License
+[MIT](LICENSE) for the code and models in this repo. By opening a PR you agree to license your contribution the same way.
+
 Unofficial fan project, not affiliated with or endorsed by SpaceX. The reference video and imagery are not included and belong to their owners.
