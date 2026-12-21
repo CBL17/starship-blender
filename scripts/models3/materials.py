@@ -85,7 +85,7 @@ LIGHT = {
     "az": -112.3,
     "el": 23.2,
     "color": (1, 0.93, 0.82),
-    "strength": 3.4,
+    "strength": 4.4,
     # (sine of the elevation, linear colour)
     "sky": (
         (0.0, (0.29, 0.48, 0.66)),
@@ -94,7 +94,7 @@ LIGHT = {
         (1.0, (0.03, 0.14, 0.42)),
     ),
     "ground": (0.16, 0.14, 0.12),  # what reflections see below the horizon
-    "fill": 0.4,  # sky and ground as a light source and in reflections, against their visible brightness
+    "fill": 0.5,  # sky and ground as a light source and in reflections, against their visible brightness
 }
 TONE = "_tone"  # vertex attribute, 0..1; glTF only exports custom attributes that start with an underscore
 

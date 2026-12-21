@@ -30,19 +30,20 @@ COL = {
     "tan": (0.66, 0.56, 0.43),
     "grey": (0.60, 0.61, 0.62),
     "roof": (0.34, 0.37, 0.40),
-    "pad": (0.60, 0.58, 0.54),
-    "soil": (0.42, 0.36, 0.28),
+    "pad": (0.78, 0.75, 0.71),
+    "soil": (0.54, 0.41, 0.31),
     "grass": (0.30, 0.33, 0.19),
-    "sea": (0.06, 0.18, 0.28),
+    "sea": (0.055, 0.23, 0.40),
     "beach": (0.74, 0.69, 0.58),
     "yellow": (0.75, 0.55, 0.1),
     "blue": (0.12, 0.25, 0.5),
     "glass": (0.06, 0.08, 0.1),
     "asphalt": (0.38, 0.37, 0.36),
-    "mud": (0.17, 0.165, 0.16),  # dark wet tidal flat; this and the next three were read off the video
+    "column": (0.54, 0.49, 0.47),  # the tower's weathered corner columns
+    "mud": (0.155, 0.135, 0.13),  # dark wet tidal flat; this and the next three were read off the video
     "pond": (0.18, 0.27, 0.37),  # shallow water that mirrors the sky
-    "scrub": (0.33, 0.31, 0.22),  # brown-green marsh ridges and dune belt
-    "fill": (0.66, 0.61, 0.53),  # pale graded sand around the pad
+    "scrub": (0.43, 0.36, 0.26),  # brown-green marsh ridges and dune belt
+    "fill": (0.90, 0.80, 0.70),  # pale graded sand around the pad
 }
 
 

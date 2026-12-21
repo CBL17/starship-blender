@@ -20,7 +20,7 @@ def build():
     # columns (box sections with splice plates)
     for x in (-W, W - CW):
         for y in (0, DP - CW):
-            K.mat("steel").box((x, y, base), (x + CW, y + CW, top - 0.6))
+            K.mat("column").box((x, y, base), (x + CW, y + CW, top - 0.6))
             K.mat("steelD")
             for z in lev[2::3]:
                 K.box((x - 0.04, y - 0.04, z + 1.2), (x + CW + 0.04, y + CW + 0.04, z + 1.5))
