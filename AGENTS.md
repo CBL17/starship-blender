@@ -42,6 +42,9 @@ built scene only when the hash of the whole commit matches. It proves what chang
   (`ground.py` makes `GRP_site`). They use the helpers in `kit.py` (`box`, `beam`, `tube`, `lathe`, `tank`, `pipe`, `truss`, `rack`, `rail`, `stair`...).
 - Surfaces: `kit.py` has the base colours (`COL`), `materials.py` has everything else (metal, roughness, weathering, the booster's frost
   line, daylight). Blender and the viewer both read it, so tune looks there. No image textures.
+- Sky: `sky.py` has the clouds; `viewer/index.html` repeats its formula in GLSL, so change both together.
+- Effects: `effects.py` makes `GRP_effects` (vapour, spray, flame, steam) as procedural volumes. The `AMOUNT` table holds the key
+  frames; most of them are guesses. Off by default: only `look.py` adds it, for `frame=` views; `LOOK_FX=0` turns it off.
 - `uv run --no-sync python scripts/build3.py -- out.blend [module ...]` builds all or some models and adds the animated camera. `.blend` files are generated, never committed.
 - Camera: `work/w3/cams.json`, per frame `{Rt (world->camera 4x4), f, cx, cy, k1}` for a 960x540 image, f = 1950 px.
   Project: `p = Rt @ X`, `u = cx + f*px/(-pz)`, `v = cy - f*py/(-pz)`. Treat it as fixed: it is what the models were measured with.
@@ -53,7 +56,7 @@ The video is not in the repo. Get your own copy from SpaceX's post (https://x.co
 `reference/b23_static_fire.mp4`. You also need `ffmpeg`. These comparisons are for your own checking; do not publish them.
 - `scripts/round3.sh` builds, renders untextured views to `work/w3/clay/`, and writes `work/w3/cmp_f{1,300,700}.jpg` (video | render | blend).
   An optional argument adds views: `"name:x,y,z,tx,ty,tz,fov ..."`.
-- `uv run --no-sync python scripts/look.py -- work/scene_w3.blend out_dir f1:frame=1 name:x,y,z,tx,ty,tz,fov` renders the materials in daylight.
+- `uv run --no-sync python scripts/look.py -- work/scene_w3.blend out_dir f1:frame=1 name:x,y,z,tx,ty,tz,fov` renders the materials in daylight, with effects in `frame=` views.
 - `uv run --no-sync python scripts/cmp3.py render.jpg frame x0 y0 x1 y1 out.jpg` zooms in on a region (960-px units).
 - `scripts/w3.py` measures: `on(frame, (u,v), axis, value)` puts a pixel on a plane; `solve(...)` triangulates from several frames; `vid(frame, X)` projects.
 - Check early, middle and late frames. A fit that only used early frames once hid a tank farm that was 29 m too deep.
