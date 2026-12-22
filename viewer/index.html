@@ -31,7 +31,7 @@
   <label id="vidrow">Video frame 1 overlay <input type="range" id="vid" min="0" max="1" step="0.05" value="0"></label>
   <label><input type="checkbox" id="lockfov" checked> Lock lens to the video (f = <span id="flabel">1823</span> px)</label>
   <h3>Shading</h3>
-  <label style="display:none"><input type="checkbox" id="tex" checked> Video textures</label>
+  <label><input type="checkbox" id="vary" checked> Weathering (procedural)</label>
   <label><input type="checkbox" id="wire"> Wireframe</label>
   <h3>Models</h3>
   <div id="groups"></div>
@@ -43,7 +43,7 @@
 </details>
 <script>if (innerWidth < 800) document.getElementById("panel").open = false;</script>
 <div id="hud"></div>
-<div id="loading">Loading scene (11 MB)…</div>
+<div id="loading">Loading scene (13 MB)…</div>
 
 <script type="importmap">
 { "imports": { "three": "./node_modules/three/build/three.module.js",
@@ -89,130 +89,173 @@ function goHome() {
   camera.quaternion.copy(homeQuat);   // OrbitControls re-aims via lookAt (drops roll); restore exact roll
 }
 
-// lights (sun from look.py)
-const az = meta.sun.az * Math.PI / 180, el = meta.sun.el * Math.PI / 180;
-const sun = new THREE.DirectionalLight(new THREE.Color(...meta.sun.color), 2.4);
+// lights (LIGHT in scripts/models3/materials.py)
+const L = meta.light, az = L.az * Math.PI / 180, el = L.el * Math.PI / 180;
+const sun = new THREE.DirectionalLight(new THREE.Color(...L.color), L.strength);
 sun.position.copy(b2t(Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)).multiplyScalar(1000));
 sun.castShadow = true; sun.shadow.mapSize.set(8192, 8192); const sc_ = sun.shadow.camera;
 sc_.left = sc_.bottom = -210; sc_.right = sc_.top = 210; sc_.near = 200; sc_.far = 2200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.08;
 sun.target.position.copy(b2t(30, 70, 20)); sun.position.add(sun.target.position); scene.add(sun.target);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 scene.add(sun);
-scene.add(new THREE.HemisphereLight(0xbfd4ee, 0x6b5f4f, 1.0));
 
-// textures
-const tl = new THREE.TextureLoader();
-const maxAniso = renderer.capabilities.getMaxAnisotropy();
-function tex(name, flipY) {
-  return new Promise(res => tl.load("tex/" + name + ".png", t => {
-    t.colorSpace = THREE.SRGBColorSpace; t.flipY = flipY; t.anisotropy = maxAniso;
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; res(t);
-  }));
-}
-const texOn = { value: 1.0 };
-const gNear = new THREE.Texture(), gFar = gNear, gSky = gNear, gWide = gNear, atl = [];
-const atlas = Object.fromEntries(meta.atlases.map((a, i) => [a, atl[i]]));
+const f1 = x => Number(x).toFixed(5), v3 = a => `vec3(${a.map(f1).join(", ")})`;   // numbers as GLSL
 
-// sky dome: azimuth/elevation lookup into sky_hi.png, gradient where never seen
-const S = meta.sky;
-const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, depthTest: false,
-  uniforms: { sky: { value: gSky }, texOn },
+// sky dome; the same gradient, plus a plain ground below the horizon, lights the shadows and shows in reflections
+// The clouds follow clouds() in scripts/models3/sky.py, with Blender's Perlin noise, so both programs draw the same ones.
+const K = meta.clouds, cosT = Math.cos(K.thin.turn * Math.PI / 180), sinT = Math.sin(K.thin.turn * Math.PI / 180);
+const CLOUDS = `
+  uint rot(uint x, int k) { return (x << k) | (x >> (32 - k)); }
+  float corner(ivec3 i, vec3 f) {   // Perlin gradient at a cell corner; the hash is the final mix of Bob Jenkins' lookup3
+    uvec3 h = uvec3(i) + 0xdeadbf08u; uint a = h.x, b = h.y, c = h.z;
+    c ^= b; c -= rot(b, 14); a ^= c; a -= rot(c, 11); b ^= a; b -= rot(a, 25); c ^= b; c -= rot(b, 16);
+    a ^= c; a -= rot(c, 4); b ^= a; b -= rot(a, 14); c ^= b; c -= rot(b, 24);
+    c &= 15u;
+    float u = c < 8u ? f.x : f.y, v = c < 4u ? f.y : c == 12u || c == 14u ? f.x : f.z;
+    return ((c & 1u) != 0u ? -u : u) + ((c & 2u) != 0u ? -v : v);
+  }
+  float perlin(vec3 p) {
+    ivec3 i = ivec3(floor(p)); vec3 f = fract(p), w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); ivec2 e = ivec2(0, 1);
+    vec4 z = mix(vec4(corner(i, f), corner(i + e.yxx, f - vec3(1, 0, 0)), corner(i + e.xyx, f - vec3(0, 1, 0)), corner(i + e.yyx, f - vec3(1, 1, 0))),
+                 vec4(corner(i + e.xxy, f - vec3(0, 0, 1)), corner(i + e.yxy, f - vec3(1, 0, 1)), corner(i + e.xyy, f - vec3(0, 1, 1)), corner(i + 1, f - 1.0)), w.z);
+    vec2 y = mix(z.xy, z.zw, w.y);
+    return 0.982 * mix(y.x, y.y, w.x);
+  }
+  float noise(vec3 p, int octaves) {   // 4 (noise - 0.5); each octave has 0.6 of the one before
+    float sum = 0.0, amp = 1.0, all = 0.0;
+    for (int i = 0; i < octaves; i++) { sum += amp * perlin(p); all += amp; p *= 2.0; amp *= 0.6; }
+    return 2.0 * sum / all;
+  }
+  void row(inout vec3 col, vec2 level, float el, float base, float height, float cell, float cover, float seed, float alpha) {
+    float h = (el - base) / height, reach = cover - max(h, -7.0 * h);
+    if (reach < -1.5) return;   // too far above or below the row for any cloud: skip the noise
+    float m = noise(vec3(level * ${f1(180 / Math.PI)} / cell, 1.4 * el / cell + seed), 5);
+    col = mix(col, mix(${v3(K.shade)}, ${v3(K.lit)}, smoothstep(0.0, 0.9, h + 0.35 * m)), alpha * smoothstep(0.0, 0.35, m + reach));
+  }
+  vec3 clouds(vec3 col, vec3 d) {   // d: unit view direction, Blender axes
+    if (d.z <= 0.0) return col;
+    float el = degrees(asin(min(d.z, 1.0))); vec2 far = d.xy / (d.z + 0.05), level = normalize(d.xy + 1e-9);
+    float thin = noise(vec3(dot(far, vec2(${f1(cosT)}, ${f1(sinT)})) * ${f1(K.thin.scale[0])}, dot(far, vec2(${f1(-sinT)}, ${f1(cosT)})) * ${f1(K.thin.scale[1])}, ${f1(K.thin.seed)}), 3);
+    col = mix(col, ${v3(K.lit)}, ${f1(K.thin.alpha)} * smoothstep(0.1, 1.3, thin) * smoothstep(1.0, 5.0, el));
+    ${K.rows.map(r => `row(col, level, el, ${[r.base, r.height, r.cell, r.cover, r.seed, r.alpha].map(f1).join(", ")});`).join("\n    ")}
+    return col;
+  }`;
+const skyMat = ground => new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { ground: { value: ground } },
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D sky; uniform float texOn; varying vec3 vDir;
+    uniform float ground; varying vec3 vDir;
+    ${CLOUDS}
     void main(){
-      vec3 d = normalize(vDir); vec3 b = vec3(d.x, -d.z, d.y);   // Blender axes
-      float az = degrees(atan(b.y, b.x)), el = degrees(asin(clamp(b.z,-1.,1.)));
-      vec3 lo = vec3(0.78,0.84,0.90), hi = vec3(0.32,0.52,0.80);
-      vec3 col = mix(lo, hi, smoothstep(0., 40., el));
-      col = col * col;   // rough sRGB -> linear
-      vec2 uv = vec2((${S.AZ1.toFixed(4)} - az) / ${(S.AZ1 - S.AZ0).toFixed(4)}, (el - ${S.EL0.toFixed(4)}) / ${(S.EL1 - S.EL0).toFixed(4)});
-      if (false && uv.x >= 0. && uv.x <= 1. && uv.y >= 0. && uv.y <= 1.) { vec4 t = texture2D(sky, uv); col = mix(col, t.rgb, t.a); }
+      vec3 d = normalize(vDir); float s = d.y;   // sine of the elevation
+      vec3 col = ${v3(L.sky[0][1])};
+      ${L.sky.slice(1).map(([s, c], i) => `col = mix(col, ${v3(c)}, clamp((s - ${f1(L.sky[i][0])}) / ${f1(s - L.sky[i][0])}, 0., 1.));`).join("\n      ")}
+      col = clouds(col, vec3(d.x, -d.z, d.y));
+      col = mix(col, ${v3(L.ground)}, ground * clamp(-s * 10., 0., 1.));
       gl_FragColor = vec4(col, 1.0);
       #include <colorspace_fragment>
     }`
-}));
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat(0));
 sky.renderOrder = -1; sky.frustumCulled = false;
 sky.onBeforeRender = (r, s, cam) => { sky.position.copy(cam.position); sky.scale.setScalar(1000); sky.updateMatrixWorld(); };
 scene.add(sky);
+const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(sky.geometry, skyMat(1)));
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(envScene).texture;
+scene.environmentIntensity = L.fill;
 
-// material patches
-const G = meta.ground, F = meta.far, WD = meta.wide;
-const f4 = v => Number(v).toPrecision(9);
-function groundMat(base) {
-  const m = base.clone();
+// Weathering: noise at the world position in Blender metres. The formula and its numbers come from scripts/models3/materials.py.
+const M = meta.materials, SK = M.skin, varyOn = { value: 1 };
+// The noise is a small tiling volume made here: far cheaper than hashing per pixel, and its mipmaps fade detail to the mean
+// before it can shimmer in the distance. 64 texels hold 16 cells of one octave plus 32 cells of the next.
+function noiseVolume() {
+  const N = 64, sum = new Float32Array(N ** 3); let seed = 1;
+  for (const [cells, amp] of [[16, 2 / 3], [32, 1 / 3]]) {
+    const v = Float32Array.from({ length: cells ** 3 }, () => (seed = seed * 16807 % 2147483647) / 2147483647);
+    const at = Array.from({ length: N }, (_, i) => {   // per texel: the two cells around it and the smoothed weight
+      const x = i * cells / N, f = x % 1; return [Math.floor(x), (Math.floor(x) + 1) % cells, f * f * (3 - 2 * f)];
+    });
+    let k = 0;
+    for (const [z0, z1, fz] of at) for (const [y0, y1, fy] of at) {
+      const a = (z0 * cells + y0) * cells, b = (z0 * cells + y1) * cells, c = (z1 * cells + y0) * cells, d = (z1 * cells + y1) * cells;
+      const col = x => (v[a + x] * (1 - fy) + v[b + x] * fy) * (1 - fz) + (v[c + x] * (1 - fy) + v[d + x] * fy) * fz;
+      const row = Array.from({ length: cells }, (_, x) => col(x));
+      for (const [x0, x1, fx] of at) sum[k++] += amp * (row[x0] * (1 - fx) + row[x1] * fx);
+    }
+  }
+  const t = new THREE.Data3DTexture(Uint8Array.from(sum, x => x * 255), N, N, N);
+  t.format = THREE.RedFormat; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+const noiseMap = { value: noiseVolume() };
+const NOISE = `
+  uniform highp sampler3D uNoise;
+  uniform float uOn, uSize, uRoughVary, uStreak, uRing, uSkin; uniform vec2 uPart; uniform vec3 uVary;
+  varying vec3 vWp; varying float vTone;
+  float hash(float i) {
+    uint n = uint(int(i)) * 1597334673u; n = (n ^ (n >> 15u)) * 2246822519u;
+    return float(n ^ (n >> 13u)) / 4294967295.0;
+  }
+  // p in cells, result about -1..1. Turned off the axes, so that the volume's repeats never line up on a wall or the ground.
+  const mat3 TURN = mat3(0.80, 0.36, -0.48, -0.60, 0.48, -0.64, 0.0, 0.80, 0.60);
+  float noise2(vec3 p) { return clamp(4.0 * (texture(uNoise, TURN * p / 16.0).r - 0.5), -1.0, 1.0); }   // two octaves
+  float noise4(vec3 p) {   // four octaves
+    p = TURN * p / 16.0;
+    return clamp(3.2 * (texture(uNoise, p).r + 0.25 * texture(uNoise, p * 4.13 + 0.37).r - 0.625), -1.0, 1.0);
+  }`;
+const WEATHER = `
+  float roughN = 0.0;
+  if (uSkin > 0.5) {   // booster: frost below the line, bare steel above
+    float px = length(vec2(dFdx(vWp.z), dFdy(vWp.z))) + 0.05;
+    float frost = 1.0 - smoothstep(-px, px, vWp.z - ${f1(SK.line)} + ${f1(SK.edge)} * noise4(vWp / 1.2));
+    diffuseColor.rgb = mix(${v3(SK.stainless.color)}, ${v3(SK.frost.color)}, frost);
+    metalnessFactor = mix(${f1(SK.stainless.metal)}, ${f1(SK.frost.metal)}, frost);
+    roughnessFactor = mix(${f1(SK.stainless.rough)}, ${f1(SK.frost.rough)}, frost);
+  }
+  if (uOn > 0.5) {
+    float n = noise4(vWp / uSize); roughN = n;
+    diffuseColor.rgb *= 1.0 + uVary * n;
+    if (uStreak > 0.0) {
+      float up = abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y);
+      diffuseColor.rgb *= 1.0 - uStreak * smoothstep(0.15, 0.7, noise2(vWp / ${v3(M.streak)})) * (1.0 - up);
+    }
+    if (uRing > 0.0) {
+      float z = (vWp.z - ${f1(M.rings.z0)}) / ${f1(M.rings.pitch)}, i = floor(z), w = clamp(fwidth(z), 0.001, 1.0);
+      float ring = mix(hash(i - 1.0), hash(i), smoothstep(0.0, w, z - i)) * 2.0 - 1.0;
+      ring *= 1.0 - smoothstep(0.3, 1.0, w);
+      diffuseColor.rgb *= 1.0 + uRing * ring; roughN += ring;
+    }
+    diffuseColor.rgb *= (1.0 + uPart.x * (vTone * 2.0 - 1.0)) * (1.0 + uPart.y * (fract(vTone * 37.0) * 2.0 - 1.0) * vec3(1, 0, -1));
+    roughnessFactor = clamp(roughnessFactor + uRoughVary * roughN, 0.03, 1.0);
+  }`;
+function weather(m) {
+  const s = M.surfaces[m.name];
+  m.side = THREE.DoubleSide;
+  if (m.map) m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();   // drawn by scripts/models3/textures.py, dirt included
+  if (!s) return;
   m.onBeforeCompile = sh => {
-    sh.uniforms.gNear = { value: gNear }; sh.uniforms.gFar = { value: gFar }; sh.uniforms.gWide = { value: gWide }; sh.uniforms.texOn = texOn;
-    sh.vertexShader = "varying vec3 vWp;\n" + sh.vertexShader.replace("#include <project_vertex>",
-      "#include <project_vertex>\n vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = "uniform sampler2D gNear, gFar, gWide; uniform float texOn; varying vec3 vWp;\n" +
-      sh.fragmentShader.replace("#include <tonemapping_fragment>", `
-      if (texOn > .5) {
-        float bx = vWp.x, by = -vWp.z;
-        vec2 wu = vec2((bx - ${f4(WD.X0)}) / ${f4(WD.X1 - WD.X0)}, (by - ${f4(WD.Y0)}) / ${f4(WD.Y1 - WD.Y0)});
-        if (all(greaterThanEqual(wu, vec2(0.))) && all(lessThanEqual(wu, vec2(1.)))) { vec4 t = texture2D(gWide, wu); gl_FragColor.rgb = mix(gl_FragColor.rgb, t.rgb, t.a); }
-        if (by > 1.0) {
-          vec2 fu = vec2((bx / by - ${f4(F.S0)}) / ${f4(F.S1 - F.S0)}, (1.0 / by - ${f4(F.Wf)}) / ${f4(F.Wn - F.Wf)});
-          if (all(greaterThanEqual(fu, vec2(0.))) && all(lessThanEqual(fu, vec2(1.)))) { vec4 t = texture2D(gFar, fu); gl_FragColor.rgb = mix(gl_FragColor.rgb, t.rgb, t.a); }
-        }
-        vec2 gu = vec2((bx - ${f4(G.X0)}) / ${f4(G.X1 - G.X0)}, (by - ${f4(G.Y0)}) / ${f4(G.Y1 - G.Y0)});
-        if (all(greaterThanEqual(gu, vec2(0.))) && all(lessThanEqual(gu, vec2(1.)))) { vec4 t = texture2D(gNear, gu); gl_FragColor.rgb = mix(gl_FragColor.rgb, t.rgb, t.a); }
-      }
-      #include <tonemapping_fragment>`);
+    const u = { uSize: s.size, uRoughVary: s.rough_vary, uStreak: s.streak, uRing: s.ring_vary, uSkin: m.name in SK ? 1 : 0,
+                uPart: new THREE.Vector2(...s.part), uVary: new THREE.Vector3(...s.vary) };
+    for (const k in u) sh.uniforms[k] = { value: u[k] };
+    sh.uniforms.uOn = varyOn; sh.uniforms.uNoise = noiseMap;
+    sh.vertexShader = "attribute float _tone; varying vec3 vWp; varying float vTone;\n" + sh.vertexShader.replace("#include <project_vertex>",
+      "#include <project_vertex>\n vec4 wp = modelMatrix * vec4(transformed, 1.0); vWp = vec3(wp.x, -wp.z, wp.y); vTone = _tone;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + NOISE)
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + WEATHER);
   };
-  m.customProgramCacheKey = () => "ground";
-  return m;
-}
-function structMat(base, name) {
-  const m = base.clone();
-  m.onBeforeCompile = sh => {
-    sh.uniforms.stex = { value: atlas[name] }; sh.uniforms.texOn = texOn;
-    sh.vertexShader = "varying vec2 vSt;\n" + sh.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\n vSt = uv;");
-    sh.fragmentShader = "uniform sampler2D stex; uniform float texOn; varying vec2 vSt;\n" +
-      sh.fragmentShader.replace("#include <tonemapping_fragment>", `
-      if (texOn > .5) { vec4 t = texture2D(stex, vSt); gl_FragColor.rgb = mix(gl_FragColor.rgb, t.rgb, t.a); }
-      #include <tonemapping_fragment>`);
-  };
-  m.customProgramCacheKey = () => "stex";
-  return m;
-}
-let mirror;
-function skyMirror() {   // the sky's gradient over plain ground, as a reflection
-  if (mirror) return mirror;
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), new THREE.ShaderMaterial({ side: THREE.BackSide,
-    vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `varying vec3 d; void main(){ float s = normalize(d).y;
-      vec3 sky = mix(vec3(0.60, 0.70, 0.80), vec3(0.12, 0.27, 0.62), smoothstep(0.0, 0.6, s));
-      gl_FragColor = vec4(mix(vec3(0.20, 0.17, 0.13), sky, smoothstep(-0.03, 0.03, s)), 1.0); }` }));
-  const s = new THREE.Scene(); s.add(dome);
-  const p = new THREE.PMREMGenerator(renderer); mirror = p.fromScene(s).texture; p.dispose();
-  return mirror;
-}
-function toLambert(m) {
-  if (m.map) m.map.anisotropy = maxAniso;
-  const glass = m.map && m.roughness < 0.2;   // window glass mirrors the sky; everything else is matt
-  const l = glass
-    ? new THREE.MeshStandardMaterial({ color: m.color, map: m.map, roughness: 0.08, metalness: 0, envMap: skyMirror(), envMapIntensity: 1.6, side: THREE.DoubleSide })
-    : new THREE.MeshLambertMaterial({ color: m.color, map: m.map, side: THREE.DoubleSide });
-  l.name = m.name; return l;
+  m.customProgramCacheKey = () => "weather";
 }
 
 const gltf = await new GLTFLoader().loadAsync("w3.glb");
 const root = gltf.scene;
-const allMats = [];
+const allMats = new Set();
 root.traverse(o => {
   if (!o.isMesh) return;
-  let p = o, ud = {};
-  while (p && !p.userData.stex && !p.userData.ground) p = p.parent;
-  if (p) ud = p.userData;
-  const base = toLambert(o.material);
-  if (ud.ground) o.material = groundMat(base);
-  else if (ud.stex && atlas[ud.stex] && o.geometry.attributes.uv) o.material = structMat(base, ud.stex);
-  else o.material = base;
   o.castShadow = !/site/.test(o.name); o.receiveShadow = true;
-  allMats.push(o.material);
+  allMats.add(o.material);
 });
+allMats.forEach(weather);
 scene.add(root);
 
 // model toggles: GRP_* nodes
@@ -232,7 +275,7 @@ document.getElementById("home").onclick = () => { fly.stop(); fly.settle(); docu
 document.getElementById("fly").onclick = e => { e.target.blur(); fly.startLocked(); };
 if (!document.getElementById("video")) document.getElementById("vidrow")?.remove();
 document.getElementById("vid")?.addEventListener("input", e => { document.getElementById("video").style.opacity = e.target.value; });
-document.getElementById("tex").onchange = e => { texOn.value = e.target.checked ? 1 : 0; };
+document.getElementById("vary").onchange = e => { varyOn.value = e.target.checked ? 1 : 0; };
 document.getElementById("wire").onchange = e => { for (const m of allMats) m.wireframe = e.target.checked; };
 document.getElementById("lockfov").onchange = e => { if (e.target.checked) { camera.fov = fovV; camera.updateProjectionMatrix(); } };
 

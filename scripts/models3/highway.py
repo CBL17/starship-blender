@@ -7,12 +7,15 @@ estimates."""
 import math
 
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
+import ground
 from kit import COL, Kit
-from production_plan import COLOURS, highway, offset, terrain_z
+from production_plan import COLOURS, highway, offset
 
 COL.update(COLOURS)
 LIFT = 0.12  # pavement above the lidar surface, so that it clears the site's paving
+CLEAR = 0.2  # and above the simplified terrain, which can lie higher than the lidar under the road
 SHOULDER = 2.5
 BANK = 6.0
 
@@ -23,6 +26,31 @@ def half_width(x, y):
         return 6.0
     t = min((-1760 + 60 - y) / 60, (y + 2560 + 60) / 60)
     return 6.0 + 1.5 * min(max(t, 0), 1)
+
+
+def land():
+    """Function that gives the height of the terrain of ground.py at a point."""
+    sheet = Kit("land")
+    ground.terrain(sheet, [(0, 0), (1, 0), (1, 1), (0, 1)])
+    verts, faces = [], []
+    for v, f, _ in sheet.d.values():
+        n = len(verts)
+        verts += v
+        faces += [tuple(i + n for i in q) for q in f]
+    tree = BVHTree.FromPolygons(verts, faces)
+    return lambda x, y: tree.ray_cast((x, y, 500), (0, 0, -1))[0].z
+
+
+def clear_of(height, line, z, reach):
+    """Raise z where needed, so that pavement and shoulders stay above the terrain between the points too."""
+    lift = np.zeros(len(line))
+    sides = [np.array(offset(line, reach * t)) for t in np.linspace(-1, 1, 7)]
+    for i in range(len(line) - 1):
+        for t in np.linspace(0, 1, 13):
+            top = max(height(*(p[i] * (1 - t) + p[i + 1] * t)) for p in sides)
+            need = top + CLEAR - (z[i] * (1 - t) + z[i + 1] * t)
+            lift[i : i + 2] = np.maximum(lift[i : i + 2], need)
+    return z + lift
 
 
 def ribbon(K, line, a, b, za, zb, part=None):
@@ -60,6 +88,8 @@ def build():
     line = highway()
     z = np.array([p[2] for p in line]) + LIFT
     h = np.array([half_width(p[0], p[1]) for p in line])
+    height = land()
+    z = clear_of(height, line, z, h + SHOULDER)
     # the pavement is paler here than in the stretch traced from the video: blend over the first 600 m
     travelled = np.r_[0, np.cumsum([math.dist(a[:2], b[:2]) for a, b in zip(line, line[1:])])]
     steps = 8
@@ -81,7 +111,7 @@ def build():
             side * (h + SHOULDER),
             side * (h + SHOULDER + BANK),
             z - 0.06,
-            np.array([terrain_z(*p) - 0.2 for p in toe]),
+            np.array([height(*p) - 0.2 for p in toe]),
         )
         K.mat("white")
         ribbon(K, line, side * (h - 1.9), side * (h - 2.05), z + 0.03, z + 0.03)
@@ -103,7 +133,7 @@ def build():
     inner = [half_width(p[0], p[1]) + SHOULDER - 0.3 for p in stretch]
     outer = [w + 13 * min(1, 4 * t, 5 * (1 - t)) for w, t in zip(inner, k)]
     rim = offset(stretch, inner) + offset(stretch, outer)[::-1]
-    tops = [p[2] + LIFT - 0.05 for p in stretch]
+    tops = [at(line, z, p[1])[2] - 0.05 for p in stretch]
     K.mat("layby").prism(rim, -3.0, tops + tops[::-1])
     # reflector posts
     for side in (1, -1):

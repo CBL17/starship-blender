@@ -1,26 +1,37 @@
-"""W3 scene -> viewer/w3.glb + viewer/w3.json (textures: only those drawn by textures.py).
+"""W3 scene -> viewer/w3.glb + viewer/w3.json. The only images are those drawn by textures.py; the viewer's
+shader adds the surface variation of all other materials.
 
 blender -b work/scene_w3.blend --python scripts/export_web3.py"""
 
 import json
 import os
+import sys
 
 import bpy
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, R + "/scripts/models3")
+import materials  # noqa: E402 - needs the path above
+import sky  # noqa: E402
+from kit import COL  # noqa: E402
+from textures import TEXTURES  # noqa: E402
+
+fx = bpy.data.objects.get("GRP_effects")  # glTF has no volumes; the boxes that hold them must not show up
+for o in [*fx.children_recursive, fx] if fx else ():
+    bpy.data.objects.remove(o)
+used = [m for m in bpy.data.materials if m.name in COL]
 c = json.load(open(R + "/work/w3/cams.json"))["1"]
 json.dump(
     {
-        "atlases": [],
-        "ground": {"X0": 0, "X1": 1, "Y0": 0, "Y1": 1},
-        "far": {"S0": 0, "S1": 1, "Wn": 1, "Wf": 0},
-        "wide": {"X0": 0, "X1": 1, "Y0": 0, "Y1": 1},
-        "sky": {"AZ0": 0, "AZ1": 1, "EL0": 89, "EL1": 90},
-        "sun": {"az": -112.3, "el": 23.2, "color": [1, 0.96, 0.9]},
+        "materials": materials.web([m.name for m in used if m.name not in TEXTURES], COL),
+        "light": materials.LIGHT,
+        "clouds": sky.CLOUDS,
         "cam1": {"Rt": c["Rt"], "f": c["f"], "cx": 480, "cy": 270, "w": 960, "h": 540},
     },
     open(R + "/viewer/w3.json", "w"),
 )
+for m in used:
+    materials.flatten(m)
 bpy.ops.export_scene.gltf(
     filepath=R + "/viewer/w3.glb",
     export_format="GLB",
@@ -31,6 +42,7 @@ bpy.ops.export_scene.gltf(
     export_texcoords=True,
     export_image_format="JPEG",
     export_image_quality=82,
+    export_attributes=True,
     export_materials="EXPORT",
 )
 print("WEB", os.path.getsize(R + "/viewer/w3.glb") >> 20, "MB")

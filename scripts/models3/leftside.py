@@ -1,4 +1,8 @@
-"""West side of the pad: black sign/blast wall, white test stand, huts, containers, ramps, yard."""
+"""West side of Pad 2: painted highway wall, OLM service structure, wash bay, block building, lift
+station, containers, gate wall and the north yard across the highway.
+
+Shapes come from RGV Aerial Photography flyovers of 19-26 October and 25 November 2026, positions from
+frames 1, 150, 300 and 700 of the target video with the ground at z = 0."""
 
 import math
 
@@ -7,134 +11,256 @@ import numpy as np
 from farm import car, crate
 from kit import Kit, V, unit
 
+UP = V(0, 0, 1)
+
+
+def polar(c, deg, r, z):
+    a = math.radians(deg)
+    return V(c[0] + r * math.cos(a), c[1] + r * math.sin(a), z)
+
+
+def sector(K, c, r0, r1, z0, z1, a0=0.0, a1=360.0, n=40):
+    """Flat plate between two radii and two angles (degrees), z0 to z1; r0 = 0 gives a pie slice."""
+    full = a1 - a0 >= 359.9
+    m = n if full else n + 1
+    v = []
+    for i in range(m):
+        a = a0 + (a1 - a0) * i / n
+        v += [polar(c, a, r, z) for r, z in ((r0, z0), (r1, z0), (r1, z1), (r0, z1))]
+    f = []
+    for i in range(n):
+        p, q = i * 4, (i + 1) % m * 4
+        f += [(p + k, q + k, q + (k + 1) % 4, p + (k + 1) % 4) for k in range(3 if r0 == 0 else 4)]
+    if not full:
+        f += [(0, 1, 2, 3), (4 * m - 1, 4 * m - 2, 4 * m - 3, 4 * m - 4)]
+    K.add(v, f)
+
+
+def wall(K, pts, t=0.4, z0=0.0):
+    """Cast wall along (x, y, top height) points, one smooth ribbon with closed ends."""
+    P = [V(*p[:2], 0) for p in pts]
+    v = []
+    for i, p in enumerate(P):
+        d = unit(P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)])
+        o = V(-d[1], d[0], 0) * t / 2
+        v += [p - o + UP * z0, p + o + UP * z0, p + o + UP * pts[i][2], p - o + UP * pts[i][2]]
+    n = len(P)
+    f = [
+        (4 * i + k, 4 * i + 4 + k, 4 * i + 4 + (k + 1) % 4, 4 * i + (k + 1) % 4)
+        for i in range(n - 1)
+        for k in range(4)
+    ]
+    K.add(v, f + [(0, 1, 2, 3), (4 * n - 1, 4 * n - 2, 4 * n - 3, 4 * n - 4)])
+
+
+def service_structure(K, c, yaw):
+    """The steel tower that stands inside the launch ring for engine access, parked on black feet.
+
+    A lower ring deck with 20 clamp bays, a middle deck, and an upper deck with a 120 degree gap, carried by
+    10 posts and a two-chord ring. Three arms, 120 degrees apart: `yaw` is the arm with the turned stair."""
+    low, mid, r0, r1, top = 1.35, 4.7, 7.35, 8.65, 8.8  # deck and ring heights
+
+    def deg(k):
+        return yaw + k
+
+    def A(k, r, z):
+        return polar(c, deg(k), r, z)
+
+    K.mat("dark")
+    for k in range(8):
+        K.beam(A(45 * k + 10, 4.7, 0), A(45 * k + 10, 4.7, low - 0.2), 0.32)
+        K.cbox(A(45 * k + 10, 4.7, 0.03), (0.6, 0.6, 0.06))
+    K.mat("steel")
+    sector(K, c, 3.3, 5.5, low - 0.06, low)
+    sector(K, c, 2.2, 4.13, mid - 0.06, mid, deg(0), deg(360), 10)
+    sector(K, c, 0, 3.5, top - 0.06, top, deg(-7), deg(236), 28)
+    K.mat("white")
+    sector(K, c, 5.36, 5.5, low - 0.26, low - 0.06)
+    sector(K, c, 3.3, 3.42, low - 0.26, low - 0.06, n=20)
+    sector(K, c, 4.0, 4.13, mid - 0.3, mid - 0.06, deg(0), deg(360), 10)
+    sector(K, c, 2.2, 2.32, mid - 0.3, mid - 0.06, deg(0), deg(360), 10)
+    for z in (r0, r1):
+        sector(K, c, 3.32, 3.5, z - 0.1, z + 0.1)
+    # clamp bays: a pair of slim posts and a finger plate back to the middle deck
+    for k in range(20):
+        a = deg(9 + 18 * k)
+        out, side = polar((0, 0), a, 1, 0), polar((0, 0), a + 90, 1, 0)
+        p = V(*c, 0) + out * 5.38
+        for s in (-0.13, 0.13):
+            K.beam(p + side * s + UP * low, p + side * s + UP * (mid - 0.4), 0.13, up=out)
+        K.beam(V(*c, mid - 0.36) + out * 4.0, V(*c, mid - 0.36) + out * 5.46, 0.36, 0.1)
+        K.beam(V(*c, mid - 0.36) + out * 4.0, V(*c, mid - 1.1) + out * 5.38, 0.06)
+        K.beam(V(*c, low - 0.16) + out * 3.4, V(*c, low - 0.16) + out * 5.4, 0.12, 0.2)
+    # main posts, ring bracing
+    for k in range(10):
+        K.tube(A(36 * k, 3.4, low), A(36 * k, 3.4, r1), 0.1, 10)
+        a, b = (0, 36) if k % 2 else (36, 0)
+        K.beam(A(36 * k + a, 3.4, r0), A(36 * k + b, 3.4, r1), 0.1)
+        K.beam(A(36 * k, 3.4, mid - 0.18), A(36 * k, 2.3, mid - 0.18), 0.12, 0.2)
+        if 0 < k < 7:
+            K.beam(A(36 * k, 3.4, top - 0.14), A(36 * k, 0.3, top - 0.14), 0.12, 0.16)
+    # arms: a box truss that slopes 0.65 m down to its end post
+    for k in (0, 120, 240):
+        out, side = polar((0, 0), deg(k), 1, 0), polar((0, 0), deg(k + 90), 1, 0)
+        q = [
+            (V(*c, z0) + out * 3.45 + side * s, V(*c, z0 - 0.65) + out * 6.75 + side * s)
+            for z0 in (r1, r0)
+            for s in (-0.36, 0.36)
+        ]
+        K.truss(*q, 3, 0.13, 0.08)
+    # gangways: arm 0 turns left into its stair, arm 120 runs straight into it
+    out, side = polar((0, 0), deg(0), 1, 0), polar((0, 0), deg(90), 1, 0)
+    o = V(*c, top)
+    K.mat("steel").beam(o + out * 3.4 - UP * 0.05, o + out * 7.1 - UP * 0.05, 1.15, 0.1)
+    s0 = o + out * 6.55 + side * 0.55
+    K.mat("white").stair(s0, s0 + side * 3.1 - UP * 2.4, 0.95)
+    K.beam(s0 + side * 3.1 - UP * 2.4, V(*c, r0 - 0.7) + out * 6.7, 0.1)
+    K.rail([o + out * 3.5 - side * 0.55, o + out * 7.1 - side * 0.55, o + out * 7.1 + side * 0.55], 1.1, 0.03)
+    K.rail([o + out * 3.5 + side * 0.55, o + out * 6.0 + side * 0.55], 1.1, 0.03)
+    out, side = polar((0, 0), deg(120), 1, 0), polar((0, 0), deg(210), 1, 0)
+    K.mat("steel").beam(o + out * 3.4 - UP * 0.05, o + out * 5.6 - UP * 0.05, 1.15, 0.1)
+    K.mat("white").stair(o + out * 5.6, o + out * 8.2 - UP * 2.2, 0.95)
+    for s in (-0.55, 0.55):
+        K.rail([o + out * 3.5 + side * s, o + out * 5.6 + side * s], 1.1, 0.03)
+    # rails: round the upper deck, along its two open edges, and round the hole in the lower deck
+    K.rail([A(k, 3.42, top) for k in np.linspace(12, 108, 7)], 1.1, 0.03)
+    K.rail([A(k, 3.42, top) for k in np.linspace(132, 230, 7)], 1.1, 0.03)
+    K.rail([A(-6, 3.3, top), A(-6, 0.3, top), A(235, 3.3, top)], 1.1, 0.03)
+    K.rail([A(k, 3.4, low) for k in np.linspace(0, 360, 21)], 0.5, 0.025, 3, 1)
+    # two caged hatches with ladders, red davit
+    for x, y in ((-1.54, 0.24), (-0.83, -1.67)):
+        r, a = math.hypot(x, y), math.degrees(math.atan2(y, x)) - 95
+        h = A(a, r, top)
+        u, w = (A(a - 5, r, 0) - A(a + 5, r, 0)), out * 0.5
+        u = unit(u) * 0.5
+        w = V(-u[1], u[0], 0)
+        K.mat("dark").beam(h - u + UP * 0.02, h + u + UP * 0.02, 1.0, 0.04)
+        K.mat("white").rail([h - u - w, h + u - w, h + u + w, h - u + w, h - u - w], 1.1, 0.03, 1)
+        K.ladder(V(h[0], h[1], mid if r < 1.6 else low), 4.1 if r < 1.6 else 7.4, 0.5, (u[0] * 2, u[1] * 2))
+    h = A(math.degrees(math.atan2(0.24, -0.35)) - 95, 0.42, top)
+    K.mat("red").tube(h, h + UP * 1.5, 0.08, 8)
+    K.beam(h + UP * 1.45, h + UP * 1.75 - out * 0.9, 0.1)
+
+
+def building_and_wash_bay(K):
+    """Block building with a flat lid; on its west side the truck wash slab with a sump trough."""
+    K.frame((-50.1, 116.5, 0), 10.5)
+    K.mat("concL").box((0, 0, 0), (5.8, 13.6, 3.45))
+    K.mat("dark").box((-0.08, -0.08, 3.4), (5.88, 13.68, 3.6))
+    K.mat("steel").box((0.04, 0.04, 3.5), (5.76, 13.56, 3.63))
+    K.mat("concL").box((-8.8, 0, 0), (0, 18.2, 0.05))
+    K.mat("concD").box((-8.75, 5.95, 0), (0, 6.03, 0.06))
+    K.mat("concL")
+    K.box((-11.5, 6.0, 0), (-11.2, 18.5, 0.6))
+    K.box((-11.2, 18.2, 0), (-0.8, 18.5, 0.6))
+    K.box((-9.05, 0.4, 0), (-8.75, 10.2, 0.6))
+    K.box((-9.05, 11.9, 0), (-8.75, 18.2, 0.6))
+    K.mat("dark").box((-11.2, 6.4, 0), (-9.05, 18.2, 0.04))
+    K.mat("concD").box((-11.2, 5.4, 0), (-9.05, 6.4, 0.03))
+    K.frame()
+
+
+def lift_station(K):
+    """Blue pump set on a round slab by the gate, with four manholes behind it."""
+    K.frame((-102.1, 109.7, 0), 10.5)
+    K.mat("concL").tube((0.9, 0.4, 0), (0.9, 0.4, 0.05), 2.1, 28)
+    K.mat("steelD").box((-1.25, -0.6, 0.05), (1.25, 0.6, 0.22))
+    K.mat("blue")
+    for x in (-0.55, 0.55):
+        K.lathe(
+            (x, 0, 0.22), (x, 0, 1.3), [(0, 0.34), (0.45, 0.34), (0.45, 0.24), (0.95, 0.24), (1, 0.12)], 14
+        )
+    K.tube((-1.2, 0, 0.55), (1.2, 0, 0.55), 0.16, 10)
+    for x in (-1.2, 0, 1.2):
+        K.tube((x - 0.05, 0, 0.55), (x + 0.05, 0, 0.55), 0.26, 12)
+    K.mat("black")
+    K.pipe([(-1.2, 0, 0.5), (-1.7, -0.3, 0.35), (-2.2, -0.9, 0.14)], 0.14, 8)
+    K.pipe([(-0.5, -0.3, 0.45), (-0.9, -0.9, 0.3), (-1.5, -1.6, 0.14)], 0.14, 8)
+    K.mat("dark")
+    for i in range(4):
+        x, y = -0.5 + 1.65 * i, 4.6 - 0.57 * i
+        K.tube((x, y, 0), (x, y, 0.03), 0.55, 18)
+    K.frame()
+
 
 def build():
     K = Kit("GRP_leftside")
-    up = V(0, 0, 1)
-    W = [(-107.2, 107.4), (-29, 149.5), (-21, 153.4), (-4, 158.0), (38, 167.0), (42.3, 168.2)]
-    for i, (a, b) in enumerate(zip(W, W[1:])):
-        a, b = V(*a, 0), V(*b, 0)
+    # concrete wall along the highway, painted black, with a return wing that ramps down at the gate
+    K.mat("black")
+    line = [(-107.9, 110.2), (-103, 114.6), (-98, 117.8), (-92, 120.7), (-86, 122.8), (-80, 125.1)]
+    line += [(-74, 128.3), (-68, 131.9), (-62, 135.1), (-56, 138.2), (-50, 141.2), (-44, 143.9)]
+    line += [
+        (-38, 146.5),
+        (-32, 148.9),
+        (-26, 151),
+        (-20, 153),
+        (-12, 155.4),
+        (-4, 157.9),
+        (38, 167),
+        (42.3, 168.2),
+    ]
+
+    def top(x):
+        return float(np.interp(x, [-80, -65, -50, -35, -20, -4, 38], [5.4, 5.3, 5.1, 4.9, 4.7, 4.4, 4.4]))
+
+    wing = [(-105.4, 102.9, 1.0), (-106.4, 106.0, 5.3), (-107.4, 109.0, 5.4), (-107.75, 109.75, 5.4)]
+    wall(K, wing + [(x, y, top(x)) for x, y in line])
+    # paving between the edge of the slab in ground.py and the foot of the wall
+    foot = [(x, y) for x, y in line if x <= -38]
+    K.mat("pad").prism([(-107, 108), (-36.3, 147.2), *foot[::-1], (-109, 108.33)], -0.6, -0.02)
+    # low cast kerb at the foot of the wall behind the wash bay and the containers
+    K.mat("concL")
+    kerb = [V(x, y, 0.21) for x, y in line if -57 < x < -31]
+    for a, b in zip(kerb, kerb[1:]):
         d = unit(b - a)
-        o = V(d[1], -d[0], 0)
-        L = np.linalg.norm(b - a)
-        h0 = 6.2 if i < 1 else 4.4
-        h1 = 4.4
-        K.mat("black").hexa(
-            [
-                a + o * 0.22,
-                b + o * 0.22,
-                b - o * 0.22,
-                a - o * 0.22,
-                a + o * 0.22 + up * h0,
-                b + o * 0.22 + up * h1,
-                b - o * 0.22 + up * h1,
-                a - o * 0.22 + up * h0,
-            ]
-        )
-        n = max(1, round(L / 4.9))
-        for j in range(n + 1):
-            c = a + (b - a) * j / n
-            h = h0 + (h1 - h0) * j / n
-            K.beam(c - o * 0.4, c - o * 0.4 + up * h, 0.35, 0.3)
-            K.beam(c - o * 2.2, c - o * 0.4 + up * h * 0.75, 0.2)
-        K.mat("dark").beam(a + up * (h0 + 0.06), b + up * (h1 + 0.06), 0.6, 0.12)
-        K.mat("conc").beam(a + up * 0.25, b + up * 0.25, 0.9, 0.5)
-    K.mat("black").prism(
-        [(-107.6, 107.6), (-107.1, 107.8), (-102.7, 101.6), (-103.2, 101.4)], 0, [6.2, 6.2, 0.3, 0.3]
-    )
-    K.beam((-99.5, 51, 2.7), (-126, 74, 2.7), 0.45, 5.4)
-    K.prism([(-99.7, 51.3), (-99.3, 50.8), (-95, 56.5), (-95.4, 56.8)], 0, [5.4, 5.4, 0.3, 0.3])
-    # test stand: two-tier ring frame, star of trusses, access tower
-    c = V(-73.2, 122, 0)
-
-    def A(a, r, z):
-        return c + V(r * math.cos(a), r * math.sin(a), z)
-
-    N = 14
-    K.mat("white")
-    for r, z0, z1, n in ((5.7, 0.9, 4.7, N), (4.1, 0.9, 9.0, 8)):
-        for i in range(n):
-            a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
-            K.tube(A(a, r, z0), A(a, r, z1), 0.12, 8)
-            for z in np.linspace(z0, z1, 3 if r > 5 else 4):
-                K.beam(A(a, r, z), A(b, r, z), 0.16)
-            K.beam(A(a, r, z0), A(b, r, (z0 + z1) / 2), 0.08) if i % 2 else K.beam(
-                A(b, r, z0), A(a, r, (z0 + z1) / 2), 0.08
-            )
-            if r > 5:
-                K.beam(A(a, r, z0 + 0.2), A(a, 4.1, z0 + 0.2), 0.14)
-                K.beam(A(a, r, z1), A(a, 4.1, z1), 0.14)
-                K.tube(A(a, r - 0.9, z0 + 0.3), A(a, r - 0.9, z1 - 0.4), 0.22, 8)
-        K.rail([A(2 * math.pi * i / n, r, z1) for i in range(n + 1)], 1.1, 0.04, 2)
-    K.mat("steelD").lathe(A(0, 0, 8.95), A(0, 0, 9.05), [(0, 4.1), (1, 4.1)], 8)
-    K.mat("white")
-    for a in (2.9, 3.3):
-        K.truss(
-            (A(a, 4, 9), A(3.1, 8, 8.4)),
-            (A(a + 0.25, 4, 9), A(3.15, 8, 8.4)),
-            (A(a, 4, 7), A(3.1, 8, 7.9)),
-            (A(a + 0.25, 4, 7), A(3.15, 8, 7.9)),
-            4,
-            0.16,
-            0.1,
-        )
-    for i in range(6):
-        a = i * math.pi / 3
-        K.truss(
-            (A(a, 4, 9), A(a, 0.4, 9.6)),
-            (A(a + 0.12, 4, 9), A(a + 0.3, 0.4, 9.6)),
-            (A(a, 4, 8.2), A(a, 0.4, 8.4)),
-            (A(a + 0.12, 4, 8.2), A(a + 0.3, 0.4, 8.4)),
-            3,
-            0.14,
-            0.09,
-        )
-    K.stair(c + V(2, -6.6, 0.9), c + V(5.6, -3.6, 4.9))
-    K.stair(c + V(5.6, 1.6, 4.9), c + V(3.2, 4.6, 9))
-    K.rail([c + V(4, 1, 9), c + V(6, 1, 9), c + V(6, 3, 9)], 1.1, 0.04, 1.2)
-    for x, y in ((6, 0.8), (6, 3)):
-        K.tube(c + V(x, y, 0.3), c + V(x, y, 10), 0.09, 6)
+        o = V(d[1], -d[0], 0) * 0.6
+        K.beam(a + o, b + o, 0.8, 0.46)
+    # matching wall on the other side of the gate; only its ramped end is in frame
+    K.mat("black")
+    wall(K, [(-99.2, 50, 1.05), (-102.6, 53.2, 4.2), (-126, 75.4, 4.2)], 0.45, -1.3)
+    service_structure(K, (-73.3, 120.0), -57)
+    building_and_wash_bay(K)
+    lift_station(K)
+    # two open-top containers with corner posts
+    for x, y in ((-44.1, 140.9), (-37.75, 143.6)):
+        d, n = polar((0, 0), 21, 1, 0), polar((0, 0), 111, 1, 0)
+        p = V(x, y, 0) + d * 3.03 + n * 1.22
+        crate(K, p, (6.06, 2.44, 2.55), 0, "tan", 21)
+        K.mat("concL")
+        for i in (-1, 1):
+            for j in (-1, 1):
+                q = p + d * 2.95 * i + n * 1.14 * j
+                K.beam(q, q + UP * 2.85, 0.2)
+    # steel-framed cover in the paving
+    q = [V(-40.1, 78.3, 0), V(-29.9, 76.6, 0), V(-30.8, 69.8, 0), V(-41.7, 71.4, 0)]
+    K.mat("concD").prism([p[:2] for p in q[::-1]], -0.02, 0.04)
     K.mat("steelD")
-    for i in range(6):
-        a = i * math.pi / 3 + 0.3
-        K.cbox(A(a, 5, 0.45), (1.4, 1.4, 0.9))
-    # hut (pitched lid), ramps, two containers, slanted gate panel, spare yard items
-    K.frame((-48.6, 118.4, 0), 27)
-    K.mat("concL").box((-3.2, -3.6, 0), (3.2, 3.6, 4.2))
-    K.mat("steel").add(
-        [
-            (-3.4, -3.8, 4.2),
-            (3.4, -3.8, 4.2),
-            (3.4, 3.8, 4.7),
-            (-3.4, 3.8, 4.7),
-            (-3.4, -3.8, 4.4),
-            (3.4, -3.8, 4.4),
-            (3.4, 3.8, 4.9),
-            (-3.4, 3.8, 4.9),
-        ],
-        [(4, 5, 6, 7), (3, 2, 1, 0), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)],
-    )
-    K.mat("steelD").box((3.2, -1, 0), (3.28, 1, 2.4))
-    K.frame()
-    K.frame((-57.4, 120, 0), 27)
-    K.mat("concL").box((-6, -4.2, 0), (3.6, 4.2, 0.5))
-    K.mat("conc").box((-6.4, -4.5, 0), (-5.6, 4.5, 1.6))
-    K.box((-9.6, -4.5, 0), (-8.9, 4.5, 1.6))
-    K.mat("concD").box((-8.9, -4.2, 0), (-6.4, 4.2, 0.1))
-    K.frame()
-    crate(K, (-44.2, 135), (7.2, 2.5, 2.9), 0, "tan", 27)
-    crate(K, (-37.5, 138.6), (7.2, 2.5, 2.9), 0, "tan", 27)
-    K.mat("white").slab([(-63.8, 203, 0), (-55, 190.8, 0), (-54.7, 190.6, 3.9), (-63.6, 202.8, 4.7)], 0.4)
-    for t in np.linspace(0.05, 0.95, 7):
-        p = V(-63.8, 203, 0) * (1 - t) + V(-55, 190.8, 0) * t
-        K.mat("steelD").beam(p + V(2.2, 1.6, 0), p + V(0.3, 0.2, 3), 0.15)
-    K.mat("white")
-    [K.tube((-28 + i * 1.2, 176, 0), (-25.5 + i * 0.5, 176, 13.5), 0.35, 8) for i in range(2)]
-    K.tube((-28, 176, 4.5), (-26, 176, 6), 0.18, 6)
-    for x, y, a, m, t in ((-31.6, 205, 20, "dark", 1),):
-        car(K, x, y, a, m, t)
-    K.mat("blue").cbox((-97.5, 104.5, 0.9), (2.2, 1.4, 1.0))
-    K.beam((-98, 104, 1.2), (-95.6, 104.6, 1.9), 0.2)
-    K.mat("concL").beam((-54, 216, 0.6), (-12, 226, 0.6), 0.5, 1.4)
-    K.mat("concD").box((-41, 56, 0.0), (-25, 65, 0.05))
+    for a, b in zip(q, q[1:] + q[:1]):
+        K.beam(a, b, 0.3, 0.08)
+    for t in (0.33, 0.67):
+        K.beam(q[0] * (1 - t) + q[1] * t, q[3] * (1 - t) + q[2] * t, 0.15, 0.07)
+    north_yard(K)
     return K.done()
+
+
+def north_yard(K):
+    """Paved yard across the highway: leaning precast barrier, back parapet, SUV, white tripod."""
+    a, b = V(-64.7, 208.5, 0), V(-55.3, 195.3, 0)
+    d = unit(b - a)
+    n = V(-d[1], d[0], 0)
+    lean = n * 0.45 + UP * 2.5
+    K.mat("white").slab([a, b, b + lean, a + lean], 0.2)
+    K.mat("steelD")
+    p = a + (b - a) * 0.98
+    K.beam(p + n * 1.7 + UP * 0.06, p + n * 0.55 + UP * 2.3, 0.14)
+    K.beam(p + n * 1.7 + UP * 0.06, p + n * 0.25 + UP * 0.06, 0.12)
+    # the yard reaches farther back than the slab in ground.py
+    K.mat("pad").prism([(6, 232), (-31.8, 235.5), (-62, 225.4), (-66, 206), (-54, 216)], -1.3, -0.03)
+    K.mat("concL").beam((-62, 225.4, 0.2), (-31.8, 235.5, 0.2), 0.35, 0.7)
+    car(K, -36.8, 230.6, 165, "dark")
+    K.mat("white")
+    base, far, tip = V(-28.4, 202.6, 0), V(-26.2, 210.9, 0), V(-24.0, 203.6, 13.5)
+    K.tube(base, tip, 0.22, 8)
+    K.tube(base + V(0.9, 0, 0), tip + V(0.5, 0, 0), 0.16, 8)
+    K.tube(far, tip, 0.22, 8)
+    K.tube(base + UP * 0.3, far + UP * 0.3, 0.18, 8)

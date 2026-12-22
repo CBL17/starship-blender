@@ -14,9 +14,9 @@ GROUND = 0.35  # level of the paved site, from public lidar, with the Earth's cu
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Colours of sunlit surfaces, sampled from RGV Aerial Photography's pictures of 25 September and 27
-# October 2026, and of 12 June 2026 (marked J: hazy, so contrast was raised by eye). They need no overall
-# scaling: sunlit paving measures the same as the kit's "pad", which came from the video. "guess" = not
-# measured.
+# October 2026, and of 12 June 2026 (marked J: hazy, so contrast was raised by eye). They were set
+# before the pad's ground colours were tuned to the video, so the two sites may differ a little in
+# brightness. "guess" = not measured.
 COLOURS = {
     "clad": (0.33, 0.315, 0.33),  # Gigabay and highway side of the Starfactory
     "cladL": (0.42, 0.405, 0.42),
@@ -86,7 +86,7 @@ def highway():
 
 
 def terrain_z(x, y):
-    """Height of the flat terrain sheet of ground.py."""
+    """Level safely below the flat land that ground.py puts around the production site."""
     return -1.4 - (x * x + y * y) / (2 * 6.371e6)
 
 

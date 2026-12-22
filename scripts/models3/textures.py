@@ -11,6 +11,8 @@ import math
 import bpy
 import numpy as np
 
+import materials
+
 GRID = math.radians(70.6)  # direction of the production site's buildings
 
 
@@ -241,6 +243,7 @@ def apply(me, material, colour):
     tree = material.node_tree
     if tree.nodes.get("Texture"):
         return
+    materials.flatten(material)  # the image has its own dirt and variation
     node = tree.nodes.new("ShaderNodeTexImage")
     node.name = "Texture"
     node.image = image(material.name, colour)
