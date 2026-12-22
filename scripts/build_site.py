@@ -20,6 +20,7 @@ GROUPS = [
     "apron",
     "site",
     "pad1",
+    "asu",
     "production",
     "buildyard",
     "starfactory",

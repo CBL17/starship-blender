@@ -24,6 +24,7 @@ for m in a[1:] or [
     "apron",
     "ground",
     "pad1",
+    "asu",
     "production",
     "buildyard",
     "starfactory",
