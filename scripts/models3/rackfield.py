@@ -22,7 +22,7 @@ from kit import COL, Kit, V, unit
 
 PAD = 1.3  # top of the concrete pad
 Z_HIGH, Z_LOW = 6.3, 4.2  # discharge (south) deck and suction (north) deck
-Z_SUCTION, Z_DISCHARGE = 5.6, 7.1  # pipe centres
+Z_SUCTION, Z_DISCHARGE = 5.12, 7.1  # pipe centres
 NORTH, SOUTH = (107.43, 154.77), (109.74, 121.21)  # motor of the west-most unit of each pump row
 YAW = 13.86  # south row, storage tanks and racks all share this direction
 COLOURS = {
@@ -48,21 +48,98 @@ def blind(K, p, d, r):
     K.bolts(p, d, r * 1.27, max(8, 2 * round(r * 20)), 0.18)
 
 
+def swept(K, pts, r, bend, n=14, steps=6):
+    """Round pipe along a polyline whose corners are true circular elbows of centre-line radius bend."""
+    P = [V(*p) for p in pts]
+    line = [P[0]]
+    for a, b, c in zip(P, P[1:], P[2:]):
+        u, w = unit(b - a), unit(c - b)
+        turn = math.acos(max(-1.0, min(1.0, float(u @ w))))
+        if turn < 0.02:
+            continue
+        half = math.tan(turn / 2)
+        cut = min(bend * half, 0.49 * np.linalg.norm(b - a), 0.49 * np.linalg.norm(c - b))
+        side = unit(w - u * (u @ w))
+        for i in range(steps + 1):
+            t = turn * i / steps
+            line.append(b - u * cut + (u * math.sin(t) + side * (1 - math.cos(t))) * cut / half)
+    line.append(P[-1])
+    v, f, a = [], [], None
+    for i, p in enumerate(line):
+        t = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
+        a = K._fr(p, p + t)[1] if a is None else unit(a - t * (a @ t))
+        b = np.cross(t, a)
+        v += [p + (a * math.cos(w) + b * math.sin(w)) * r for w in np.linspace(0, 2 * math.pi, n, False)]
+    for j in range(len(line) - 1):
+        for i in range(n):
+            k = (i + 1) % n
+            f.append((j * n + i, j * n + k, (j + 1) * n + k, (j + 1) * n + i))
+    K.add(v, [*f, tuple(range(n - 1, -1, -1)), tuple((len(line) - 1) * n + i for i in range(n))])
+
+
+def sector(K, c, r, z0, z1, a0, a1, t=0.02, n=4):
+    """Piece of an upright round wall about c = (x, y), from angle a0 to a1 (degrees), t thick inwards."""
+    v, f = [], []
+    for a in np.radians(np.linspace(a0, a1, n + 1)):
+        for q, z in ((r, z0), (r, z1), (r - t, z1), (r - t, z0)):
+            v.append((c[0] + q * math.cos(a), c[1] + q * math.sin(a), z))
+    for i in range(n):
+        f += [(4 * i + (k + 1) % 4, 4 * i + 4 + (k + 1) % 4, 4 * i + 4 + k, 4 * i + k) for k in range(4)]
+    K.add(v, [*f, (0, 1, 2, 3), (4 * n + 3, 4 * n + 2, 4 * n + 1, 4 * n)])
+
+
+def side_box(K, c, a, dist, z, size):
+    """Upright box on the side of a round body: a = compass angle in degrees, size = across, outwards, up."""
+    o = V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0)
+    p, h = V(*c, z) + o * dist, V(0, 0, size[2] / 2)
+    K.beam(p - h, p + h, size[0], size[1], up=o)
+
+
+def actuator(K, a, e, ra, length, foot):
+    """Red valve drive at a: plain cylinder along e, ribbed spring drum behind it, steel stand down to foot.
+
+    Shapes and proportions: ground picture of June 2025; they still look like this on 30 November."""
+    s, up = V(-e[1], e[0], 0), V(0, 0, 1)
+    K.mat("steel").tube(V(a[0], a[1], foot), a - up * (ra + 0.3), 0.09, 12)
+    for w in (ra + 0.3, ra + 0.12):
+        K.beam(a - up * (w + 0.02), a - up * (w - 0.02), 0.4, 0.34)
+    for i in (-0.13, 0.13):
+        K.beam(a + s * i - up * (ra + 0.3), a + s * i - up * (ra + 0.1), 0.05, 0.28)
+    K.tube(a - up * (ra + 0.1), a - up * ra * 0.6, 0.13, 12)
+    K.tube(a + up * ra * 0.7, a + up * (ra + 0.1), 0.07, 10)
+    K.mat("red").beam(a - e * 0.14, a + e * 0.24, ra * 1.25, ra * 1.45)
+    K.tube(a + e * 0.22, a + e * length, ra, 18)
+    K.beam(a + e * length + s * ra * 0.5, a + e * length - s * ra * 0.5, 0.045, 0.05)
+    K.beam(a + e * length * 0.62 + up * ra * 0.9, a + e * length * 0.62 + up * (ra + 0.08), 0.02, 0.07)
+    R, long = ra * 1.38, ra * 3.1
+    near, far = a - e * 0.14, a - e * (0.14 + long)
+    prof = [(0, R * 1.1), (0.06, R * 1.1), (0.06, R), (0.92, R), (0.92, R * 1.1), (1, R * 1.1)]
+    K.lathe(near, far, prof, 18)
+    for t in np.linspace(0, 2 * math.pi, 10, False):
+        o = (s * math.cos(t) + up * math.sin(t)) * R * 1.03
+        K.beam(near + o, far + o, 0.03, 0.03, up=o)
+    # solenoid valve and its tubing on the side of the housing
+    K.mat("steel").cbox(a + s * ra * 0.95 + up * 0.02, (0.13, 0.13, 0.17))
+    for lift, back in ((0.55, 0.55), (-0.35, 0.8)):
+        p, q = a + s * ra * 1.05 + up * ra * lift, e * (0.14 + long * back)
+        K.pipe([p, p + s * 0.14, p + s * 0.14 - q, p - q], 0.012, 6)
+
+
 def actuated_valve(K, c, d, r, length=2.3, ra=0.2, side=0.42, up=0.5, back=False):
-    """Butterfly valve at c on a pipe along d; its red pneumatic cylinder lies beside and above the pipe."""
+    """Butterfly valve at c on a pipe along d; its red pneumatic drive lies beside or above the pipe."""
     c, d = V(*c), unit(V(*d))
     s = V(d[1], -d[0], 0)
-    K.mat("steel").tube(c - d * 0.2, c + d * 0.2, r * 1.3, 14)
+    K.mat("steel").tube(c - d * 0.2, c + d * 0.2, r * 1.3, 18)
     for t in (-0.27, 0.27):
-        K.tube(c + d * (t - 0.05), c + d * (t + 0.05), r * 1.6, 14)
+        K.tube(c + d * (t - 0.05), c + d * (t + 0.05), r * 1.6, 20)
+        K.bolts(c + d * t, d, r * 1.42, max(8, 2 * round(r * 24)), 0.07)
     a = c + s * side + V(0, 0, up)
-    K.mat("steelD").beam(c + V(0, 0, r), c + V(0, 0, up + 0.1), 0.14)
-    K.beam(c + V(0, 0, up), a, 0.16)
-    e = d if back else -d
-    K.mat("red").beam(a - e * 0.32, a + e * 0.42, ra * 2.5, ra * 2.7)
-    K.tube(a + e * 0.42, a + e * (length - 0.32), ra, 12)
-    K.tube(a + e * (length - 0.4), a + e * (length - 0.28), ra * 1.18, 12)
-    K.tube(a - e * 0.45, a - e * 0.32, ra * 0.9, 10)
+    foot = c[2] + r * 1.2
+    if side > 0.2:  # the drive hangs beside the pipe: short arm from the valve's neck
+        foot = a[2] - ra - 0.32
+        K.mat("steelD").tube(c + V(0, 0, r), c + V(0, 0, max(up - ra - 0.28, r + 0.1)), 0.08, 12)
+        K.beam(c + V(0, 0, up - ra - 0.3), a - V(0, 0, ra + 0.3), 0.3, 0.05)
+    actuator(K, a, d if back else -d, ra, length - 0.14 - ra * 3.1, min(foot, a[2] - ra - 0.31))
 
 
 def jacketed(K, pts, r, pitch=1.35, body="black"):
@@ -77,18 +154,27 @@ def jacketed(K, pts, r, pitch=1.35, body="black"):
             K.lathe(a + d * (t - 0.09), a + d * (t + 0.09), [(0, r * 1.07), (1, r * 1.07)], 14, False)
 
 
-def deck(K, x0, x1, y0, y1, z, depth=0.4):
-    """Steel deck of planks along y on a frame of beams; no supports."""
+def deck(K, x0, x1, y0, y1, z, depth=0.4, holes=(), middle=None):
+    """Steel deck of ribbed planks along x on a frame of beams; no supports.
+
+    The ribs show in the sun in the 30 November still, about 7 cm apart; drawn twice as wide here.
+    holes: openings (x from, x to, y from, y to); middle: place of the middle beam."""
     K.mat("steelD")
-    m = max(1, round((x1 - x0) / 0.62))
-    w = (x1 - x0) / m
+    m = max(1, round((y1 - y0) / 0.3))
+    w = (y1 - y0) / m
     for i in range(m):
-        K.box((x0 + i * w + 0.02, y0, z - 0.06), (x0 + (i + 1) * w - 0.02, y1, z))
+        y = y0 + (i + 0.5) * w
+        ends = [x0, *sorted(q for a, b, c, d in holes if c < y < d for q in (a, b)), x1]
+        for a, b in zip(ends[::2], ends[1::2]):
+            K.box((a, y - w / 2 + 0.01, z - 0.06), (b, y + w / 2 - 0.01, z - 0.02))
+            for e in (-w / 4, w / 4):
+                K.box((a, y + e - 0.035, z - 0.02), (b, y + e + 0.035, z))
     K.mat("black")
-    for y in (y0 + 0.1, (y0 + y1) / 2, y1 - 0.1):
-        K.beam((x0, y, z - 0.06 - depth / 2), (x1, y, z - 0.06 - depth / 2), 0.2, depth)
+    mid = z - 0.06 - depth / 2
+    for y in (y0 + 0.1, middle or (y0 + y1) / 2, y1 - 0.1):
+        K.ibeam((x0, y, mid), (x1, y, mid), 0.2, depth)
     for x in np.linspace(x0 + 0.1, x1 - 0.1, max(2, round((x1 - x0) / 4) + 1)):
-        K.beam((x, y0, z - 0.06 - depth / 2), (x, y1, z - 0.06 - depth / 2), 0.2, depth)
+        K.ibeam((x, y0, mid), (x, y1, mid), 0.2, depth)
 
 
 def cross(K, a, b, z0, z1, w=0.12):
@@ -97,98 +183,198 @@ def cross(K, a, b, z0, z1, w=0.12):
     K.beam((*b, z0), (*a, z1), w)
 
 
+def big_motor(K, x, z0, z1, light):
+    """Upright motor of the north row on its open lantern, 1.6 m wide.
+
+    Ground picture of June 2025 (nearest unit, 144 px per metre): seam, band of holes, air intake, boxes and
+    their angles, conduit, lantern with four windows. The top is seen in the 30 November still."""
+    c, r, up = (x, 0), 0.8, V(0, 0, 1)
+    K.mat("grey" if light else "steelD")
+    seam, sill, head = z1 - 1.0, z0 + 0.42, z0 + 1.5
+    K.lathe((x, 0, z0), (x, 0, sill), [(0, 0.62), (0.12, r), (1, r)], 32)
+    sector(K, c, r, sill, head, 130, 442, 0.06, 26)
+    K.tube((x, 0, head), (x, 0, seam), r, 32)
+    K.tube((x, 0, seam), (x, 0, z1 - 0.36), r - 0.02, 32)
+    K.tube((x, 0, z1 - 0.1), (x, 0, z1), r, 32)
+    # air intake: flat back wall and its two cheeks
+    u, w = (V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0) for a in (82, 130))
+    mid = unit(u + w)
+    for q in (u, w):
+        p = V(x, 0, 0) + q * r * 0.97 - mid * 0.12
+        K.beam(p + up * sill, p + up * head, 0.03, 0.24, up=mid)
+    back = V(x, 0, 0) + (u + w) * r * 0.485 - mid * 0.25
+    K.beam(back + up * sill, back + up * head, 0.68, 0.03, up=mid)
+    K.mat("steel").tube((x, 0, z1 - 0.36), (x, 0, z1 - 0.1), r - 0.035, 32)
+    K.mat("grey").tube((x, 0, z1), (x, 0, z1 + 0.012), r * 0.96, 32)
+    K.tube((x, 0, z1 + 0.012), (x, 0, z1 + 0.04), r * 0.6, 24)
+    K.mat("dark").tube((x, 0, z1 + 0.04), (x, 0, z1 + 0.09), 0.05, 8)
+    # terminal box with its conduit to the deck, small control box, sensor head
+    side_box(K, c, 48, 0.98, z1 - 1.35, (0.48, 0.34, 0.7))
+    side_box(K, c, 210, 0.9, z0 + 0.42, (0.36, 0.22, 0.42))
+    side_box(K, c, 122, 0.82, z0 + 0.3, (0.14, 0.1, 0.13))
+
+    def at(a, d, z):
+        return V(x + d * math.cos(math.radians(a)), d * math.sin(math.radians(a)), z)
+
+    K.pipe(
+        [at(48, 1.0, z1 - 1.7), at(48, 1.0, z1 - 2.5), at(50, 1.12, z1 - 3.2), at(50, 1.12, 7.45)], 0.065, 10
+    )
+    K.pipe([at(210, 0.92, z0 + 0.22), at(212, 0.95, z0 - 0.05), at(215, 0.72, z0 - 0.35)], 0.025, 6)
+    K.pipe(
+        [at(228, 0.78, z1 - 0.55), at(228, 1, z1 - 0.48), at(224, 1.02, z1 - 0.85), at(212, 0.84, z1 - 1.1)],
+        0.014,
+        6,
+    )
+    K.pipe([at(212, 0.82, z1 - 1.1), at(210, 0.84, z0 + 0.63)], 0.014, 6)
+    K.mat("steel").tube(at(50, 1.12, Z_HIGH), at(50, 1.12, 7.45), 0.05, 10)
+    side_box(K, c, 203, 0.802, z1 - 1.32, (0.12, 0.01, 0.16))  # two plates
+    side_box(K, c, 203, 0.802, z1 - 1.5, (0.14, 0.01, 0.07))
+    # open ring under the motor, then the lantern: four walls, windows, guards, lifting plates
+    top, low = z0 - 0.14, 7.42
+    K.mat("black").tube((x, 0, top), (x, 0, z0 + 0.02), 0.36, 16)
+    for k in range(8):
+        K.beam(at(45 * k, 0.33, z0 - 0.06), at(45 * k, 0.56, z0 - 0.06), 0.05, 0.14)
+    K.tube((x, 0, low), (x, 0, top), 0.16, 10)
+    K.mat("steel").tube((x, 0, top - 0.07), (x, 0, top), 0.6, 24)
+    K.tube((x, 0, low - 0.08), (x, 0, low), 0.62, 24)
+    for k in range(4):
+        a = 90 * k + 25
+        K.mat("steel")
+        sector(K, c, 0.57, low, top - 0.07, a - 29, a + 29, 0.025, 5)
+        for e in (-29, 29):
+            K.beam(at(a + e, 0.56, low), at(a + e, 0.56, top - 0.07), 0.05)
+        side_box(K, c, a, 0.62, (low + top) / 2 + 0.1, (0.025, 0.12, top - low - 0.4))
+        K.mat("steelD")
+        sector(K, c, 0.555, low, low + 0.42, a + 30, a + 60, 0.01, 2)
+    K.mat("steel").bolts((x, 0, top - 0.02), (0, 0, 1), 0.52, 12, 0.06)
+
+
+def slim_motor(K, x, z0, z1):
+    """Thin black motor of the south row."""
+    r = 0.4
+    K.mat("steel")
+    for z in (Z_HIGH + 0.85, z0 - 0.14):
+        K.tube((x, 0, z - 0.07), (x, 0, z + 0.07), 0.49, 20)
+        K.bolts((x, 0, z), (0, 0, 1), 0.44, 12, 0.08)
+    prof = [(0, 0.86), (0.03, 1), (0.7, 1), (0.7, 1.04), (0.73, 1.04), (0.73, 1), (0.95, 0.99), (1, 0.93)]
+    K.mat("black").lathe((x, 0, z0), (x, 0, z1), [(u, r * v) for u, v in prof], 24)
+    K.mat("steel").tube((x, 0, z1), (x, 0, z1 + 0.05), r * 0.88, 20)
+    K.tube((x, 0, z1 + 0.05), (x, 0, z1 + 0.13), 0.07, 10)
+    K.mat("dark").cbox((x + 0.25, -r - 0.14, z0 + 0.95), (0.5, 0.34, 0.9))
+    K.pipe([(x + 0.25, -r - 0.14, z0 + 0.6), (x + 0.25, -r - 0.14, Z_HIGH)], 0.05, 10)
+
+
+def deck_lamp(K, x, y):
+    """Lamp post beside a pump: cross arm with two flat LED lights, long side along the row."""
+    top = 11.9
+    K.mat("black").beam((x, y, Z_HIGH), (x, y, top), 0.13)
+    K.beam((x, y - 0.55, top - 0.1), (x, y + 0.55, top - 0.1), 0.07)
+    for e in (-0.45, 0.45):
+        n = (0, -e * 0.6, 1)
+        K.mat("grey").beam((x - 0.52, y + e, top), (x + 0.52, y + e, top), 0.32, 0.07, up=n)
+        K.mat("white").beam((x - 0.48, y + e, top - 0.045), (x + 0.48, y + e, top - 0.045), 0.26, 0.02, up=n)
+
+
 def pump_unit(K, x, big, cold, light=False):
     """One pump and its lines. y = 0 at the motor; the suction side is +y (north), the discharge side is -y.
 
-    big: wide grey motors (north row); the south row has thin black ones. cold: frosted in the video."""
+    big: wide grey motors (north row); the south row has thin black ones. cold: frosted in the video.
+    Places along y and heights were read off three units of the 30 November still and, for the strainer, also
+    off the April 2026 aerial; the pipe is taken as 20 inch."""
     line = "frost" if cold else "steel"
     zs, zd = Z_SUCTION, Z_DISCHARGE
-    # suction: up through the low deck, actuated valve, strainer, S-bend up to the pump
-    K.mat("concL").tube((x, 8.5, Z_LOW), (x, 8.5, Z_LOW + 0.05), 0.52, 18)
-    K.mat("steel").pipe([(x, 8.5, Z_LOW - 1.6), (x, 8.5, zs), (x, 5.8, zs)], 0.27, 12)
-    flange(K, (x, 8.5, Z_LOW + 0.12), (x, 8.5, Z_LOW + 0.36), 0.27)
-    actuated_valve(K, (x, 6.75, zs), (0, -1, 0), 0.27)
-    flange(K, (x, 6.12, zs), (x, 5.96, zs), 0.27)
+    # suction: long elbow standing on the low deck, actuated valve, strainer, S-bend up to the pump
+    K.mat("concL").box((x - 0.6, 7.95, Z_LOW), (x + 0.6, 9.1, Z_LOW + 0.03))
+    K.mat("taupe")
+    swept(K, [(x, 8.5, Z_LOW), (x, 8.5, zs), (x, 5.5, zs)], 0.254, 0.8, 16, 8)
+    K.mat("steel")
+    flange(K, (x, 8.5, Z_LOW + 0.04), (x, 8.5, Z_LOW + 0.2), 0.254, 20)
+    actuated_valve(K, (x, 6.95, zs), (0, -1, 0), 0.254, 2.4, 0.21, 0, 1.28)
+    flange(K, (x, 6.22, zs), (x, 6.06, zs), 0.254, 20)
     K.mat("steel").lathe(
-        (x, 5.4, Z_LOW + 0.25),
-        (x, 5.4, Z_LOW + 1.95),
-        [(0, 0.2), (0.12, 0.44), (0.8, 0.44), (0.8, 0.56), (0.92, 0.56), (0.92, 0.5), (1, 0.3)],
-        18,
+        (x, 5.45, Z_LOW + 0.06), (x, 5.45, zs + 0.36), [(0, 0.3), (0.06, 0.44), (1, 0.44)], 24
     )
-    K.tube((x, 5.4, Z_LOW + 1.95), (x, 5.4, Z_LOW + 2.03), 0.1, 8)
+    for z in (zs + 0.36, zs + 0.48):
+        K.tube((x, 5.45, z), (x, 5.45, z + 0.1), 0.57, 28)
+    K.bolts((x, 5.45, zs + 0.47), (0, 0, 1), 0.5, 20, 0.14, 0.06)
+    K.tube((x, 5.45, zs + 0.58), (x, 5.45, zs + 0.7), 0.09, 12)
+    K.tube((x, 5.45, zs + 0.7), (x, 5.45, zs + 0.77), 0.17, 14)
+    for y in (7.72, 6.52, 4.9):  # stands with a height screw
+        for u in (0.02, zs - 0.3 - Z_LOW):
+            K.cbox((x, y, Z_LOW + u), (0.28, 0.24, 0.035))
+        K.tube((x, y, Z_LOW), (x, y, zs - 0.24), 0.045, 10)
+    K.mat("taupe")
+    swept(K, [(x, 5.1, zs), (x, 3.65, zs), (x, 3.65, zd), (x, 0.4, zd)], 0.254, 0.78, 16, 8)
+    K.mat("steel")
+    flange(K, (x, 4.72, zs), (x, 4.52, zs), 0.254, 20)
+    flange(K, (x, 1.05, zd), (x, 0.85, zd), 0.254, 20)
+    K.mat("black").tube((x, 3.65, 5.98), (x, 3.65, 6.24), 0.3, 18)
+    K.mat("steel").ibeam((x - 0.55, 2.42, zd + 0.36), (x + 0.55, 2.42, zd + 0.36), 0.16, 0.18)
     K.mat("black")
-    for a in (-0.38, 0.38):
-        for b in (-0.3, 0.3):
-            K.beam((x + a, 5.4 + b, Z_LOW), (x + a, 5.4 + b, Z_LOW + 0.9), 0.08)
-    K.mat("steel").pipe([(x, 5, 5.15), (x, 3.65, 5.15), (x, 3.65, zd), (x, 0.4, zd)], 0.27, 12)
-    flange(K, (x, 4.72, 5.15), (x, 4.52, 5.15), 0.27)
-    flange(K, (x, 1.05, zd), (x, 0.85, zd), 0.27)
-    K.mat("black").tube((x, 3.65, 6.08), (x, 3.65, 6.26), 0.33, 12)
-    K.cbox((x, 2.42, zd + 0.36), (1.0, 0.12, 0.1))
     for a in (-0.42, 0.42):
-        K.beam((x + a, 2.3, Z_HIGH), (x + a, 2.42, zd + 0.36), 0.09)
-    for y in (7.7, 5.0):
-        K.beam((x, y, Z_LOW), (x, y, 5.2), 0.12)
-    # pump: base plate over the opening in the deck, barrel, motor
+        K.beam((x + a, 2.3, Z_HIGH), (x + a, 2.42, zd + 0.3), 0.09)
+    # pump: base plate over the opening in the deck, discharge head, motor
     K.mat("rust").box((x - 0.9, -0.95, Z_HIGH), (x + 0.9, 0.95, Z_HIGH + 0.12))
     K.mat("black")
     K.rail([(x - 1.0, 1.05, Z_HIGH), (x - 1.0, -1.1, Z_HIGH)], 1.0, 0.03, 1.1)
-    r, z0, z1 = (0.8, 8.55, 11.3) if big else (0.4, 8.5, 11.12)
-    barrel = 0.52 if big else 0.36
-    K.mat(line).tube((x, 0, Z_HIGH + 0.12), (x, 0, z0 - 0.1), barrel, 16)
-    K.mat("steel")
-    for z in (Z_HIGH + 0.2, zd + 0.62, z0 - 0.14):
-        K.tube((x, 0, z - 0.07), (x, 0, z + 0.07), barrel * 1.35, 16)
     if big:
-        for k in range(6):
-            a = k * math.pi / 3 + 0.3
-            K.beam(
-                (x + 0.68 * math.cos(a), 0.68 * math.sin(a), Z_HIGH + 0.1),
-                (x + 0.68 * math.cos(a), 0.68 * math.sin(a), z0),
-                0.07,
-            )
-    body = "black" if not big else "grey" if light else "steelD"
-    prof = [(0, 0.86), (0.03, 1), (0.7, 1), (0.7, 1.04), (0.73, 1.04), (0.73, 1), (0.95, 0.99), (1, 0.93)]
-    K.mat(body).lathe((x, 0, z0), (x, 0, z1), [(u, r * v) for u, v in prof], 22)
-    K.mat("steelD" if big else "steel").tube((x, 0, z1), (x, 0, z1 + 0.05), r * 0.88, 18)
-    K.tube((x, 0, z1 + 0.05), (x, 0, z1 + 0.13), 0.07, 6)
-    K.mat("dark").cbox((x + 0.25, -r - 0.14, z0 + 0.95), (0.5, 0.34, 0.9))
-    K.pipe([(x + 0.25, -r - 0.14, z0 + 0.6), (x + 0.25, -r - 0.14, Z_HIGH)], 0.05, 6)
+        K.mat(line).tube((x, 0, Z_HIGH + 0.12), (x, 0, 7.36), 0.54, 24)
+        K.tube((x, 0, Z_HIGH + 0.12), (x, 0, Z_HIGH + 0.24), 0.74, 24)
+        K.mat("steel").bolts((x, 0, Z_HIGH + 0.2), (0, 0, 1), 0.66, 16, 0.07, 0.06)
+        big_motor(K, x, 8.55, 11.3, light)
+    else:
+        K.mat(line).tube((x, 0, Z_HIGH + 0.12), (x, 0, 8.4), 0.36, 20)
+        K.mat("steel").tube((x, 0, Z_HIGH + 0.12), (x, 0, Z_HIGH + 0.24), 0.5, 20)
+        K.bolts((x, 0, Z_HIGH + 0.2), (0, 0, 1), 0.44, 12, 0.07)
+        slim_motor(K, x, 8.5, 11.12)
     # discharge: actuated valve, spool, check valve with a bolted cover, tee into the header
-    K.mat(line).pipe([(x, -0.3, zd), (x, -6.2, zd)], 0.24, 12)
-    K.tube((x, -3.4, zd), (x, -5.0, zd), 0.31, 14)
-    flange(K, (x, -0.68, zd), (x, -0.86, zd), 0.24)
-    actuated_valve(K, (x, -1.75, zd), (0, 1, 0), 0.24, 1.3, 0.17, 0.05, 0.92)
+    K.mat(line).tube((x, -0.3, zd), (x, -6.2, zd), 0.24, 18)
+    K.tube((x, -3.4, zd), (x, -5.0, zd), 0.31, 18)
+    flange(K, (x, -0.68, zd), (x, -0.86, zd), 0.24, 18)
+    actuated_valve(K, (x, -1.75, zd), (0, 1, 0), 0.24, 1.6, 0.16, 0, 0.82)
     K.mat("steel")
-    flange(K, (x, -3.08, zd), (x, -3.28, zd), 0.25)
-    flange(K, (x, -5.08, zd), (x, -5.26, zd), 0.25)
-    K.tube((x, -5.74, zd - 0.42), (x, -5.74, zd + 0.3), 0.36, 14)
-    K.tube((x, -5.74, zd + 0.3), (x, -5.74, zd + 0.42), 0.45, 18)
-    for k in range(10):
-        a = k * math.pi / 5
-        K.cbox((x + 0.38 * math.cos(a), -5.74 + 0.38 * math.sin(a), zd + 0.46), (0.07, 0.07, 0.08))
-    K.mat("black").tube((x, -6.2, zd), (x, -6.9, zd), 0.25, 12)
+    flange(K, (x, -3.08, zd), (x, -3.28, zd), 0.25, 18)
+    flange(K, (x, -5.08, zd), (x, -5.26, zd), 0.25, 18)
+    K.tube((x, -5.74, zd - 0.42), (x, -5.74, zd + 0.3), 0.36, 20)
+    K.tube((x, -5.74, zd + 0.3), (x, -5.74, zd + 0.42), 0.45, 24)
+    K.bolts((x, -5.74, zd + 0.4), (0, 0, 1), 0.4, 20, 0.05, 0.06)
+    K.beam((x - 0.16, -5.74, zd + 0.46), (x + 0.16, -5.74, zd + 0.46), 0.05, 0.08)
+    flange(K, (x, -6.16, zd), (x, -6.32, zd), 0.24, 18)
+    K.mat("black").tube((x, -6.3, zd), (x, -6.9, zd), 0.25, 18)
     K.mat(line).pipe(
-        [(x + 0.5, -0.9, zd), (x + 0.62, -1.3, zd), (x + 0.62, -5.0, zd), (x + 0.2, -5.4, zd)], 0.09, 8
+        [(x + 0.5, -0.9, zd), (x + 0.62, -1.3, zd), (x + 0.62, -5.0, zd), (x + 0.2, -5.4, zd)], 0.09, 10
     )
     K.mat("steelD").pipe(
-        [(x - 0.55, 0.6, zd + 0.3), (x - 0.55, -4.6, zd + 0.3), (x - 0.55, -4.6, Z_HIGH)], 0.04, 6
+        [(x - 0.55, 0.6, zd + 0.3), (x - 0.55, -4.6, zd + 0.3), (x - 0.55, -4.6, Z_HIGH)], 0.04, 10
     )
     for y in (-2.6, -4.6):
         K.mat("black").beam((x, y, Z_HIGH), (x, y, zd - 0.2), 0.12)
         K.beam((x - 0.35, y, zd - 0.32), (x + 0.75, y, zd - 0.32), 0.1)
     # lamp post and the open frame beside it
-    K.beam((x + 1.49, -1.76, Z_HIGH), (x + 1.49, -1.76, 11.9), 0.13)
-    K.beam((x + 0.8, -1.76, 11.8), (x + 2.18, -1.76, 11.8), 0.07)
-    K.beam((x + 1.49, -2.3, 11.6), (x + 1.49, -1.2, 11.6), 0.07)
-    K.mat("white")
-    for a in (-0.42, 0.42):
-        K.cbox((x + 1.49 + a, -1.76, 11.92), (0.68, 0.42, 0.14))
+    deck_lamp(K, x + 1.49, -1.76)
     K.mat("black")
     for y in (-3.3, -4.5):
         K.beam((x + 1.7, y, Z_HIGH), (x + 1.7, y, Z_HIGH + 1.25), 0.09)
-    K.beam((x + 1.7, -3.3, Z_HIGH + 1.25), (x + 1.7, -4.5, Z_HIGH + 1.25), 0.09)
-    K.beam((x + 1.7, -3.3, Z_HIGH + 0.6), (x + 1.7, -4.5, Z_HIGH + 0.6), 0.09)
+    for u in (0.6, 1.25):
+        K.beam((x + 1.7, -3.3, Z_HIGH + u), (x + 1.7, -4.5, Z_HIGH + u), 0.09)
+
+
+def header(K, pts, r, tees=(), pitch=1.8):
+    """Discharge header: black jacket with bright collars. At a pump (tees: places along x) a bare tee
+    1.2 m long with a collar 1 m to either side; elsewhere a collar every 1.8 m (30 November still)."""
+    K.mat("black").pipe(pts, r, 18)
+    K.mat("taupe")
+    for a, b in zip(pts, pts[1:]):
+        a, b = V(*a), V(*b)
+        length = np.linalg.norm(b - a)
+        d = (b - a) / length
+        near = [(x - a[0]) / d[0] for x in tees if min(a[0], b[0]) + 0.4 < x < max(a[0], b[0]) - 0.4]
+        spots = [(t, 0.6, 1.16) for t in near] + [(t + e, 0.11, 1.06) for t in near for e in (-1.07, 1.07)]
+        if not near:
+            spots = [(t, 0.1, 1.06) for t in np.arange(0.9, length - 0.4, pitch)]
+        for t, half, fat in spots:
+            if half < t < length - half:
+                K.tube(a + d * (t - half), a + d * (t + half), r * fat, 18)
 
 
 def pump_row(K, o, yaw, n, pitch, big):
@@ -196,7 +382,12 @@ def pump_row(K, o, yaw, n, pitch, big):
     K.frame((*o, 0), yaw)
     xe = (n - 1) * pitch + 3.0
     mid = 3.5 * pitch  # units 0-3 feed the west header, the rest the east one
-    deck(K, -1.7, xe, 2.0, 10.2, Z_LOW)
+    # two stairwells in the low deck: railed openings in the April 2026 aerial; their slope is a guess
+    wells = [(x, x + 0.85, 5.6, 9.4) for x in (1.9, (n - 1) * pitch - 2.7)]
+    deck(K, -1.7, xe, 2.0, 10.2, Z_LOW, holes=wells, middle=5.3)
+    for a, b, c, d in wells:
+        K.mat("black").rail([(a, d, Z_LOW), (a, c, Z_LOW), (b, c, Z_LOW), (b, d, Z_LOW)], 1.1, 0.03, 1.3)
+        K.mat("steelD").stair(((a + b) / 2, c + 0.1, PAD), ((a + b) / 2, d - 0.05, Z_LOW), b - a - 0.1)
     deck(K, -1.4, xe, -2.1, 2.3, Z_HIGH)
     deck(K, -2.1, mid, -7.75, -2.1, Z_HIGH)
     deck(K, mid, xe, -8.5, -2.1, Z_HIGH)
@@ -218,9 +409,9 @@ def pump_row(K, o, yaw, n, pitch, big):
     # discharge headers: the west one steps outside the east one, which starts with a blind flange
     zh = Z_DISCHARGE
     west = [(-1.3, -7.2, zh), (13.7, -7.2, zh), (16.6, -8.0, zh), (xe + 2, -8.0, zh)]
-    # brown jackets with dark bands: 30 November still
-    jacketed(K, west, 0.3, body="pipeB")
-    jacketed(K, [(14.75, -6.9, zh), (xe + 2, -6.9, zh)], 0.3, body="pipeB")
+    tees = [i * pitch for i in range(n)]
+    header(K, west, 0.3, [x for x in tees if x < mid])
+    header(K, [(14.75, -6.9, zh), (xe + 2, -6.9, zh)], 0.3, [x for x in tees if x > mid])
     K.mat("steel")
     blind(K, (-1.36, -7.2, zh), (-1, 0, 0), 0.3)
     blind(K, (14.7, -6.9, zh), (-1, 0, 0), 0.3)
@@ -245,12 +436,24 @@ def pump_row(K, o, yaw, n, pitch, big):
         K.beam((a, -2.5, 3.75), (a, -7.5, 3.75), 0.13)
         if i < n - 1:
             cross(K, (b, -7.5), (b + pitch - 2.12, -7.5), PAD + 0.3, top - 0.2, 0.1)
-        # low deck: legs and saddles
-        for y in (9.2, 5.6):
-            K.beam((x - 0.57, y, PAD), (x - 0.57, y, Z_LOW - 0.45), 0.24)
-        cross(K, (x - 0.57, 9.2), (x - 0.57, 5.6), PAD + 0.2, Z_LOW - 0.5, 0.1)
-        # suction branch from the header under the deck
-        K.mat("steel").pipe([(x, 8.5, Z_LOW - 1.5), (x, 8.5, 2.3), (x, 2.6, 2.3)], 0.27, 10)
+        # low deck: a braced steel frame under each pump, seen before the pipes went in (delivery picture of
+        # 2025): posts 1.8 m apart, one diagonal in each frame and one the other way between two frames
+        K.mat("black")
+        for y in (9.9, 5.6):
+            for u in (x - 0.9, x + 0.9):
+                K.ibeam((u, y, PAD), (u, y, Z_LOW - 0.45), 0.24, 0.24)
+                K.cbox((u, y, PAD + 0.02), (0.36, 0.36, 0.04))
+            K.ibeam((x - 0.9, y, PAD + 0.32), (x + 0.9, y, PAD + 0.32), 0.16, 0.2)
+            K.beam((x - 0.8, y, Z_LOW - 0.6), (x + 0.8, y, PAD + 0.5), 0.12)
+            if i < n - 1:
+                K.beam((x + 1.0, y, PAD + 0.4), (x + pitch - 1.0, y, Z_LOW - 0.6), 0.12)
+        for u in (x - 0.9, x + 0.9):
+            K.ibeam((u, 9.9, PAD + 0.32), (u, 5.6, PAD + 0.32), 0.16, 0.2)
+        # suction branch: long elbow under the deck, flanges, straight to the header
+        K.mat("steel")
+        swept(K, [(x, 8.5, Z_LOW), (x, 8.5, 2.4), (x, 2.6, 2.4)], 0.254, 1.15, 16, 8)
+        flange(K, (x, 8.5, Z_LOW - 0.3), (x, 8.5, Z_LOW - 0.12), 0.254, 18)
+        flange(K, (x, 7.0, 2.4), (x, 6.82, 2.4), 0.254, 18)
     K.mat("steel")
     for y, z, r in ((2.1, 2.2, 0.36), (3.4, 3.1, 0.3)):  # suction headers, blind ends seen at the west end
         K.pipe([(-1.3, y, z), (xe + 3, y, z)], r, 14)
@@ -814,35 +1017,6 @@ def tall_tank(K, x, y, r, base, top, fitted, colour="white"):
         K.lathe((c[0], c[1], z - 0.05), (c[0], c[1], z), [(0, 0.62), (1, 0.62)], 8)
         K.beam(at(38, r - 0.05, z), at(38, d, z), 0.1)
         K.rail([at(-6, r + 0.2, z), at(3, r + 1.0, z), at(28, r + 1.0, z)], 1.0, 0.025, 1)
-
-
-def swept(K, pts, r, bend, n=14, steps=6):
-    """Round pipe along a polyline whose corners are true circular elbows of centre-line radius bend."""
-    P = [V(*p) for p in pts]
-    line = [P[0]]
-    for a, b, c in zip(P, P[1:], P[2:]):
-        u, w = unit(b - a), unit(c - b)
-        turn = math.acos(max(-1.0, min(1.0, float(u @ w))))
-        if turn < 0.02:
-            continue
-        half = math.tan(turn / 2)
-        cut = min(bend * half, 0.49 * np.linalg.norm(b - a), 0.49 * np.linalg.norm(c - b))
-        side = unit(w - u * (u @ w))
-        for i in range(steps + 1):
-            t = turn * i / steps
-            line.append(b - u * cut + (u * math.sin(t) + side * (1 - math.cos(t))) * cut / half)
-    line.append(P[-1])
-    v, f, a = [], [], None
-    for i, p in enumerate(line):
-        t = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
-        a = K._fr(p, p + t)[1] if a is None else unit(a - t * (a @ t))
-        b = np.cross(t, a)
-        v += [p + (a * math.cos(w) + b * math.sin(w)) * r for w in np.linspace(0, 2 * math.pi, n, False)]
-    for j in range(len(line) - 1):
-        for i in range(n):
-            k = (i + 1) % n
-            f.append((j * n + i, j * n + k, (j + 1) * n + k, (j + 1) * n + i))
-    K.add(v, [*f, tuple(range(n - 1, -1, -1)), tuple((len(line) - 1) * n + i for i in range(n))])
 
 
 def vaporiser(K, u, v, wide, deep, top, open_from=99.0, tubes=11):
