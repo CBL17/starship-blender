@@ -251,17 +251,7 @@ def trench(K):
 
 
 def walls(K):
-    # blast wall in front of the road entrance, and what is left of the old pad's kerb
-    line = [(406, 176.5), (423.5, 180.5), (441, 165.5)]
-    for a, b in zip(line, line[1:]):
-        z = height(*a)
-        K.mat("concL").beam((*a, z + 2.4), (*b, z + 2.4), 0.6, 5.0)
-        length = math.dist(a, b)
-        K.mat("concD")
-        for t in np.arange(3, length, 3):
-            p = V(*a) + (V(*b) - V(*a)) * t / length
-            side = unit(V(*b) - V(*a)) * 0.05
-            K.beam((*(p - side), z + 2.4), (*(p + side), z + 2.4), 0.63, 4.96)
+    # what is left of the old pad's kerb
     kerb = [(282, 34), (299, 31), (322, 15)]
     for a, b in zip(kerb, kerb[1:]):
         K.mat("concL").beam((*a, height(*a) + 0.2), (*b, height(*b) + 0.2), 0.5, 0.7)
