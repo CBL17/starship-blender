@@ -1,4 +1,4 @@
-"""Pad 1 tower as it stood under construction in October 2026.
+"""Pad 1 tower under construction. Steelwork, roof and winch house: 7 December 2026; the rest: October.
 Its launch mount is unfinished and not modelled.
 
 Local frame: origin = middle of the south face, x' along that face, y' into the tower, turned -12 deg.
@@ -11,7 +11,7 @@ from kit import Kit, V, unit
 
 ORIGIN, YAW = (324.4, 66.1, 0.3), -12.0  # on the yard of pad1.py, parallel to its trench
 W, D, CW = 6.4, 12.4, 2.0  # half width, depth, column size: same section as the Pad 2 tower
-BASE, PITCH, BAYS = 11.2, 5.58, 23  # top of the concrete, height of one bracing bay, number of bays
+BASE, PITCH, BAYS = 11.2, 5.383, 24  # top of the concrete, height of one bracing bay, number of bays
 TOP = BASE + PITCH * BAYS
 UP = V(0, 0, 1)
 COLLAR_LOW, COLLAR_HIGH = 15.8, 32.0  # catch-arm carriage
@@ -21,8 +21,10 @@ def level(k):
     return BASE + PITCH * k
 
 
-def brace(K, a, b, k):
-    """One bay of a face between plan points a and b (outside on the right): top beam and a V."""
+def brace(K, a, b, k, up=False):
+    """One bay of a face between plan points a and b (outside on the right): top beam and a V.
+
+    up: the V stands on its head, as in the topmost bay."""
     a, b = V(*a, 0), V(*b, 0)
     d = unit(b - a)
     z0, z1 = level(k), level(k + 1)
@@ -30,6 +32,9 @@ def brace(K, a, b, k):
     out = V(d[1], -d[0], 0) * 0.14
     K.mat("steel").ibeam(a + UP * z1, b + UP * z1, 0.45, 0.6)
     for end, s in ((a, 1), (b, -1)):
+        if up:
+            K.beam(end + d * s * 0.5 + UP * (z0 + 0.9), middle - d * s * 0.3 + UP * (z1 - 0.7), 0.36, 0.36)
+            continue
         K.beam(end + d * s * 0.5 + UP * (z1 - 0.9), middle - d * s * 0.3 + UP * (z0 + 0.7), 0.36, 0.36)
         gusset = [(0, -0.3), (1.0, -0.3), (1.0, -1.2), (0.5, -2.0), (0, -2.0)]
         near = [end + d * s * u + UP * (z1 + w) + out for u, w in gusset]
@@ -55,7 +60,7 @@ def shaft(K):
 
     inner = W - CW
     for k in range(BAYS):
-        brace(K, (-inner, 0.45), (inner, 0.45), k)
+        brace(K, (-inner, 0.45), (inner, 0.45), k, k == BAYS - 1)
         brace(K, (-W + 0.45, D - CW), (-W + 0.45, CW), k)
         if k >= 5:
             brace(K, (W - 0.45, CW), (W - 0.45, D - CW), k)
@@ -103,7 +108,7 @@ def cladding(K):
 
 
 def concrete_base(K):
-    K.mat("pad").box((-15.5, -13, 0), (11, 15.5, 0.12))
+    K.mat("pad").box((-15, -9, 0), (10.5, 15.5, 0.12))
     e = 0.4
     x0, x1, y0, y1 = -W - e, W + e, -e, D + e
     K.mat("conc")
@@ -265,13 +270,14 @@ def quick_disconnect_frame(K):
 
 
 def roof(K):
-    """New reinforced roof frame, overhanging towards the old launch mount; decking only partly laid."""
+    """New roof, overhanging towards the trench: deck with one hatch, rail, and a skirt of ribbed plates.
+
+    Skirt and hatch from aerial photos of 7 and 13 December 2026; the skirt's depth is good to about 1 m."""
     z = TOP + 0.9
     edge = [(-6.6, -0.3), (6.2, -0.3), (10.4, 13.9), (8.8, 16.3), (3.0, 16.3), (-6.4, 12.2)]
     K.mat("steel")
     for a, b in zip(edge, edge[1:] + edge[:1]):
         K.ibeam((*a, z), (*b, z), 0.5, 0.9)
-    K.mat("red").beam((6.6, 0.2, z - 0.75), (10.5, 13.6, z - 0.75), 0.4, 0.5)
 
     def span(y):
         """x' range of the roof outline at y'"""
@@ -287,14 +293,22 @@ def roof(K):
         K.ibeam((a, y, z), (b, y, z), 0.25, 0.5)
     for x in (-3.5, 0, 3.5, 6.0):
         K.ibeam((x, 0 if x < 6.1 else 1, z - 0.3), (x, 13 if x < 0 else 16, z - 0.3), 0.3, 0.6)
-    rng = np.random.default_rng(1)
+    top, hatch = z + 0.32, (-5.7, -4.5, 8.7, 10.8)
     K.mat("grey")
-    for y in np.arange(1.2, 14.6, 1.5):
-        a, b = span(y + 0.75)
-        cells = np.linspace(a + 0.4, b - 0.4, 8)
-        for x0, x1 in zip(cells, cells[1:]):
-            if rng.random() < 0.62:  # guess: which plates are missing
-                K.box((x0 + 0.03, y + 0.03, z + 0.26), (x1 - 0.03, y + 1.47, z + 0.32))
+    for y in np.arange(-0.3, 16.2, 1.5):  # strips of decking, cut to the outline
+        a, b = span(y + 0.02), span(min(y + 1.48, 16.28))
+        parts = [(a[0], a[1], b[0], b[1])]
+        if y + 1.5 > hatch[2] and y < hatch[3]:
+            parts = [(a[0], hatch[0], b[0], hatch[0]), (hatch[1], a[1], hatch[1], b[1])]
+        for x0, x1, x2, x3 in parts:
+            y1 = min(y + 1.48, 16.28)
+            K.prism([(x0, y + 0.02), (x1, y + 0.02), (x3, y1), (x2, y1)], z + 0.24, top)
+    K.mat("steel").rail([(*p, top) for p in edge + edge[:1]], 1.1, 0.035, 1.5)
+    for k, (a, b) in enumerate(zip(edge[1:], edge[2:])):
+        n = round(np.hypot(b[0] - a[0], b[1] - a[1]) / 0.75)
+        low = z - 6.2
+        K.mat("grey").panels([(*a, low), (*b, low), (*b, z - 0.9), (*a, z - 0.9)], 1, n, 0.08, 0.05, 0, k)
+        K.mat("steelD").beam((*a, z - 0.6), (*b, z - 0.6), 0.2, 0.55)
     # struts under the overhang
     K.mat("steel")
     struts = [
@@ -309,20 +323,31 @@ def roof(K):
 
 
 def drawworks_housing(K):
-    """Steel frame of the new winch building on the south side, still without a roof."""
+    """Steel frame of the new winch house on the south side; sheets cover its two corners and the north end.
+
+    Sheets, slab and leaning panels from aerial photos of 7 and 13 December 2026; the scaffold is simpler."""
     z, front, back = 10.2, -8.4, -0.7
-    west, east = -12.4, 6.6
+    west, east, north = -12.4, 6.6, 9.6
     K.mat("steel")
-    for x, y in ((west, front), (-6.2, front), (-0.2, front), (west, 5.6), (-7.3, back), (-7.3, 5.6)):
+    for x, y in (
+        (west, front),
+        (-6.2, front),
+        (-0.2, front),
+        (west, 1.2),
+        (west, north),
+        (-7.3, back),
+        (-7.3, north),
+    ):
         K.beam((x, y, 0), (x, y, z), 0.7)
     outline = [
-        (west, 5.6),
+        (west, north),
         (west, front),
         (5.0, front),
         (east, front + 1.4),
         (east, back),
         (-7.3, back),
-        (-7.3, 5.6),
+        (-7.3, north),
+        (west, north),
     ]
     for a, b in zip(outline, outline[1:]):
         K.ibeam((*a, z), (*b, z), 0.6, 0.9)
@@ -330,9 +355,24 @@ def drawworks_housing(K):
     for x in np.arange(-10.8, 6, 1.65):
         y1 = back if x > -7.3 else front + (x - west) / (-7.3 - west) * (back - front)
         K.ibeam((x, front, z), (x, y1, z), 0.3, 0.55)
-    for y in np.arange(-6.6, 5.4, 1.5):
+    for y in np.arange(-6.6, north, 1.5):
         x1 = -7.3 if y > back else west + (y - front) / (back - front) * (-7.3 - west)
         K.ibeam((west, y, z), (x1, y, z), 0.3, 0.55)
+    for a, b in (((west, north), (west, front)), ((west, front), (5.0, front))):  # ring at half height
+        K.ibeam((*a, 5.0), (*b, 5.0), 0.4, 0.7)
+    hip = [(west, front), (-7.3, back)]
+    sheets = (
+        ([hip[0], (-3.9, front), (-3.9, back), hip[1]], 1, 5),  # south of the hip
+        ([(west, 1.2), hip[0], hip[1], (-7.3, 1.2)], 1, 6),  # west of it
+        ([(west, north), (west, 4.9), (-7.3, 4.9), (-7.3, north)], 1, 3),
+        ([(3.2, front), (5.0, front), (5.0, back), (3.2, back)], 1, 1),
+        ([(5.0, front), (east, front + 1.4), (east, back), (5.0, back)], 1, 1),
+    )
+    for quad, rows, cols in sheets:
+        K.mat("grey").panels([(*p, z + 0.56) for p in quad], rows, cols, 0.1, 0.06, 0)
+    K.mat("steel").beam((*hip[0], z + 0.58), (*hip[1], z + 0.58), 0.55, 0.12)
+    scaffold(K, [(-13.6, -5.0), (-13.6, front - 1.2), (-9.4, front - 1.2)], 9.8)
+    scaffold(K, [(4.2, front - 1.2), (east + 0.6, front - 0.4), (east + 1.2, -4.4)], 9.8)
     # lower floor beams, clad east end, precast wall panels leaning at the front
     K.mat("steelD")
     for x in np.arange(-5.5, 6, 2.2):
@@ -342,9 +382,31 @@ def drawworks_housing(K):
         [(5.0, front), (east, front + 1.4), (east - 0.3, front + 1.5), (4.8, front + 0.3)], 0, z - 0.5
     )
     K.mat("dark").box((east - 0.3, front + 1.4, 0), (east, back, z - 0.5))
-    K.mat("concL").panels(
-        [(-4.3, -10.9, 0.1), (3.8, -10.9, 0.1), (3.8, -10.7, 3.4), (-4.3, -10.7, 3.4)], 1, 3, 0.25, 0.12
-    )
+    K.mat("concL")
+    for x0, n in ((-5.2, 4), (0.4, 2)):  # precast panels leaning on the front
+        x1 = x0 + 1.2 * n
+        K.panels([(x0, -11.3, 0), (x1, -11.3, 0), (x1, -9.6, 3.1), (x0, -9.6, 3.1)], 1, n, 0.2, 0.08, 0)
+
+
+def scaffold(K, line, top, wide=1.1):
+    """Tube scaffold on the outside (right-hand side) of a line, with a planked top level."""
+    K.mat("steel")
+    for a, b in zip(line, line[1:]):
+        a, b = V(*a), V(*b)
+        d = unit(b - a)
+        out = V(-d[1], d[0]) * -wide
+        n = max(1, round(np.linalg.norm(b - a) / 2.0))
+        for q in (V(0, 0), out):
+            for i in range(n + 1):
+                p = a + (b - a) * i / n + q
+                K.beam((*p, 0), (*p, top + 1.0), 0.07)
+            for z in np.arange(2.0, top + 1.1, 1.95):
+                K.beam((*(a + q), z), (*(b + q), z), 0.07)
+        for z in np.arange(2.0, top + 0.1, 1.95):
+            for i in range(n + 1):
+                p = a + (b - a) * i / n
+                K.beam((*p, z), (*(p + out), z), 0.07)
+        K.slab([(*a, top), (*b, top), (*(b + out), top), (*(a + out), top)], 0.05)
 
 
 def build():
