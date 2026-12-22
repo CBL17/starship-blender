@@ -23,4 +23,5 @@ __pycache__/
 !/work/sat/highway4.json
 !/work/sat/build_yard.json
 !/work/sat/terrain.npz
+!/work/sat/village.json
 /.venv/
