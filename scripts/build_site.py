@@ -20,14 +20,18 @@ GROUPS = [
     "apron",
     "site",
     "pad1",
+    "hopper",
     "asu",
     "production",
     "buildyard",
+    "buildlot",
     "starfactory",
     "gigabay",
     "megabays",
     "highway",
     "village",
+    "frontage",
+    "shore",
 ]
 sys.argv = ["build3.py", "--", "work/scene_w3.blend"]
 runpy.run_path("scripts/build3.py", run_name="__main__")
@@ -39,12 +43,13 @@ for g in GROUPS:
         raise SystemExit(f"GRP_{g} is missing or empty")
 runpy.run_path("scripts/export_web3.py", run_name="__main__")
 subprocess.run(["node", "viewer/compress.mjs", "viewer/w3.glb"], check=True)
-mb = os.path.getsize("viewer/w3.glb") / 1e6
+PARTS = ["w3_pad.glb", "w3_farm.glb", "w3_rest.glb"]  # as in viewer/compress.mjs and index.html
+mb = sum(os.path.getsize("viewer/" + f) for f in PARTS) / 1e6
 if mb > 60:
-    raise SystemExit(f"w3.glb is {mb:.0f} MB; keep it under 60 MB so the viewer loads quickly")
+    raise SystemExit(f"the model is {mb:.0f} MB; keep it under 60 MB so the viewer loads quickly")
 shutil.rmtree("_site", ignore_errors=True)
 os.makedirs("_site")
-for f in ("index.html", "fly.js", "w3.glb", "w3.json"):
+for f in ("index.html", "batch.js", "fly.js", "w3.json", *PARTS):
     shutil.copy("viewer/" + f, "_site/")
 T = "node_modules/three/"
 shutil.copytree("viewer/" + T + "build", "_site/" + T + "build")

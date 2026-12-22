@@ -5,6 +5,7 @@
 # Generated
 /_site/
 /viewer/w3.glb
+/viewer/w3_*.glb
 /viewer/w3.json
 /viewer/node_modules/
 *.blend

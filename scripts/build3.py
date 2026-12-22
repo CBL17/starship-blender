@@ -24,14 +24,18 @@ for m in a[1:] or [
     "apron",
     "ground",
     "pad1",
+    "hopper",
     "asu",
     "production",
     "buildyard",
+    "buildlot",
     "starfactory",
     "gigabay",
     "megabays",
     "highway",
     "village",
+    "frontage",
+    "shore",
 ]:
     importlib.import_module(m).build()
 C = json.load(open(R + "/work/w3/cams.json"))

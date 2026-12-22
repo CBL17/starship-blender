@@ -27,6 +27,8 @@ COL = {
     "white": (0.88, 0.88, 0.87),
     "black": (0.055, 0.058, 0.065),
     "dark": (0.13, 0.135, 0.15),
+    "engine": (0.095, 0.098, 0.108),  # Raptor 3: satin dark coating of nozzle, chamber and pipes
+    "inconel": (0.17, 0.135, 0.13),  # Raptor 3: bare, heat-tinted metal of the preburner
     "rust": (0.30, 0.17, 0.12),
     "frost": (0.93, 0.95, 0.97),
     "red": (0.65, 0.06, 0.07),
@@ -47,6 +49,10 @@ COL = {
     "mud": (0.155, 0.135, 0.13),  # dark wet tidal flat; this and the next three were read off the video
     "pond": (0.18, 0.20, 0.25),  # shallow water that mirrors the sky
     "scrub": (0.43, 0.36, 0.26),  # brown-green marsh ridges and dune belt
+    "trenchW": (0.56, 0.56, 0.53),  # flame trench: wall plates; these four are from frames of July 2026
+    "pipeU": (0.55, 0.52, 0.45),  # upper, bare part of the deflector pipes
+    "pipeL": (0.37, 0.30, 0.25),  # lower, brown part
+    "dusty": (0.54, 0.46, 0.38),  # plate and floor under brown dust
     "fill": (0.90, 0.80, 0.70),  # pale graded sand around the pad
 }
 
@@ -76,12 +82,13 @@ class Kit:
         s.T = np.array([[c, -t, 0, o[0]], [t, c, 0, o[1]], [0, 0, 1, o[2]], [0, 0, 0, 1.0]])
         return s
 
-    def add(s, v, f):
+    def add(s, v, f, tone=None):
+        """vertices and faces; tone: 0..1 per vertex, by default one random value for the whole part"""
         v = np.asarray(v, float) @ s.T[:3, :3].T + s.T[:3, 3]
         n = len(s.cur[0])
         s.cur[0].extend(v.tolist())
         s.cur[1].extend([tuple(i + n for i in q) for q in f])
-        s.cur[2].extend([s.rng.random()] * len(v))
+        s.cur[2].extend([s.rng.random()] * len(v) if tone is None else tone)
 
     def hexa(s, p):
         s.add(

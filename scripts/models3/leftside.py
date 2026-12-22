@@ -244,7 +244,7 @@ def build():
 
 
 def north_yard(K):
-    """Paved yard across the highway: leaning precast barrier, back parapet, SUV, white tripod."""
+    """Paved yard across the highway: leaning precast barrier, back parapet, SUV. See also hopper.py."""
     a, b = V(-64.7, 208.5, 0), V(-55.3, 195.3, 0)
     d = unit(b - a)
     n = V(-d[1], d[0], 0)
@@ -254,13 +254,5 @@ def north_yard(K):
     p = a + (b - a) * 0.98
     K.beam(p + n * 1.7 + UP * 0.06, p + n * 0.55 + UP * 2.3, 0.14)
     K.beam(p + n * 1.7 + UP * 0.06, p + n * 0.25 + UP * 0.06, 0.12)
-    # the yard reaches farther back than the slab in ground.py
-    K.mat("pad").prism([(6, 232), (-31.8, 235.5), (-62, 225.4), (-66, 206), (-54, 216)], -1.3, -0.03)
     K.mat("concL").beam((-62, 225.4, 0.2), (-31.8, 235.5, 0.2), 0.35, 0.7)
     car(K, -36.8, 230.6, 165, "dark")
-    K.mat("white")
-    base, far, tip = V(-28.4, 202.6, 0), V(-26.2, 210.9, 0), V(-24.0, 203.6, 13.5)
-    K.tube(base, tip, 0.22, 8)
-    K.tube(base + V(0.9, 0, 0), tip + V(0.5, 0, 0), 0.16, 8)
-    K.tube(far, tip, 0.22, 8)
-    K.tube(base + UP * 0.3, far + UP * 0.3, 0.18, 8)

@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 
 import ground
 from kit import COL, Kit
-from production_plan import COLOURS, highway, offset
+from production_plan import COLOURS, FRONTAGE, highway, offset
 
 COL.update(COLOURS)
 LIFT = 0.12  # pavement above the lidar surface, so that it clears the site's paving
@@ -100,21 +100,29 @@ def build():
         hi = np.searchsorted(travelled, (i + 1) * 600 / steps) if i < steps else len(line) - 1
         K.mat(name)
         ribbon(K, line, h, -h, z, z, (lo, hi))
-    for side in (1, -1):
+    # shoulders and banks; along the Starfactory frontage.py draws the ground up to the pavement
+    track = [(p[0], p[1], top) for p, top in zip(line, z)]
+    first, last = (next(i for i, p in enumerate(line) if p[0] < -1880 and p[1] < y) for y in FRONTAGE)
+    ends = [np.array(at(line, z, y)) for y in FRONTAGE]
+    for side, part in ((1, track), (-1, [*track[:first], ends[0]]), (-1, [ends[1], *track[last:]])):
+        pz = np.array([p[2] for p in part])
+        ph = np.array([half_width(p[0], p[1]) for p in part])
         K.mat("gravel")
-        ribbon(K, line, side * h, side * (h + SHOULDER), z, z - 0.06)
+        ribbon(K, part, side * ph, side * (ph + SHOULDER), pz, pz - 0.06)
         K.mat("verge")
-        toe = offset(line, side * (h + SHOULDER + BANK))
+        toe = offset(part, side * (ph + SHOULDER + BANK))
         ribbon(
             K,
-            line,
-            side * (h + SHOULDER),
-            side * (h + SHOULDER + BANK),
-            z - 0.06,
+            part,
+            side * (ph + SHOULDER),
+            side * (ph + SHOULDER + BANK),
+            pz - 0.06,
             np.array([height(*p) - 0.2 for p in toe]),
         )
-        K.mat("white")
-        ribbon(K, line, side * (h - 1.9), side * (h - 2.05), z + 0.03, z + 0.03)
+    K.mat("white")
+    for side, part in ((1, (0, len(line) - 1)), (-1, (0, first)), (-1, (first + 1, len(line) - 1))):
+        # the line at the edge stops at the mouth of San Martin Boulevard
+        ribbon(K, line, side * (h - 1.9), side * (h - 2.05), z + 0.03, z + 0.03, part)
     # centre: a double yellow line that opens round the turning lane
     turning = np.maximum(h - 6.0, 0) / 1.5 * 1.85
     K.mat("yellow")
@@ -138,6 +146,8 @@ def build():
     # reflector posts
     for side in (1, -1):
         for x, y in offset(line, side * (h + SHOULDER - 0.4))[::2]:
+            if side < 0 and FRONTAGE[0] - 45 < y < FRONTAGE[0] and x < -1880:
+                continue  # mouth of San Martin Boulevard
             top = at(line, z, y)[2]
             K.mat("white").beam((x, y, top - 0.3), (x, y, top + 1.0), 0.1)
             K.mat("yellow").beam((x, y, top + 0.8), (x, y, top + 0.95), 0.12)

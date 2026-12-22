@@ -1,13 +1,15 @@
 """Ground of the production site and the simple buildings next to the Gigabay: garage and inventory tent.
 
 Plan: OpenStreetMap and the satellite images named in production_plan.py. Heights of the garage: RGV's
-picture of 12 June 2026; the tent's ridge is OpenStreetMap's 14 m. Left out: the build yard south of the
-Megabays with its tanks, parts and vehicles, the restaurant, the offices and the houses to the north."""
+picture of 12 June 2026; the tent's ridge is OpenStreetMap's 14 m. The streets and lawns in front are in
+frontage.py, the lot south of the Megabays in buildyard.py and buildlot.py. Roofs of the garage and the
+office: RGV's pictures of 29 March and 12 June 2026; the depth of the garage's ramp is a guess."""
 
 import numpy as np
 
-from kit import COL, Kit
-from production_plan import COLOURS, GROUND, apron, terrain_z, yaw
+from kit import COL, Kit, V
+from production_plan import COLOURS, FRONTAGE_CUT, GROUND, apron, terrain_z, yaw
+from props import car
 
 COL.update(COLOURS)
 OFFICE = [(-2108.2, -1762.0), (-2263.6, -1813.6), (-2241.6, -1880.9), (-2123.7, -1842.6)]
@@ -29,53 +31,71 @@ MURAL = [  # colour, thickness, outline as fractions of the wall's length and he
 ]
 TENT = ((-2235.2, -2467.6), (-2276.2, -2581.1))  # west side, north end to south end
 TENT_WIDTH, TENT_EAVE, TENT_RIDGE = 36.0, 5.0, 14.0
-VERGE = [  # lawn between the Starfactory and the highway
-    (-2050, -2290),
-    (-2029, -2283),
-    (-1975, -2125),
-    (-1958, -2067),
-    (-1944, -2003),
-    (-1922, -1874),
-    (-1920, -1832),
-    (-1950, -1845),
-    (-1962, -1990),
-    (-1978, -2062),
-    (-1992, -2110),
-]
-LOT = [(-2190, -2472), (-2210, -2520), (-2152, -2542), (-2130, -2495)]
-STREET = [(-1905, -1801), (-2255, -1912)]
 
 
 def paving(K):
-    # layers differ by 0.2 m or more: thinner ones flicker when seen from a kilometre away
     outline = apron()
     n = len(outline)
     K.mat("paving").prism(outline, GROUND - 0.5, GROUND)
     centre = np.mean(outline, 0)
+    outer = n - len(FRONTAGE_CUT)  # the rest borders on frontage.py
     toe = []
-    for p in outline:
+    for p in outline[:outer]:
         out = np.array(p) - centre
         x, y = np.array(p) + out / np.linalg.norm(out) * 6
         toe.append((x, y, terrain_z(x, y) - 0.2))
     K.mat("soil").add(
-        [(*p, GROUND - 0.02) for p in outline] + toe,
-        [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)],
+        [(*p, GROUND - 0.02) for p in outline[:outer]] + toe,
+        [(i, i + 1, i + 1 + outer, i + outer) for i in range(outer - 1)],
     )
-    K.mat("dry")
-    for area in (VERGE, LOT):
-        K.prism(area, GROUND, GROUND + 0.25)
-    a, b = (np.array([*p, GROUND + 0.1]) for p in STREET)
-    side = np.array([a[1] - b[1], b[0] - a[0], 0]) / np.linalg.norm(b - a)
-    K.mat("road")
-    for o in (-7, 7):
-        K.beam(a + side * o, b + side * o, 9, 0.2)
+
+
+def garage_roof(K, w, d):
+    """Top deck: level on the south half and at the west end, a ramp down to a wall on the north half."""
+    x0, y0, deep = 0.36 * w, d / 2, 3.0
+    top = GARAGE_TOP
+    K.mat("frame").box((0, 0, 0), (w, d, top - deep - 0.5))
+    K.box((0, 0, top - deep - 0.5), (w, y0, top - 0.5))
+    K.box((0, y0, top - deep - 0.5), (x0, d, top - 0.5))
+    K.mat("garageRoof")
+    K.box((0, 0, top - 0.5), (w, y0, top))
+    K.box((0, y0, top - 0.5), (x0, d, top))
+    K.extr([(x0, top - deep - 0.5), (w, top - 0.5), (w, top), (x0, top - deep)], y0, d, "y")
+    K.box((x0 - 0.25, y0, top - deep), (x0, d, top + 1.0))  # wall at the foot of the ramp
+    K.mat("concL")
+    for x in np.arange(0.13 * w, 0.88 * w, 5.4):  # low wall between the halves, in pieces
+        K.box((x, y0 - 0.15, top), (x + 3.9, y0 + 0.15, top + 1.0))
+    K.mat("white")
+    for x in np.arange(3, w - 10, 2.75):
+        K.box((x, 0.6, top), (x + 0.12, 5.6, top + 0.02))
+        K.box((x, y0 - 5.6, top), (x + 0.12, y0 - 0.5, top + 0.02))
+        drop = 0 if x < x0 else deep * (w - x) / (w - x0)
+        if x < x0 - 1 or x > x0 + 1:
+            for y in (y0 + 0.5, d - 5.6):
+                K.box((x, y, top - drop - 0.05), (x + 0.12, y + 5.0, top - drop + 0.06))
+    for x, y in ((0, d - 6.5), (w - 7.5, d - 7.0)):  # stair heads
+        K.mat("panelW").box((x, y, top - 0.2), (x + 7, y + 6.2, top + 3.2))
+        K.mat("roofW").box((x - 0.2, y - 0.2, top + 3.2), (x + 7.2, y + 6.4, top + 3.5))
+    for x in np.linspace(0.12 * w, 0.9 * w, 6):
+        K.mat("steelD").tube((x, y0, top), (x, y0, top + 6.5), 0.09, 6)
+        K.beam((x, y0 - 1.3, top + 6.5), (x, y0 + 1.3, top + 6.5), 0.3, 0.1)
+    g = np.random.default_rng(29)
+    for x, y in ((12, 3), (24, 16.5), (43, 3), (91, 3), (99, 3), (100, 16), (33, 23)):
+        o = V(*GARAGE[3], GROUND) + turned(V(x, y, top), yaw(GARAGE[3], GARAGE[0]))
+        K.frame(o, yaw(GARAGE[3], GARAGE[0]) + 90)
+        car(K, g)
+    K.frame((*GARAGE[3], GROUND), yaw(GARAGE[3], GARAGE[0]))
+
+
+def turned(p, angle):
+    c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+    return V(p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2])
 
 
 def garage(K):
     K.frame((*GARAGE[3], GROUND), yaw(GARAGE[3], GARAGE[0]))
     w, d = np.hypot(*np.subtract(GARAGE[0], GARAGE[3])), np.hypot(*np.subtract(GARAGE[1], GARAGE[0]))
-    K.mat("frame").box((0, 0, 0), (w, d, GARAGE_TOP - 0.5))
-    K.mat("garageRoof").box((0, 0, GARAGE_TOP - 0.5), (w, d, GARAGE_TOP))
+    garage_roof(K, w, d)
     K.mat("louvre")
     for a, b in (
         ((0, 0), (w, 0.3)),
@@ -146,6 +166,7 @@ def office(K):
                 K.beam(
                     a + d * t + [0, 0, 0.6], a + d * t + [0, 0, OFFICE_TOP + 0.8], 1.6, 1.0, up=tuple(inward)
                 )
+    office_roof(K)
     # plant on the roof next to the glass end
     K.frame((*OFFICE[2], GROUND + OFFICE_TOP), yaw(OFFICE[2], OFFICE[1]))
     K.mat("unit")
@@ -159,27 +180,40 @@ def office(K):
     K.frame()
 
 
-def palms(K):
-    a, b = (np.array(p, float) for p in STREET)
-    d = (b - a) / np.linalg.norm(b - a)
-    side = np.array([-d[1], d[0]])
-    rng = np.random.default_rng(4)
-    for t in np.arange(30, np.linalg.norm(b - a) - 25, 13):
-        for o in (0, 14, -14):
-            x, y = a + d * (t + rng.uniform(-1.5, 1.5)) + side * o
-            z, h = GROUND, rng.uniform(6, 8)
-            K.mat("pipeB").tube((x, y, z), (x, y, z + h), 0.22, 6, 0.16)
-            K.mat("palm")
-            for k in range(9):
-                w = k * 0.698 + rng.uniform(-0.2, 0.2)
-                c, s = np.cos(w), np.sin(w)
-                p = [
-                    (x, y, z + h),
-                    (x + 1.4 * c, y + 1.4 * s, z + h + 0.5),
-                    (x + 2.6 * c, y + 2.6 * s, z + h - 0.6),
-                ]
-                K.beam(p[0], p[1], 0.45, 0.06)
-                K.beam(p[1], p[2], 0.4, 0.06)
+def office_roof(K):
+    """White membrane round a parking deck with three rows of lamps and low walls."""
+    ne, nw, sw, se = (V(*p, OFFICE_TOP) for p in OFFICE)
+
+    def at(u, v, z=0.0):
+        """u: 0 at the west end to 1 at the east end; v: 0 at the street to 1 at the north side"""
+        return (sw + (se - sw) * u) * (1 - v) + (nw + (ne - nw) * u) * v + V(0, 0, z)
+
+    K.mat("roofW").prism(
+        [at(*p)[:2] for p in ((0, 0), (1, 0), (1, 1), (0, 1))], OFFICE_TOP - 0.1, OFFICE_TOP + 0.06
+    )
+    corners = ((0.19, 0.03), (0.80, 0.03), (0.80, 0.72), (0.19, 0.72))
+    K.mat("garageRoof").prism([at(*p)[:2] for p in corners], OFFICE_TOP - 0.1, OFFICE_TOP + 0.12)
+    K.mat("concL")
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        K.beam(at(*a, 0.6), at(*b, 0.6), 0.25, 1.1)
+    K.mat("white")
+    for v0, v1 in ((0.05, 0.13), (0.24, 0.32), (0.34, 0.42), (0.53, 0.61), (0.63, 0.71)):
+        for u in np.arange(0.21, 0.79, 0.0215):
+            K.beam(at(u, v0, 0.13), at(u, v1, 0.13), 0.12, 0.03)
+    for v in (0.18, 0.33, 0.62):
+        for u in np.linspace(0.23, 0.77, 5):
+            K.mat("steelD").tube(at(u, v), at(u, v, 5.5), 0.08, 6)
+            K.beam(at(u, v - 0.02, 5.5), at(u, v + 0.02, 5.5), 0.3, 0.1)
+    K.mat("panelW")
+    for u, v in ((0.17, 0.80), (0.72, 0.80)):  # stair heads
+        p = at(u, v)
+        K.cbox(p + V(0, 0, 1.6), (7, 6, 3.2))
+    g = np.random.default_rng(37)
+    direction = yaw(OFFICE[2], OFFICE[3])
+    for u, v in ((0.25, 0.09), (0.43, 0.38), (0.62, 0.57), (0.66, 0.57), (0.72, 0.09), (0.36, 0.66)):
+        K.frame(at(u, v, 0.13) + V(0, 0, GROUND), direction + 90)
+        car(K, g)
+    K.frame((0, 0, GROUND))
 
 
 def tent(K):
@@ -205,5 +239,4 @@ def build():
     garage(K)
     tent(K)
     office(K)
-    palms(K)
     return K.done()

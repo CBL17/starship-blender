@@ -14,6 +14,8 @@ import numpy as np
 import materials
 
 GRID = math.radians(70.6)  # direction of the production site's buildings
+STREET = math.radians(17.0)  # direction of San Martin Boulevard: its concrete joints follow the kerbs
+ON_STREET = ("frRoad", "frWalk")
 
 
 def noise(shape, size, seed):
@@ -73,8 +75,8 @@ def seamed_roof(shape, base, seed):
     return grey(base, a * (1 - 0.10 * lines(h, 2, 2))[:, None]) * (1 - dirt) + tint * dirt
 
 
-def membrane(shape, base, seed):
-    """White roof sheets: welded seams, brown dirt that collects in patches"""
+def membrane(shape, base, seed, amount=0.42, rust=0.30):
+    """White roof sheets: welded seams, brown dirt that collects in patches, rusty run-off"""
     h, w = shape
     a = (
         1
@@ -82,8 +84,18 @@ def membrane(shape, base, seed):
         + 0.025 * noise(shape, (4, 4), seed)
         + 0.03 * noise(shape, (90, 6), seed + 1)
     )
-    dirt, tint = stains(shape, base, seed + 2, 0.33, (0.78, 0.70, 0.58))
-    return grey(base, a * (1 - 0.05 * lines(h, 3, 1.5))[:, None]) * (1 - dirt) + tint * dirt
+    dirt, tint = stains(shape, base, seed + 2, amount, (0.78, 0.70, 0.58))
+    roof = grey(base, a * (1 - 0.05 * lines(h, 3, 1.5))[:, None]) * (1 - dirt) + tint * dirt
+    run = np.clip(noise(shape, (70, 2.5), seed + 6) + noise(shape, (90, 90), seed + 7) - 0.75, 0, 1)
+    run = run[..., None] * rust
+    return roof * (1 - run) + np.asarray(base) * (0.72, 0.50, 0.34) * run
+
+
+def yard(shape, base, seed):
+    """Slabs of the build lot: oil, tyre marks and a few dark damp patches"""
+    b = slabs(shape, base, seed, 8, 0.06, 0.45)
+    damp = np.clip((noise(shape, (28, 34), seed + 8) - 0.55) * 2.6, 0, 1)[..., None]
+    return b * (1 - 0.24 * damp)
 
 
 def slabs(shape, base, seed, across=8, patchy=0.05, dirt=0.35):
@@ -181,6 +193,11 @@ TEXTURES = {
     "bayRoof": (seamed_roof, (), (20, 20), 0, (512, 512), 0.5, 0.0),
     "roofG": (seamed_roof, (), (24, 24), 0, (512, 512), 0.5, 0.0),
     "roofW": (membrane, (), (42, 42), 0, (1024, 1024), 0.8, 0.0),
+    "roofWorn": (membrane, (0.65, 0.35), (42, 42), 0, (1024, 1024), 0.85, 0.0),
+    "yard": (yard, (), (64, 64), 0, (1024, 1024), 0.9, 0.0),
+    "yardSoil": (grit, (), (16, 16), 0, (512, 512), 0.95, 0.0),
+    "patio": (slabs, (16, 0.05, 0.1), (16, 16), 0, (512, 512), 0.9, 0.0),
+    "scrubLot": (growth, ((1.25, 1.08, 0.95),), (36, 36), 0, (512, 512), 0.95, 0.0),
     "deck": (patched_deck, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
     "garageRoof": (slabs, (6, 0.03, 0.25), (36, 36), 0, (768, 768), 0.9, 0.0),
     "paving": (slabs, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
@@ -194,6 +211,10 @@ TEXTURES = {
     "brick": (courses, (8,), (6, 3.45), G + 0.6, (512, 512), 0.9, 0.0),
     "tile": (courses, (14, 20), (6, 6), 0, (512, 512), 0.85, 0.0),
     "darkRoof": (courses, (14, 20), (6, 6), 0, (512, 512), 0.85, 0.0),
+    "frRoad": (slabs, (8, 0.03, 0.22), (36, 36), 0, (1024, 1024), 0.9, 0.0),
+    "frWalk": (slabs, (8, 0.04, 0.12), (12, 12), 0, (512, 512), 0.9, 0.0),
+    "frLawn": (growth, ((1.05, 1.02, 0.95),), (24, 24), 0, (512, 512), 0.95, 0.0),
+    "frVerge": (growth, ((1.30, 1.08, 0.88),), (48, 48), 0, (1024, 1024), 0.95, 0.0),
     "road": (asphalt, (), (18, 18), 0, (512, 512), 0.9, 0.0),
 }
 for _i in range(1, 8):  # the steps between the pad's asphalt and the paler road
@@ -211,16 +232,16 @@ def image(name, colour):
     return im
 
 
-def coordinates(me, size, z0):
+def coordinates(me, size, z0, grid=GRID):
     n = np.empty(len(me.polygons) * 3)
     me.polygons.foreach_get("normal", n)
     n = n.reshape(-1, 3)
     level = np.abs(n[:, 2]) > 0.97
     u = np.c_[-n[:, 1], n[:, 0], n[:, 0] * 0]  # along the wall
-    u[level] = (math.cos(GRID), math.sin(GRID), 0)
+    u[level] = (math.cos(grid), math.sin(grid), 0)
     u /= np.linalg.norm(u, axis=1)[:, None]
     v = np.cross(n, u)
-    v[level] = (-math.sin(GRID), math.cos(GRID), 0)
+    v[level] = (-math.sin(grid), math.cos(grid), 0)
     counts = np.empty(len(me.polygons), "i")
     me.polygons.foreach_get("loop_total", counts)
     face = np.repeat(np.arange(len(counts)), counts)
@@ -239,7 +260,7 @@ def apply(me, material, colour):
     spec = TEXTURES.get(material.name)
     if not spec or not len(me.polygons):
         return
-    coordinates(me, spec[2], spec[3])
+    coordinates(me, spec[2], spec[3], STREET if material.name in ON_STREET else GRID)
     tree = material.node_tree
     if tree.nodes.get("Texture"):
         return
