@@ -18,13 +18,18 @@ import math
 import numpy as np
 
 from farm import crate
-from kit import Kit, V, unit
+from kit import COL, Kit, V, unit
 
 PAD = 1.3  # top of the concrete pad
 Z_HIGH, Z_LOW = 6.3, 4.2  # discharge (south) deck and suction (north) deck
 Z_SUCTION, Z_DISCHARGE = 5.6, 7.1  # pipe centres
 NORTH, SOUTH = (107.43, 154.77), (109.74, 121.21)  # motor of the west-most unit of each pump row
 YAW = 13.86  # south row, storage tanks and racks all share this direction
+COLOURS = {
+    "beige": (0.80, 0.70, 0.55),  # paint of the older tanks, in daylight in the 7 December aerial
+    "fins": (0.44, 0.44, 0.41),  # weathered aluminium fins of the vaporisers
+}
+COL.update(COLOURS)
 
 
 def flange(K, p, q, r, n=14):
@@ -745,9 +750,9 @@ def tank_skid(K):
         K.mat("steel").pipe([(x, -17.3, z), (x, -19.4, z)], 0.14, 10)
 
 
-def tall_tank(K, x, y, r, base, top, fitted):
-    """Upright white tank on a round skirt. top = shoulder. fitted: platform, ladder, fill pipe, manhole."""
-    K.mat("white").lathe(
+def tall_tank(K, x, y, r, base, top, fitted, colour="white"):
+    """Upright tank on a round skirt. top = shoulder. fitted: platform, ladder, fill pipe, manhole."""
+    K.mat(colour).lathe(
         (x, y, base),
         (x, y, top + r * 0.45),
         [(0, r)]
@@ -809,6 +814,132 @@ def tall_tank(K, x, y, r, base, top, fitted):
         K.lathe((c[0], c[1], z - 0.05), (c[0], c[1], z), [(0, 0.62), (1, 0.62)], 8)
         K.beam(at(38, r - 0.05, z), at(38, d, z), 0.1)
         K.rail([at(-6, r + 0.2, z), at(3, r + 1.0, z), at(28, r + 1.0, z)], 1.0, 0.025, 1)
+
+
+def swept(K, pts, r, bend, n=14, steps=6):
+    """Round pipe along a polyline whose corners are true circular elbows of centre-line radius bend."""
+    P = [V(*p) for p in pts]
+    line = [P[0]]
+    for a, b, c in zip(P, P[1:], P[2:]):
+        u, w = unit(b - a), unit(c - b)
+        turn = math.acos(max(-1.0, min(1.0, float(u @ w))))
+        if turn < 0.02:
+            continue
+        half = math.tan(turn / 2)
+        cut = min(bend * half, 0.49 * np.linalg.norm(b - a), 0.49 * np.linalg.norm(c - b))
+        side = unit(w - u * (u @ w))
+        for i in range(steps + 1):
+            t = turn * i / steps
+            line.append(b - u * cut + (u * math.sin(t) + side * (1 - math.cos(t))) * cut / half)
+    line.append(P[-1])
+    v, f, a = [], [], None
+    for i, p in enumerate(line):
+        t = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
+        a = K._fr(p, p + t)[1] if a is None else unit(a - t * (a @ t))
+        b = np.cross(t, a)
+        v += [p + (a * math.cos(w) + b * math.sin(w)) * r for w in np.linspace(0, 2 * math.pi, n, False)]
+    for j in range(len(line) - 1):
+        for i in range(n):
+            k = (i + 1) % n
+            f.append((j * n + i, j * n + k, (j + 1) * n + k, (j + 1) * n + i))
+    K.add(v, [*f, tuple(range(n - 1, -1, -1)), tuple((len(line) - 1) * n + i for i in range(n))])
+
+
+def vaporiser(K, u, v, wide, deep, top, open_from=99.0, tubes=11):
+    """Ambient vaporiser: a bundle of upright finned tubes in a light braced frame, top at height top.
+
+    wide and deep are the frame's sides along x and y; open_from = first frame panel without X braces on the
+    long sides. Four braced panels, ribs and the low bent tubes on top: road picture of 16 March 2026."""
+    base, foot = 0.35, 1.1
+    K.mat("concL").box(
+        (u - wide / 2 - 0.3, v - deep / 2 - 0.3, 0), (u + wide / 2 + 0.3, v + deep / 2 + 0.3, base)
+    )
+    K.mat("fins")
+    a, b = wide / 2 - 0.12, deep / 2 - 0.12
+    m = max(4, round(2 * b / 0.33))
+    for i in range(tubes):
+        for j in range(m):
+            if 0 < i < tubes - 1 and 0 < j < m - 1 and (i + j) % 2:
+                continue  # hidden inside the bundle
+            x, y = u - a + 2 * a * (i + 0.5) / tubes, v - b + 2 * b * (j + 0.5) / m
+            K.beam((x, y, foot), (x, y, top - 0.35), 0.2, 0.02)
+            K.beam((x, y, foot), (x, y, top - 0.35), 0.02, 0.2)
+    K.mat("alu")
+    for i in range(tubes):  # each row of tubes is joined over the top by a bent pipe
+        x = u - a + 2 * a * (i + 0.5) / tubes
+        K.pipe(
+            [
+                (x, v - b, top - 0.4),
+                (x, v - b + 0.25, top - 0.08),
+                (x, v + b - 0.25, top - 0.08),
+                (x, v + b, top - 0.4),
+            ],
+            0.05,
+            6,
+        )
+    legs = [(u + sx * wide / 2, v + sy * deep / 2) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for q in legs:
+        K.beam((*q, base), (*q, top - 0.3), 0.15)
+        K.cbox((*q, base + 0.02), (0.34, 0.34, 0.04))
+    levels = np.linspace(foot - 0.1, top - 0.3, 5)
+    for i, z in enumerate(levels):
+        for k in range(4):
+            p, q = legs[k], legs[(k + 1) % 4]
+            K.beam((*p, z), (*q, z), 0.1)
+            if i < 4 and (k % 2 or i < open_from):
+                cross(K, p, q, z, levels[i + 1], 0.075)
+    # cold liquid in along the foot, gas out along the other side
+    for y, r in ((v - deep / 2 - 0.22, 0.09), (v + deep / 2 + 0.22, 0.11)):
+        K.mat("steel").tube(
+            (u - wide / 2 - 0.55, y, foot - 0.25), (u + wide / 2 + 0.55, y, foot - 0.25), r, 12
+        )
+
+
+def vaporisers(K):
+    """Finned vaporisers and the tall tanks between them, in the frame of the south pump row.
+
+    Three groups. Places: camera of the April 2026 aerial, solved from both pump rows to about 2 px, and for
+    the east group the early 2026 public aerial. All still stood on 13 November 2026 (night picture), the east
+    one also at the edge of the 7 December aerial. Heights: side view of 21 May 2026, scaled by the motors,
+    and shadows in the aerial, to about 1 m. The pipes at the feet are a guess."""
+    for u in (56.8, 60.7, 64.6):
+        vaporiser(K, u, 38.4, 2.9, 2.2, 15.5, 2)
+        vaporiser(K, u, 42.2, 2.9, 2.2, 15.5, 2)
+    for u in (96.6, 100.6, 104.6):
+        vaporiser(K, u, 37.0, 2.6, 2.4, 13.7, tubes=10)
+        vaporiser(K, u, 40.8, 2.6, 2.4, 13.7, tubes=10)
+    for k in range(6):
+        vaporiser(K, 170.45 - 3.95 * k, 40.3, 2.9, 2.5, 14.8)
+    vaporiser(K, 82.9, 37.8, 2.2, 2.6, 11.0, 0, tubes=8)
+    vaporiser(K, 80.2, 39.7, 2.5, 2.2, 11.0, 0, tubes=9)
+    vaporiser(K, 174.9, 35.7, 2.6, 2.4, 9.6, 0, tubes=10)
+    K.mat("steel")
+    for u0, u1, v in ((54.8, 66.6, 36.4), (94.8, 106.4, 34.9)):  # gas header of each group, up to the rack
+        K.tube((u0, v, 1.6), (u1, v, 1.6), 0.16, 14)
+        swept(
+            K, [(u1, v, 1.6), (u1 + 0.9, v, 1.6), (u1 + 0.9, v, 4.75), (u1 + 0.9, v - 1.2, 4.75)], 0.16, 0.5
+        )
+    tall_tank(K, 73.0, 38.1, 1.7, 0.35, 20.1, False, "beige")
+    tall_tank(K, 87.4, 36.9, 1.85, 0.35, 16.7, False)
+    tall_tank(K, 180.6, 40.3, 1.95, 0.35, 16.6, False)
+    # long shed along the road wall, and the wall: April 2026 aerial and side view of 21 May 2026
+    K.mat("steelD").box((56.9, 51.6, 0), (86.5, 57.2, 5.45))
+    K.mat("roof").box((56.6, 51.3, 5.45), (86.8, 57.5, 5.6))
+    for x in np.arange(57, 86.7, 0.6):
+        K.box((x - 0.04, 51.3, 5.6), (x + 0.04, 57.5, 5.65))
+
+
+def road_wall(K):
+    """Concrete wall along the road, dark on the road side. Both ends and the line: April 2026 aerial and the
+    early 2026 public aerial; height from the side view of 21 May 2026; joints: 24 September 2026."""
+    x0, x1, y, h = 10.7, 209.0, 59.1, 4.3
+    K.mat("concL").box((x0, y - 0.2, -0.3), (x1, y + 0.2, h))
+    K.mat("dark").box((x0 - 0.02, y + 0.2, 0.05), (x1 + 0.02, y + 0.24, h - 0.02))
+    n = 27
+    for i in range(1, n):
+        x = x0 + (x1 - x0) * i / n
+        K.mat("black").box((x - 0.03, y + 0.235, 0.05), (x + 0.03, y + 0.25, h - 0.02))
+        K.mat("concD").box((x - 0.02, y - 0.21, 0), (x + 0.02, y - 0.19, h))
 
 
 def pipe_rack(K, p, q, w, posts, levels, lanes, base=0.0):
@@ -1002,6 +1133,8 @@ def build():
     K.frame()
     K.frame((*SOUTH, 0), YAW)
     racks(K)
+    vaporisers(K)
+    road_wall(K)
     storage(K)
     K.mat("pad").box((128, -24.5, -1.5), (151.5, 40, 0.02))  # ground slab under the last tanks
     K.box((3, -24.6, 0), (62, -9, PAD - 0.01))  # the pad runs on flat to the blast wall (1230 s still)
@@ -1031,34 +1164,11 @@ def build():
             3,
         )
         K.mat("conc")
-    # ambient vaporizers: finned towers; vertical tanks; vent stacks
-    for x, y in ((155.2, 172.6), (154.4, 176.4), (159.1, 173.6), (158.3, 177.4)):
-        K.mat("steelD")
-        for a in (-1.5, 1.5):
-            for b in (-1.5, 1.5):
-                K.beam((x + a, y + b, 0), (x + a, y + b, 12.6), 0.14)
-        for z in (1, 4.8, 8.6, 12.4):
-            for p, q in (
-                ((-1.5, -1.5), (1.5, -1.5)),
-                ((1.5, -1.5), (1.5, 1.5)),
-                ((1.5, 1.5), (-1.5, 1.5)),
-                ((-1.5, 1.5), (-1.5, -1.5)),
-            ):
-                K.beam((x + p[0], y + p[1], z), (x + q[0], y + q[1], z), 0.1)
-                if z < 12:
-                    K.beam((x + p[0], y + p[1], z), (x + q[0], y + q[1], z + 3.8), 0.07)
-        K.mat("white")
-        for a in np.arange(-1.2, 1.3, 0.6):
-            for b in np.arange(-1.2, 1.3, 0.6):
-                K.box((x + a - 0.22, y + b - 0.02, 1), (x + a + 0.22, y + b + 0.02, 12.2))
-                K.box((x + a - 0.02, y + b - 0.22, 1), (x + a + 0.02, y + b + 0.22, 12.2))
-        K.pipe([(x - 1.2, y, 12.5), (x + 1.2, y, 12.5)], 0.14, 8)
     # Tall tanks. South pair: skirt seen directly in the 1230 s still and the whole tank in the NOAA aerial,
     # 1.5 m apart; the mean is used. Height from the lean in the aerial, checked with the shadow length.
-    tall_tank(K, 154.1, 115.7, 2.15, PAD, 21.9, True)
-    tall_tank(K, 159.6, 117.2, 2.15, PAD, 22.2, True)
-    tall_tank(K, 168.9, 178.5, 1.9, 0.35, 14.6, False)
-    tall_tank(K, 183.6, 182.6, 2.15, 0.35, 11.0, False)
+    # Cream in every picture of 2026.
+    tall_tank(K, 154.1, 115.7, 2.15, PAD, 21.9, True, "beige")
+    tall_tank(K, 159.6, 117.2, 2.15, PAD, 22.2, True, "beige")
     crate(K, (106.2, 140), (5.6, 2.3, 1.9), 1.3, "white", 10)
     crate(K, (131, 145), (6.5, 2.4, 2.2), 1.3, "white", 12)
     for x, y, m, w in (
@@ -1072,7 +1182,4 @@ def build():
         K.beam((x - w / 2, y - 0.8, 1.9), (x + w / 2 + 0.8, y - 0.8, 2.7), 0.25)
         K.mat("black")
         [K.tube((x + d, y - 0.85, 1.2), (x + d, y + 0.85, 1.2), 0.42, 12) for d in (-0.6, 0.6)]
-    a, b = V(90.8, 179.5, 0), V(150, 190, 0)
-    K.mat("concL").beam(a + up * 2.6, b + up * 2.6, 0.5, 5.6)
-    crate(K, (162, 186), (30, 7, 5), 0, "roof", 10, False)
     return K.done()
