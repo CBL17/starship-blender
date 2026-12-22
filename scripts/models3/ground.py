@@ -91,6 +91,33 @@ def terrain(K, hole):
         K.mat(name).add(np.c_[P[used], z[used]], idx.reshape(-1, 3).tolist())
 
 
+BOLLARD_X = (-18.1, -16.2, -14.1, -12.1, -9.6, -6.6, -3.5, -0.5, 2.5, 5.6, 8.7, 11.0, 13.2, 15.3, 17.5)
+BOLLARD_Y = (
+    -59.9,
+    -56.9,
+    -53.8,
+    -51.3,
+    -49.8,
+    -49.7,
+    -49.7,
+    -49.7,
+    -49.5,
+    -49.2,
+    -49.1,
+    -51.0,
+    -53.9,
+    -56.7,
+    -59.0,
+)
+
+# where the kerbs really meet the walls of the storm basin (video frame 200): outline point -> measured point
+MOVED = {(-36.3, -43): (-36.3, -35), (-24, -61): (-18.9, -61.4), (18, -58): (18.3, -60.5)}
+
+
+def moved(x, y):
+    return MOVED.get((round(float(x), 1), round(float(y), 1)), (x, y))
+
+
 def build():
     K = Kit("GRP_site")
     up = V(0, 0, 1)
@@ -106,10 +133,11 @@ def build():
     )
     orig = _r[-1]
     K.mat("pad").add(
-        [(v.x, v.y, -0.02) for v in vs], [tuple(f) for f, o in zip(fs, orig) if 0 in o and 1 not in o]
+        [(*moved(v.x, v.y), -0.02) for v in vs], [tuple(f) for f, o in zip(fs, orig) if 0 in o and 1 not in o]
     )
     for a, b in [(PAD[i], PAD[i + 1]) for i in KERBED]:  # retaining kerb with precast joints
         a, b = V(*a, 0), V(*b, 0)
+        a, b = V(*moved(*a[:2]), 0), V(*moved(*b[:2]), 0)
         L = np.linalg.norm(b - a)
         d = unit(b - a)
         K.mat("concL").beam(a - up * 0.75, b - up * 0.75, 0.6, 1.5)
@@ -118,32 +146,27 @@ def build():
         K.mat("concD")
         for t in np.arange(1.5, L, 3):
             K.beam(a + d * t + o - up * 1.5, a + d * t + o, 0.06)
-    # drive-down ramp through the kerb, bollards along its lip, low front wall with utility boxes
-    lip = [(-24, -61), (-19, -56.2), (-12.5, -49), (-4, -46.6), (5.4, -47.2), (14.4, -52.2), (18, -58)]
-    bot = [(-24, -68), (-17, -68.5), (-10, -69), (-3, -69), (5, -69), (12, -68.5), (18, -68)]
+    # ramp through the kerb, between the walls of the storm basin (apron.py) and down under its water
+    lip = [
+        (-18.9, -61.4),
+        (-19, -56.2),
+        (-12.5, -49),
+        (-4, -46.6),
+        (5.4, -47.2),
+        (14.4, -52.2),
+        (18.3, -60.5),
+    ]
+    bot = [(x, -68) for x in (-14.8, -11, -6, -0.3, 5, 10, 14.2)]
     K.mat("concL").add(
-        [(*p, -0.02) for p in lip] + [(*p, -1.3) for p in bot], [(i, i + 7, i + 8, i + 1) for i in range(6)]
+        [(*(V(*p) + (V(*q) - V(*p)) * t / 8), -0.02 - 0.16 * t) for t in range(9) for p, q in zip(lip, bot)],
+        [(i, i + 7, i + 8, i + 1) for i in range(56) if i % 7 < 6],
     )
-    for a, b in (((-24, -61.3), (-3, -70.5)), ((-3, -70.5), (18.5, -63))):
-        K.mat("concL").beam((*a, -0.7), (*b, -0.7), 0.5, 1.4)
-        K.mat("steelD").beam((a[0], a[1] - 0.35, -0.2), (b[0], b[1] - 0.35, -0.2), 0.16)
-    for t in (0.62, 0.8, 0.97):
-        K.mat("steelD").cbox((-24 + 21 * t, -61.6 - 9.2 * t, -0.2), (1.4, 0.8, 1.3))
-    K.cbox((15.5, -64.6, 0), (1.6, 0.9, 1.6))
-    L = [0]
-    for a, b in zip(lip, lip[1:]):
-        L.append(L[-1] + math.dist(a, b))
-    for i in range(14):
-        t = L[-1] * (i + 0.3) / 13.6
-        j = max(k for k in range(6) if L[k] <= t)
-        u = (t - L[j]) / (L[j + 1] - L[j])
-        p = V(*lip[j], 0) * (1 - u) + V(*lip[j + 1], 0) * u
-        K.mat("concL").tube(p, p + up * 1.25, 0.13, 10)
-        K.mat("yellow").tube(p + up * 0.95, p + up * 1.1, 0.14, 10)
-    # expansion joints
-    K.mat("concD")
-    for x in range(-60, 60, 15):
-        K.beam((x, -15 - abs(x) * 0.02, 0), (x + 2, -34, 0), 0.06, 0.02)
+    # bollards along the lip, measured in video frame 200; two carry a small box
+    for i, p in enumerate(zip(BOLLARD_X, BOLLARD_Y)):
+        p = V(*p, 0)
+        K.mat("concL").tube(p - up * 0.4, p + up * 1.25, 0.13, 10)  # the outer ones stand on the ramp
+        if i in (5, 10):
+            K.mat("dark").cbox(p + up * 1.25, (0.3, 0.3, 0.3))
     # road
     K.mat("asphalt")
     for a, b in zip(ROAD, ROAD[1:]):

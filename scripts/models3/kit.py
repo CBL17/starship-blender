@@ -19,6 +19,8 @@ COL = {
     "concD": (0.47, 0.45, 0.41),
     "concL": (0.80, 0.77, 0.71),
     "steel": (0.72, 0.74, 0.76),
+    "clad": (0.60, 0.61, 0.63),  # aluminium cladding on insulated pipes
+    "taupe": (0.55, 0.49, 0.44),  # weathered bare stainless pipe
     "stainless": (0.72, 0.74, 0.76),
     "steelD": (0.36, 0.37, 0.39),
     "white": (0.88, 0.88, 0.87),
@@ -130,6 +132,17 @@ class Kit:
 
     def tube(s, p, q, r, n=8, r2=None, cap=True):
         s.lathe(p, q, [(0, r), (1, r if r2 is None else r2)], n, cap)
+
+    def bolts(s, c, d, r, n, half, w=0.05):
+        """n studs with hexagonal nuts on a bolt circle of radius r round c, along d. half = half the grip
+        between the nuts' outer faces, w = width of a nut; the studs stick out by half a nut."""
+        c, d = V(*c), unit(V(*d))
+        _, a, b = s._fr(c, c + d)
+        for i in range(n):
+            t = 2 * np.pi * i / n
+            p = c + (a * np.cos(t) + b * np.sin(t)) * r
+            s.tube(p - d * half, p + d * half, w * 0.58, 6)
+            s.tube(p - d * (half + w * 0.5), p + d * (half + w * 0.5), w * 0.3, 6)
 
     def lathe(s, p, q, prof, n=24, cap=True):
         """prof: (fraction along p->q, radius)"""
