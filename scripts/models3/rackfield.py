@@ -547,7 +547,7 @@ def valve_train(K, x0, west, y_supply):
     # orange ball valve on the outer line, with its tubing
     K.mat("steel").tube((x0 - 5.7, -12.4, zm), (x0 - 6.3, -12.4, zm), 0.36, 14)
     K.mat("steelD").tube((x0 - 6.0, -12.4, zm + 0.3), (x0 - 6.0, -12.4, zm + 0.6), 0.1, 8)
-    K.mat("yellow").tube((x0 - 6.28, -12.5, zm + 0.75), (x0 - 5.72, -12.5, zm + 0.75), 0.24, 12)
+    K.mat("orange").tube((x0 - 6.28, -12.5, zm + 0.75), (x0 - 5.72, -12.5, zm + 0.75), 0.24, 12)
     K.lathe((x0 - 6.0, -12.5, zm + 0.85), (x0 - 6.0, -12.5, zm + 1.2), [(0, 0.22), (0.6, 0.2), (1, 0.05)], 12)
     # black supply line: drop, low header with two hand valves
     x1 = x0 - 2.05
@@ -591,7 +591,7 @@ def tank_skid(K):
         c = V(34.6, y, z)
         K.mat("steel").tube(c - V(0.2, 0, 0), c + V(0.2, 0, 0), 0.36, 14)
         K.mat("steelD").beam(c + V(0, 0, 0.25), c + V(0, 0, 0.55), 0.14)
-        K.mat("yellow").tube((35.45, y, z + 0.72), (33.75, y, z + 0.72), 0.23, 12)
+        K.mat("orange").tube((35.45, y, z + 0.72), (33.75, y, z + 0.72), 0.23, 12)
         K.tube((33.75, y, z + 0.72), (33.6, y, z + 0.72), 0.27, 12)
         K.cbox((34.6, y, z + 0.72), (0.5, 0.5, 0.55))
     # black line from the tank, over the skid and down
