@@ -25,6 +25,20 @@ def railing(K, pts, h=1.05, post=1.3, r=0.03):
     K.rail(pts, h, r, post, 2)
 
 
+def bolt_heads(K, points, n, w=0.055):
+    """Hexagonal bolt heads standing on a plate. n = outward normal of the plate."""
+    n = unit(V(*n))
+    for p in points:
+        K.tube(V(*p), V(*p) + n * 0.7 * w, w / 2 * 1.15, 6)
+
+
+def brace(K, p, q, n):
+    """Wide-flange brace from p to q, flanges parallel to the face with normal n."""
+    for s in (-1, 1):
+        K.beam(p + n * 0.15 * s, q + n * 0.15 * s, 0.42, 0.035, up=n)
+    K.beam(p, q, 0.03, 0.28, up=n)
+
+
 def cladding(K, k, a, b, z0, z1, s0, s1):
     """One level of south or east cladding: panels, backing sheet, dark clips along the joint."""
     n = max(1, round((s1 - s0) / PANEL))
@@ -215,7 +229,7 @@ def arm_truss(K):
         K.mat("black").pipe([(-0.6, 1.4 + 0.55 * i, 82.5), (L + 0.3, 1.4 + 0.55 * i, 82.5)], 0.18, 10)
     K.mat("steel")
     for i in range(3):
-        K.pipe([(0, 1.66 + 0.55 * i, 82.75), (L, 1.66 + 0.55 * i, 82.75)], 0.06, 6)
+        K.pipe([(0, 1.66 + 0.55 * i, 82.75), (L, 1.66 + 0.55 * i, 82.75)], 0.06, 10)
     # utility gallery hung inside the front face: white beam, rail, cable ladders, cabinets
     g = 0.95
     K.mat("white").beam((0, g, 80.5), (L - 0.6, g, 80.5), 0.3, 0.4)
@@ -248,7 +262,7 @@ def arm_truss(K):
             K.box((u, g - 0.19, z), (u + 0.34, g - 0.14, z + 0.75))
     K.mat("grey").box((12.3, g + 0.1, 80.9), (13.8, g + 0.45, 82.0))
     K.box((15.2, g + 0.1, 80.9), (16.6, g + 0.45, 82.0))
-    K.mat("white").tube((ARM_W - 0.3, 0, 75.2), (ARM_W - 0.3, 0, 82.2), 0.07, 6)
+    K.mat("white").tube((ARM_W - 0.3, 0, 75.2), (ARM_W - 0.3, 0, 82.2), 0.07, 10)
 
 
 def boom(K):
@@ -449,6 +463,13 @@ def build():
             K.mat("steelD")
             for z in lev[2::3]:
                 K.box((x - 0.04, y - 0.04, z + 1.2), (x + CW + 0.04, y + CW + 0.04, z + 1.5))
+                for i in range(9):  # bolts of the splice, on the two outer sides
+                    u = 0.2 + 0.2 * i
+                    for h in (1.27, 1.43):
+                        o, ny = (y - 0.04, -1) if y == 0 else (y + CW + 0.04, 1)
+                        bolt_heads(K, [(x + u, o, z + h)], (0, ny, 0))
+                        o, nx = (x - 0.04, -1) if x < 0 else (x + CW + 0.04, 1)
+                        bolt_heads(K, [(o, y + u, z + h)], (nx, 0, 0))
             K.box((x - 0.25, y - 0.25, base - 0.05), (x + CW + 0.25, y + CW + 0.25, base + 0.35))
     # carriage rails: rust strips on the south and east faces, a dark recess beside the south ones,
     # white shims at every joint
@@ -473,7 +494,17 @@ def build():
         t = n * 0.12
         K.mat("steel").ibeam(a + up * z1, b + up * z1, 0.45, 0.62)
         for e, s in ((a, 1), (b, -1)):
-            K.beam(e + d * s * 0.55 + up * (z1 - 1.0), m - d * s * 0.35 + up * (z0 + 0.75), 0.34, 0.34)
+            p, q = e + d * s * 0.55 + up * (z1 - 1.0), m - d * s * 0.35 + up * (z0 + 0.75)
+            brace(K, p, q, n)
+            # splice plates over both ends of the brace, with their bolts, on the outer side
+            c = unit(q - p)
+            w = np.cross(n, c)
+            for g, far in ((p + c * 0.55, 0.95), (q - c * 0.75, 0.85)):
+                K.beam(g - c * far / 2 + n * 0.185, g + c * far / 2 + n * 0.185, 0.36, 0.03, up=n)
+                rows = [
+                    g + c * (i - 2) * far / 5.4 + w * j * 0.11 + n * 0.2 for i in range(5) for j in (-1, 1)
+                ]
+                bolt_heads(K, rows, n)
             K.mat("white")
             q = [
                 e + up * (z1 - 0.3),
@@ -487,19 +518,35 @@ def build():
                 [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5)]
                 + [(i, i + 5, (i + 1) % 5 + 5, (i + 1) % 5) for i in range(5)],
             )
+            # bolts of the gusset: a column beside the tower column and a row under the floor beam
+            rows = [e + d * s * 0.12 + up * (z1 - 0.75 - 0.2 * i) + t for i in range(7)]
+            rows += [e + d * s * (0.3 + 0.16 * i) + up * (z1 - 0.42) + t for i in range(4)]
+            bolt_heads(K, rows, n)
             K.mat("steel")
         K.mat("white")
         q = [
-            m - d * 1.0 + up * (z0 + 0.3),
-            m + d * 1.0 + up * (z0 + 0.3),
-            m + d * 0.45 + up * (z0 + 1.3),
-            m - d * 0.45 + up * (z0 + 1.3),
+            m - d * 1.3 + up * (z0 + 0.3),
+            m + d * 1.3 + up * (z0 + 0.3),
+            m + d * 0.6 + up * (z0 + 1.3),
+            m - d * 0.6 + up * (z0 + 1.3),
         ]
         K.add(
             [p + t for p in q] + [p - t for p in q],
             [(0, 1, 2, 3), (7, 6, 5, 4)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)],
         )
+        bolt_heads(K, [m + d * (i - 6) * 0.19 + up * (z0 + 0.42) + t for i in range(13)], n)
         K.mat("steel")
+
+    def edge(a, b, z):
+        """Handrail along an open side of a floor, and the upright tabs on its edge beam (RGV, 25 Nov)"""
+        a, b = V(*a, z), V(*b, z)
+        d = unit(b - a)
+        n = V(d[1], -d[0], 0)
+        K.mat("steel")
+        railing(K, [a - n * 0.5 + V(0, 0, 0.33), b - n * 0.5 + V(0, 0, 0.33)], post=1.45)
+        for s in np.arange(0.3, np.linalg.norm(b - a) - 0.1, 0.573):
+            c = a + d * s + n * 0.12
+            K.beam(c + V(0, 0, 0.28), c + V(0, 0, 0.6), 0.14, 0.03, up=d)
 
     for k in range(0, 24):
         z0 = base if k < 0 else lev[k]
@@ -507,8 +554,10 @@ def build():
         if k >= 0:
             if k >= 9:
                 face((SW, 0.45), (SE, 0.45), z0, z1, k, 0)
+                edge((SW, 0.45), (CLAD_S.get(k, SE), 0.45), z0)
             if k >= 9:
                 face((W - 0.45, ES), (W - 0.45, EN), z0, z1, k, 1)
+                edge((W - 0.45, CLAD_E.get(k, ES)), (W - 0.45, EN), z0)
             face((-W + 0.5, DP - CW), (-W + 0.5, CW), z0, z1, k, 1)
             face((W - CW, DP - 0.5), (-W + CW, DP - 0.5), z0, z1, k, 1)
         if k < 9 or k in CLAD_S:
@@ -525,6 +574,8 @@ def build():
                 ((-2.6, 8.6), (3.2, DP - 0.6)),
             ):
                 K.box((*a, z - 0.08), (*b, z))
+                for x0, y0, x1, y1 in ((*a, a[0], b[1]), (b[0], a[1], *b)):  # toe boards
+                    K.beam((x0, y0, z + 0.08), (x1, y1, z + 0.08), 0.02, 0.16)
             for y in (3.1, 6.2, 9.3):
                 K.ibeam((-W + 0.6, y, z - 0.3), (W - 0.6, y, z - 0.3), 0.25, 0.4)
             K.mat("white" if k % 3 == 0 else "steel").rail(
@@ -622,7 +673,7 @@ def build():
     for x in (-W + 1, 0, W - 1):
         K.mat("steel").ibeam((x, -3.6, 139.3), (x, 2, 139.3), 0.4, 0.6)
     K.mat("steelD").cbox((0, 6, zc + 0.7), (3, 2.4, 1.3))
-    K.mat("dark").tube((W - 1, DP - 1, zc), (W - 1, DP - 1, zc + 6.5), 0.06, 6)
+    K.mat("dark").tube((W - 1, DP - 1, zc), (W - 1, DP - 1, zc + 6.5), 0.06, 10)
     carriage(K, 99.4)
     qd_arm(K)
     plinth(K, base)
