@@ -212,7 +212,7 @@ def build(name, col):
 
 
 def flatten(ma):
-    """Drop the noise, keeping base colour, metal and roughness: glTF cannot hold procedural nodes."""
+    """Drop the noise but keep base colour or image, metal, roughness: glTF cannot hold procedural nodes."""
     for link in list(ma.node_tree.links):
-        if link.to_node.type == "BSDF_PRINCIPLED":
+        if link.to_node.type == "BSDF_PRINCIPLED" and link.from_node.type != "TEX_IMAGE":
             ma.node_tree.links.remove(link)
