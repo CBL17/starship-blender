@@ -4,61 +4,129 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Starbase Pad 2 in 3D — Booster 23 static fire</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden; }
-  #wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-  #stage { position: relative; }
-  #stage canvas { display: block; }
-  #video { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
-  #panel { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.72); padding: 10px 12px; border-radius: 6px;
-           max-height: calc(100% - 36px); overflow: auto; z-index: 2; width: 220px; }
-  #panel h3 { margin: 10px 0 4px; font-size: 12px; color: #9ab; text-transform: uppercase; letter-spacing: .05em; }
-  #panel h3:first-child { margin-top: 0; }
-  #panel label { display: block; margin: 2px 0; cursor: pointer; }
-  #panel button { margin: 2px 4px 2px 0; }
-  #hud { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 4px; z-index: 2; }
-  #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 16px; z-index: 3; }
-  input[type=range] { width: 100%; }
-  #panel a { color: #8cf; } #panel summary { cursor: pointer; } #panel:not([open]) { width: auto; }
-</style>
-</head>
-<body>
-<div id="wrap"><div id="stage"><img id="video" src="video_0001_hd.jpg" alt="" onerror="this.remove(); document.getElementById('vidrow')?.remove()"></div></div>
-<details id="panel" open>
-  <summary>Menu</summary>
-  <h3>View</h3>
-  <button id="home">Frame 1 camera</button><button id="fly">Fly</button>
-  <label id="vidrow">Video frame 1 overlay <input type="range" id="vid" min="0" max="1" step="0.05" value="0"></label>
-  <label><input type="checkbox" id="lockfov" checked> Lock lens to the video (f = <span id="flabel">1823</span> px)</label>
-  <h3>Shading</h3>
-  <label><input type="checkbox" id="vary" checked> Weathering (procedural)</label>
-  <label><input type="checkbox" id="wire"> Wireframe</label>
-  <h3>Models</h3>
-  <div id="groups"></div>
-  <h3>Controls</h3>
-  <div>Left-drag: orbit · right-drag: pan · wheel: zoom</div>
-  <div><b>Fly:</b> WASD move · Space/Shift (or E/Q) up/down · drag to look · wheel: faster/slower · O: back to orbit</div>
-  <h3>About</h3>
-  <div>Unofficial fan model, not affiliated with SpaceX. <a href="https://github.com/CBL17/starship-blender">Source and how to help</a></div>
-</details>
-<script>if (innerWidth < 800) document.getElementById("panel").open = false;</script>
-<div id="hud"></div>
-<div id="loading">Loading scene…</div>
-
+<!-- Ask for every file at once, instead of finding each one inside the last. The import map has to come first. -->
 <script type="importmap">
-{ "imports": { "three": "./node_modules/three/build/three.module.js",
+{ "imports": { "three": "./node_modules/three/build/three.module.min.js",
                "three/addons/": "./node_modules/three/examples/jsm/" } }
 </script>
+<link rel="modulepreload" href="./node_modules/three/build/three.module.min.js">
+<link rel="modulepreload" href="./node_modules/three/examples/jsm/controls/OrbitControls.js">
+<link rel="modulepreload" href="./node_modules/three/examples/jsm/loaders/GLTFLoader.js">
+<link rel="modulepreload" href="./node_modules/three/examples/jsm/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="./node_modules/three/examples/jsm/libs/meshopt_decoder.module.js">
+<link rel="modulepreload" href="./batch.js">
+<link rel="modulepreload" href="./fly.js">
+<link rel="preload" as="fetch" crossorigin href="w3.json">
+<link rel="preload" as="fetch" crossorigin href="w3_pad.glb">
+<style>
+  html, body { color-scheme: dark; margin: 0; height: 100%; background: #111; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden; }
+  [hidden] { display: none !important; }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  #stage canvas { display: block; }
+  #video { position: absolute; pointer-events: none; opacity: 0; }
+  #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 16px; z-index: 3;
+             background: rgba(0, 0, 0, .6); padding: 6px 12px; border-radius: 6px; }
+  #ui { position: absolute; inset: 8px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+  #ui > * { pointer-events: auto; }
+  .loading #ui, .bare #ui { display: none; }
+  #toolbar, .panel, #status { background: rgba(0, 0, 0, .72); border-radius: 6px; }
+  #toolbar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; }
+  #ui button { font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; padding: 6px 10px; cursor: pointer; }
+  #ui button:hover { background: rgba(255, 255, 255, .14); }
+  #ui button[aria-pressed=true], #ui button[aria-expanded=true] { background: #2b5f8c; color: #fff; }
+  #ui :focus-visible { outline: 2px solid #8cf; outline-offset: 1px; }
+  .panel { box-sizing: border-box; width: 260px; max-width: 100%; min-height: 0; overflow: auto; padding: 10px 12px; }
+  .panel h3 { margin: 12px 0 4px; font-size: 13px; color: #9ab; }
+  .panel h3:first-child { margin-top: 0; }
+  .panel label { display: block; padding: 3px 0; cursor: pointer; }
+  .panel .group { margin-top: 8px; font-weight: 600; }
+  .panel .group ~ .model { padding-left: 20px; }
+  .panel input[type=range] { display: block; box-sizing: border-box; width: 100%; margin: 4px 0 0; }
+  .panel table { border-spacing: 0; }
+  .panel td { padding: 2px 10px 2px 0; vertical-align: top; }
+  .panel td:first-child { white-space: nowrap; color: #fff; }
+  .panel a { color: #8cf; }
+  #goto { width: auto; padding: 4px; }
+  #goto button { display: block; width: 100%; text-align: left; }
+  #coords { display: block; margin-bottom: 6px; user-select: all; overflow-wrap: anywhere; }
+  #ui #copy { background: rgba(255, 255, 255, .14); }
+  #status { margin-top: auto; padding: 4px 8px; }
+  #ui #exit { margin-left: 6px; padding: 2px 8px; background: rgba(255, 255, 255, .14); }
+</style>
+</head>
+<body class="loading">
+<div id="stage"><img id="video" src="video_0001_hd.jpg" alt="" onerror="this.remove()"></div>
+<div id="ui">
+  <div id="toolbar" role="toolbar" aria-label="Viewer">
+    <button id="orbit" aria-pressed="true">Orbit</button>
+    <button id="fly" aria-pressed="false" title="Fly (F)">Fly</button>
+    <button id="home" title="Back to the video's camera (R)">Reset view</button>
+    <button data-panel="goto" aria-expanded="false">Go to</button>
+    <button data-panel="layers" aria-expanded="false">Layers</button>
+    <button data-panel="help" aria-expanded="false" title="Help (?)">Help</button>
+  </div>
+  <div id="goto" class="panel" hidden></div>
+  <div id="layers" class="panel" hidden>
+    <h3>Display</h3>
+    <label><input type="checkbox" id="vary" checked> Weathering</label>
+    <label><input type="checkbox" id="wire"> Wireframe</label>
+    <label>Lens angle: <span id="lenslabel"></span>° <input type="range" id="lens" min="5" max="90" step="0.5"></label>
+    <label id="vidrow" hidden>Video frame 1 overlay <input type="range" id="vid" min="0" max="1" step="0.05" value="0"></label>
+    <h3>Models</h3>
+    <div id="groups"></div>
+  </div>
+  <div id="help" class="panel" hidden>
+    <h3>Orbit</h3>
+    <table>
+      <tr><td>Drag</td><td>Turn around the scene</td></tr>
+      <tr><td>Right-drag</td><td>Pan (two fingers on a phone)</td></tr>
+      <tr><td>Scroll</td><td>Zoom (pinch on a phone)</td></tr>
+      <tr><td>Double-click</td><td>Orbit around that point</td></tr>
+    </table>
+    <div class="flying">
+      <h3>Fly</h3>
+      <table>
+        <tr><td>W A S D</td><td>Move</td></tr>
+        <tr><td>Space, E</td><td>Up</td></tr>
+        <tr><td>Shift, Q</td><td>Down</td></tr>
+        <tr><td>Mouse</td><td>Look around</td></tr>
+        <tr><td>Scroll</td><td>Faster or slower</td></tr>
+      </table>
+      <h3>Shortcuts</h3>
+      <table>
+        <tr><td>F</td><td>Start or stop flying</td></tr>
+        <tr><td>R</td><td>Reset view</td></tr>
+        <tr><td>H</td><td>Hide or show the controls</td></tr>
+        <tr><td>?</td><td>Open or close this help</td></tr>
+        <tr><td>Esc</td><td>Stop flying or close a panel</td></tr>
+      </table>
+    </div>
+    <h3>This view</h3>
+    <code id="coords"></code>
+    <button id="copy" title="Camera, target and lens angle, as look.py and evidence.py take them">Copy view</button>
+    <h3>About</h3>
+    <div>Unofficial fan model, not affiliated with SpaceX. <a href="https://github.com/CBL17/starship-blender">Source and how to help</a></div>
+  </div>
+  <div id="status"><span id="statustext"></span><button id="exit" hidden>Exit</button></div>
+</div>
+<div id="loading">Loading scene…</div>
+
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { makeBatches } from "./batch.js";
 import { makeFly } from "./fly.js";
 
+const $ = id => document.getElementById(id);
 const meta = await (await fetch("w3.json")).json();
-const stage = document.getElementById("stage");
-const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+const stage = $("stage");
+const PHONE = matchMedia("(hover: none) and (pointer: coarse)").matches;   // or a tablet
+// The scene runs from 0.5 m to 100 km. Reversed floating-point depth is precise over all of it and still lets the GPU skip
+// hidden surfaces before shading them. Browsers without EXT_clip_control get logarithmic depth: the same picture, but slower.
+const REVERSED = !!document.createElement("canvas").getContext("webgl2")?.getExtension("EXT_clip_control");
+const renderer = new THREE.WebGLRenderer({ antialias: !REVERSED, logarithmicDepthBuffer: !REVERSED });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));   // phones report 3 or more: many more pixels, no visible gain
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
@@ -68,9 +136,38 @@ stage.prepend(renderer.domElement);
 const b2t = (x, y, z) => new THREE.Vector3(x, z, -y);
 
 const scene = new THREE.Scene();
-const C = meta.cam1; document.getElementById("flabel").textContent = Math.round(C.f);
-const fovV = 2 * Math.atan(C.cy / C.f) * 180 / Math.PI;
-const camera = new THREE.PerspectiveCamera(fovV, 16 / 9, 0.5, 100000);
+const C = meta.cam1;
+const ASPECT = 16 / 9, tanHalf = deg => Math.tan(deg * Math.PI / 360), angle = tan => Math.atan(tan) * 360 / Math.PI;
+const videoLens = angle(C.cy / C.f);
+const camera = new THREE.PerspectiveCamera(videoLens, ASPECT, 0.5, 100000);
+
+if (REVERSED) {
+  camera.updateProjectionMatrix = function () {   // depth 1 at the near plane, 0 at the far plane
+    THREE.PerspectiveCamera.prototype.updateProjectionMatrix.call(this);
+    const e = this.projectionMatrix.elements, { near, far } = this;
+    e[10] = near / (far - near); e[14] = far * near / (far - near);
+    this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
+  };
+  camera.updateProjectionMatrix();
+}
+
+// The lens angle is the vertical angle of a 16:9 picture. A narrower window shows more above and below that picture,
+// a wider one more at its sides. Wide lenses stop at 75 degrees, or an upright phone would see a fisheye.
+let lensAngle = videoLens;
+function applyLens() {
+  const tall = angle(tanHalf(lensAngle) * Math.max(1, ASPECT / camera.aspect));
+  camera.fov = Math.min(tall, Math.max(lensAngle, 75));
+  camera.updateProjectionMatrix();
+}
+const lens = {
+  get: () => lensAngle,
+  set(deg) {
+    lensAngle = THREE.MathUtils.clamp(deg, 1, 120);
+    applyLens();
+    $("lens").value = lensAngle;
+    $("lenslabel").textContent = lensAngle.toFixed(1);
+  },
+};
 
 // frame-1 camera: Rt = world->cam (Blender world; camera looks down -z, y up)
 const Rt = new THREE.Matrix4().set(...C.Rt.flat());
@@ -83,26 +180,86 @@ const homeTarget = homePos.clone().add(new THREE.Vector3(0, 0, -1).applyQuaterni
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.zoomSpeed = 1.2;
+controls.zoomToCursor = true;
+controls.minDistance = 1;
+
+const GROUND = 1;       // lowest camera height in metres
+let floor = GROUND;     // a saved link may start lower, for example inside the flame trench
+let atHome = false;     // exactly at the video's camera: the only place where its frame lines up
+let focus = null;       // where a double-click is moving the orbit centre
+function setHome(on) {
+  atHome = on;
+  const video = $("video");
+  $("vidrow").hidden = !on || !video;
+  if (video) video.style.opacity = on ? $("vid").value : 0;
+}
+controls.addEventListener("start", () => { focus = null; setHome(false); });
+
+// Stop tilting where the camera reaches the ground, instead of sliding along it towards the target
+function limitTilt() {
+  const drop = (floor - controls.target.y) / camera.position.distanceTo(controls.target);
+  controls.maxPolarAngle = Math.acos(THREE.MathUtils.clamp(drop, -1, 1));
+}
+function setView(position, target, deg) {
+  fly.stop();
+  fly.settle();
+  focus = null;
+  setHome(false);
+  floor = Math.min(GROUND, position.y);
+  camera.position.copy(position);
+  controls.target.copy(target);
+  limitTilt();
+  controls.update();
+  lens.set(deg);
+}
 function goHome() {
-  camera.position.copy(homePos); camera.quaternion.copy(homeQuat);
-  camera.fov = fovV; camera.updateProjectionMatrix();
-  controls.target.copy(homeTarget); controls.update();
-  camera.quaternion.copy(homeQuat);   // OrbitControls re-aims via lookAt (drops roll); restore exact roll
+  setView(homePos, homeTarget, videoLens);
+  camera.quaternion.copy(homeQuat);   // OrbitControls has no roll; the video's camera has a little
+  setHome(true);
+}
+function updateOrbit() {
+  if (atHome) return;   // OrbitControls would drop the roll
+  if (focus) {
+    controls.target.lerp(focus, 0.2);
+    if (controls.target.distanceTo(focus) < 0.01) focus = null;
+  }
+  limitTilt();
+  controls.update();
+  if (camera.position.y < floor) {
+    camera.position.y = floor;
+    camera.lookAt(controls.target);
+  }
 }
 
 // lights (LIGHT in scripts/models3/materials.py)
 const L = meta.light, az = L.az * Math.PI / 180, el = L.el * Math.PI / 180;
 const sun = new THREE.DirectionalLight(new THREE.Color(...L.color), L.strength);
 sun.position.copy(b2t(Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)).multiplyScalar(1000));
-sun.castShadow = true; sun.shadow.mapSize.set(8192, 8192); const sc_ = sun.shadow.camera;
+sun.castShadow = true; sun.shadow.mapSize.setScalar(PHONE ? 4096 : 8192);   // 8192 takes 512 MB of graphics memory, 4096 takes 128
+const sc_ = sun.shadow.camera;
 sc_.left = sc_.bottom = -210; sc_.right = sc_.top = 210; sc_.near = 200; sc_.far = 2200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.08;
 sun.target.position.copy(b2t(30, 70, 20)); sun.position.add(sun.target.position); scene.add(sun.target);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 // The sun and models never move, so draw the shadows once. Call this after changing what casts them.
 renderer.shadowMap.autoUpdate = false;
-const redrawShadows = () => { renderer.shadowMap.needsUpdate = true; };
+let changed = true;   // draw a new frame; camera moves are noticed without it
+let loop = 0, lastEvent = 0;   // loop: the next animation frame, 0 while asleep
+const redraw = () => { changed = true; wake(); };
+const redrawShadows = () => { renderer.shadowMap.needsUpdate = true; redraw(); };
 renderer.domElement.addEventListener("webglcontextrestored", redrawShadows);
 scene.add(sun);
+// three.js compares 17 points of the shadow map for every pixel. While moving, look at the outer four first:
+// when they agree the pixel is almost always fully lit or fully shaded, and only shadow edges need the rest.
+const quick = { value: false };
+const SHADOWS = THREE.ShaderChunk.shadowmap_pars_fragment;
+THREE.ShaderChunk.shadowmap_pars_fragment = "uniform bool uQuick;\n" + SHADOWS
+  .replace("unpackRGBAToDepth( texture2D( depths, uv ) )", "unpackRGBAToDepth( textureLod( depths, uv, 0.0 ) )")
+  .replace(/shadow = (\(\s*texture2DCompare\([^;]*?\) \* \( 1\.0 \/ 17\.0 \);)/, (_, all) => `
+    float corners = 2.0;
+    if (uQuick) corners = ${["dx0, dy0", "dx1, dy0", "dx0, dy1", "dx1, dy1"]
+      .map(d => `texture2DCompare(shadowMap, shadowCoord.xy + vec2(${d}), shadowCoord.z)`).join(" + ")};
+    if (corners == 0.0 || corners == 4.0) shadow = corners / 4.0;
+    else shadow = ${all}`);
 
 const f1 = x => Number(x).toFixed(5), v3 = a => `vec3(${a.map(f1).join(", ")})`;   // numbers as GLSL
 
@@ -145,9 +302,10 @@ const CLOUDS = `
     ${K.rows.map(r => `row(col, level, el, ${[r.base, r.height, r.cell, r.cover, r.seed, r.alpha].map(f1).join(", ")});`).join("\n    ")}
     return col;
   }`;
-const skyMat = ground => new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { ground: { value: ground } },
-  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+const skyMat = (ground, behind = false) => new THREE.ShaderMaterial({   // behind: fill only what the models leave open
+  side: THREE.BackSide, depthWrite: false, depthTest: behind, uniforms: { ground: { value: ground } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+    ${behind ? `gl_Position.z = ${REVERSED ? "0.0" : "gl_Position.w"};` : ""} }`,
   fragmentShader: `
     uniform float ground; varying vec3 vDir;
     ${CLOUDS}
@@ -161,12 +319,31 @@ const skyMat = ground => new THREE.ShaderMaterial({
       #include <colorspace_fragment>
     }`
 });
-const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat(0));
-sky.renderOrder = -1; sky.frustumCulled = false;
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat(0, true));
+if (REVERSED) sky.material.depthFunc = THREE.GreaterEqualDepth;
+sky.frustumCulled = false;
+sky.renderOrder = 1;   // last: the clouds are costly
 sky.onBeforeRender = (r, s, cam) => { sky.position.copy(cam.position); sky.scale.setScalar(1000); sky.updateMatrixWorld(); };
 scene.add(sky);
+// Moving frames work the clouds out for one pixel in SKY_STEP x SKY_STEP and stretch that picture over the dome.
+const SKY_STEP = 2, sharpSky = sky.material, skyScene = new THREE.Scene();
+const skyTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace, internalFormat: "RGBA8" });
+skyTarget.isXRRenderTarget = true;   // three.js then writes sRGB, as it does to a canvas
+const softSky = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, depthFunc: sharpSky.depthFunc, vertexShader: sharpSky.vertexShader,
+  uniforms: { picture: { value: skyTarget.texture }, size: { value: new THREE.Vector2() } },
+  fragmentShader: "uniform sampler2D picture; uniform vec2 size; void main(){ gl_FragColor = texture2D(picture, gl_FragCoord.xy / size); }",
+});
+function drawSoftSky(width, height) {   // the size of the frame it will be stretched over
+  skyTarget.setSize(Math.ceil(width / SKY_STEP), Math.ceil(height / SKY_STEP));
+  sky.material = sharpSky; skyScene.add(sky);
+  renderer.setRenderTarget(skyTarget); renderer.render(skyScene, camera); renderer.setRenderTarget(null);
+  sky.material = softSky; scene.add(sky); softSky.uniforms.size.value.set(width, height);
+}
 const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(sky.geometry, skyMat(1)));
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(envScene).texture;
+const skyLight = () => { scene.environment = new THREE.PMREMGenerator(renderer).fromScene(envScene).texture; };
+skyLight();
+renderer.domElement.addEventListener("webglcontextrestored", skyLight);   // it was drawn by the GPU, so it is lost with the context
 scene.environmentIntensity = L.fill;
 
 // Weathering: noise at the world position in Blender metres. The formula and its numbers come from scripts/models3/materials.py.
@@ -196,7 +373,15 @@ function noiseVolume() {
 const noiseMap = { value: noiseVolume() };
 const NOISE = `
   uniform highp sampler3D uNoise;
-  uniform float uOn, uSize, uRoughVary, uStreak, uRing, uSkin; uniform vec2 uPart; uniform vec3 uVary;
+  uniform float uOn;
+  uniform highp sampler2D uTable; flat varying int vRow;
+  #define uSize vS1.y
+  #define uRoughVary vS1.z
+  #define uStreak vS1.w
+  #define uRing vS2.x
+  #define uSkin vS2.y
+  #define uPart vS2.zw
+  #define uVary vS3.xyz
   varying vec3 vWp; varying float vTone;
   float hash(float i) {
     uint n = uint(int(i)) * 1597334673u; n = (n ^ (n >> 15u)) * 2246822519u;
@@ -210,7 +395,10 @@ const NOISE = `
     return clamp(3.2 * (texture(uNoise, p).r + 0.25 * texture(uNoise, p * 4.13 + 0.37).r - 0.625), -1.0, 1.0);
   }`;
 const WEATHER = `
+  vec4 vS0 = texelFetch(uTable, ivec2(0, vRow), 0), vS1 = texelFetch(uTable, ivec2(1, vRow), 0),   // laid out by surfaceValues()
+       vS2 = texelFetch(uTable, ivec2(2, vRow), 0), vS3 = texelFetch(uTable, ivec2(3, vRow), 0);
   float roughN = 0.0;
+  diffuseColor.rgb = vS0.rgb; metalnessFactor = vS0.w; roughnessFactor = vS1.x;
   if (uSkin > 0.5) {   // booster: frost below the line, bare steel above
     float px = length(vec2(dFdx(vWp.z), dFdy(vWp.z))) + 0.05;
     float frost = 1.0 - smoothstep(-px, px, vWp.z - ${f1(SK.line)} + ${f1(SK.edge)} * noise4(vWp / 1.2));
@@ -234,86 +422,383 @@ const WEATHER = `
     diffuseColor.rgb *= (1.0 + uPart.x * (vTone * 2.0 - 1.0)) * (1.0 + uPart.y * (fract(vTone * 37.0) * 2.0 - 1.0) * vec3(1, 0, -1));
     roughnessFactor = clamp(roughnessFactor + uRoughVary * roughN, 0.03, 1.0);
   }`;
-function weather(m) {
-  const s = M.surfaces[m.name];
+const surfaceValues = (m, s = M.surfaces[m.name]) => [
+  ...m.color.toArray(), m.metalness, m.roughness, s.size, s.rough_vary, s.streak,
+  s.ring_vary, m.name in SK ? 1 : 0, ...s.part, ...s.vary, 0];
+const allMats = new Set();
+function prepare(m) {
   m.side = THREE.DoubleSide;
-  if (m.map) m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();   // drawn by scripts/models3/textures.py, dirt included
-  if (!s) return;
+  if (REVERSED) m.depthFunc = THREE.GreaterEqualDepth;
+  m.wireframe = $("wire").checked;
+  m.onBeforeCompile = sh => { sh.uniforms.uQuick = quick; };
+  allMats.add(m);
+  return m;
+}
+// One material for a whole batch: row i of a small float texture holds the surface of mesh i.
+function weathered(meshes) {
+  const table = new THREE.DataTexture(new Float32Array(meshes.flatMap(o => surfaceValues(o.material))), 4, meshes.length, THREE.RGBAFormat, THREE.FloatType);
+  table.needsUpdate = true;
+  const m = prepare(new THREE.MeshStandardMaterial());
   m.onBeforeCompile = sh => {
-    const u = { uSize: s.size, uRoughVary: s.rough_vary, uStreak: s.streak, uRing: s.ring_vary, uSkin: m.name in SK ? 1 : 0,
-                uPart: new THREE.Vector2(...s.part), uVary: new THREE.Vector3(...s.vary) };
-    for (const k in u) sh.uniforms[k] = { value: u[k] };
-    sh.uniforms.uOn = varyOn; sh.uniforms.uNoise = noiseMap;
-    sh.vertexShader = "attribute float _tone; varying vec3 vWp; varying float vTone;\n" + sh.vertexShader.replace("#include <project_vertex>",
-      "#include <project_vertex>\n vec4 wp = modelMatrix * vec4(transformed, 1.0); vWp = vec3(wp.x, -wp.z, wp.y); vTone = _tone;");
+    sh.uniforms.uQuick = quick; sh.uniforms.uOn = varyOn; sh.uniforms.uNoise = noiseMap; sh.uniforms.uTable = { value: table };
+    sh.vertexShader = "attribute float _tone; varying vec3 vWp; varying float vTone; flat varying int vRow;\n"
+      + sh.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+      vec4 wp = modelMatrix * batchingMatrix * vec4(transformed, 1.0); vWp = vec3(wp.x, -wp.z, wp.y); vTone = _tone;
+      vRow = int(getIndirectIndex(gl_DrawID));`);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + NOISE)
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + WEATHER);
   };
   m.customProgramCacheKey = () => "weather";
+  return m;
 }
 
-const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("w3.glb");
-const root = gltf.scene;
-const allMats = new Set();
-root.traverse(o => {
-  if (!o.isMesh) return;
-  o.castShadow = !/site/.test(o.name); o.receiveShadow = true;
-  allMats.add(o.material);
-});
-allMats.forEach(weather);
+// The models come in several files (PARTS in compress.mjs). Each one is added to the running scene when it arrives.
+const root = new THREE.Group(), batches = [], groupOf = new Map();
 scene.add(root);
-redrawShadows();
+scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;   // nothing in it moves, the sun included
+function showGroup(g, on) {
+  g.visible = on;
+  for (const { batch, meshes } of batches) meshes.forEach((m, i) => { if (groupOf.get(m) === g) batch.setVisibleAt(i, on); });
+  redrawShadows();
+}
+// Model switches, one per GRP_* node. A new model that is not listed here appears under "Other" with its own name.
+const SECTIONS = {
+  "Pad 2": { tower: "Launch tower", mount: "Launch mount and trench", booster: "Booster 23", farm: "Tank farm", rackfield: "Propellant pumps",
+             leftside: "West side", hopper: "Starhopper", apron: "Pad surface" },
+  "Pad 1": { tower1: "Tower", pad1: "Yard and flame trench", asu: "Air separation plant" },
+  "Production site": { starfactory: "Starfactory", frontage: "Starfactory streets and lawn", gigabay: "Gigabay", megabays: "Megabays",
+                       buildyard: "Build yard", production: "Ground, garage and tent" },
+  "Surroundings": { site: "Terrain", highway: "Highway 4", village: "Starbase village" },
+};
+const models = new Map();
+const listed = new Set(Object.values(SECTIONS).flatMap(Object.keys));
 
-// model toggles: GRP_* nodes
-const gdiv = document.getElementById("groups");
-const grps = []; root.traverse(o => { if (/^GRP_/.test(o.name)) grps.push(o); });
-grps.sort((a, b) => a.name.localeCompare(b.name));
-for (const g of grps) {
-  const l = document.createElement("label");
-  l.innerHTML = `<input type="checkbox" checked> ${g.name.slice(4)}`;
-  l.firstChild.onchange = e => { g.visible = e.target.checked; redrawShadows(); };
-  gdiv.append(l);
+function addSwitch(parent, className, text, on) {
+  const label = document.createElement("label"), box = document.createElement("input");
+  label.className = className;
+  box.type = "checkbox";
+  box.checked = on;
+  label.append(box, ` ${text}`);
+  parent.append(label);
+  return box;
+}
+// Writes the whole list again whenever another part of the models has arrived
+function listModels() {
+  $("groups").replaceChildren();
+  const others = [...models.keys()].filter(name => !listed.has(name)).sort();
+  const sections = { ...SECTIONS, Other: Object.fromEntries(others.map(name => [name, name])) };
+  for (const [title, names] of Object.entries(sections)) {
+    const present = Object.entries(names).filter(([name]) => models.has(name));
+    if (!present.length) continue;
+    const section = document.createElement("div");
+    $("groups").append(section);
+    const all = addSwitch(section, "group", title, true);
+    const boxes = present.map(([name, text]) => addSwitch(section, "model", text, models.get(name).visible));
+    const count = () => {
+      const on = boxes.filter(box => box.checked).length;
+      all.checked = on === boxes.length;
+      all.indeterminate = on > 0 && on < boxes.length;
+    };
+    const show = i => showGroup(models.get(present[i][0]), boxes[i].checked);
+    boxes.forEach((box, i) => {
+      box.onchange = () => {
+        show(i);
+        count();
+      };
+    });
+    all.onchange = () => boxes.forEach((box, i) => {
+      box.checked = all.checked;
+      show(i);
+    });
+    count();
+  }
 }
 
-// UI
-const fly = makeFly({ camera, controls, dom: renderer.domElement, scene: root, onStart: () => { document.getElementById("lockfov").checked = false; } });
-document.getElementById("home").onclick = () => { fly.stop(); fly.settle(); document.getElementById("lockfov").checked = true; goHome(); };
-document.getElementById("fly").onclick = e => { e.target.blur(); fly.startLocked(); };
-if (!document.getElementById("video")) document.getElementById("vidrow")?.remove();
-document.getElementById("vid")?.addEventListener("input", e => { document.getElementById("video").style.opacity = e.target.value; });
-document.getElementById("vary").onchange = e => { varyOn.value = e.target.checked ? 1 : 0; };
-document.getElementById("wire").onchange = e => { for (const m of allMats) m.wireframe = e.target.checked; redrawShadows(); };
-document.getElementById("lockfov").onchange = e => { if (e.target.checked) { camera.fov = fovV; camera.updateProjectionMatrix(); } };
+function addPart(part) {
+  const plain = [];   // everything but the production site's textured walls and roofs
+  part.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = !/site/.test(o.name); o.receiveShadow = true;
+    if (M.surfaces[o.material.name] && !o.material.map) { plain.push(o); return; }
+    if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();   // drawn by scripts/models3/textures.py, dirt included
+    prepare(o.material);
+  });
+  root.add(part);
+  part.updateMatrixWorld(true);
+  part.traverse(g => {
+    if (!g.name.startsWith("GRP_")) return;
+    g.traverse(o => groupOf.set(o, g));
+    models.set(g.name.slice(4), g);
+  });
+  listModels();
+  const added = makeBatches(plain, weathered);
+  for (const { batch } of added) {
+    part.add(batch);
+    batch.updateMatrixWorld(true);
+    batch.renderOrder = batch.castShadow ? 0 : 0.5;   // the ground after everything that hides it, before the sky
+  }
+  batches.push(...added);
+  redrawShadows();
+}
+
+// Batches skip the meshes that are switched off, but raycasts still reach into hidden groups
+const pick = ray => ray.intersectObject(root, true).find(({ object }) => object.isBatchedMesh || groupOf.get(object)?.visible);
+const fly = makeFly({ camera, controls, dom: renderer.domElement, pick, lens, floor: () => floor, onChange: showMode });
+
+// Flying needs a mouse and a keyboard, so leave it out on phones
+// Flying needs a mouse and a keyboard, so leave it out on phones
+$("fly").hidden = PHONE;
+$("orbit").hidden = PHONE;
+document.querySelector(".flying").hidden = PHONE;
+function showMode() {
+  if (fly.active) {
+    focus = null;
+    setHome(false);
+  }
+  $("fly").setAttribute("aria-pressed", fly.active);
+  $("orbit").setAttribute("aria-pressed", !fly.active);
+  $("exit").hidden = !fly.active;
+  redraw();   // the page may be asleep
+}
+const ORBIT_HINT = PHONE ? "Drag to orbit · two fingers to pan and zoom" : "Drag to orbit · right-drag to pan · scroll to zoom · double-click to focus";
+const statusText = () => fly.active
+  ? `Flying at ${fly.speed.toFixed(0)} m/s · WASD to move · Space/Shift for up/down · ${fly.locked ? "" : "drag to look · "}scroll for speed · Esc to exit`
+  : ORBIT_HINT;
+
+// Panels: one open at a time
+const panelButtons = [...document.querySelectorAll("[data-panel]")];
+function openPanel(id) {
+  for (const b of panelButtons) {
+    const open = b.dataset.panel === id;
+    b.setAttribute("aria-expanded", open);
+    $(b.dataset.panel).hidden = !open;
+  }
+}
+const togglePanel = id => openPanel($(id).hidden ? id : null);
+for (const b of panelButtons) b.onclick = () => togglePanel(b.dataset.panel);
+
+// Places to go: camera, target (Blender metres), lens angle
+const PLACES = {
+  "Pad 2": [-190, -260, 130, 20, 50, 30, 40],
+  "Booster": [-60, -120, 60, 0, 0, 48, 45],
+  "Flame trench": [-75, -35, 25, -15, 0, -3, 40],
+  "Tank farm": [130, 0, 60, 45, 105, 5, 45],
+  "Pad 1": [230, -260, 140, 340, 50, 25, 45],
+  "Production site": [-1850, -2700, 190, -2150, -2200, 30, 45],
+  "Village": [-1550, -1950, 130, -1980, -1500, 0, 45],
+};
+const goTo = v => setView(b2t(v[0], v[1], v[2]), b2t(v[3], v[4], v[5]), v[6]);
+for (const [name, view] of Object.entries(PLACES)) {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.onclick = () => {
+    goTo(view);
+    openPanel(null);
+  };
+  $("goto").append(button);
+}
+
+$("orbit").onclick = $("exit").onclick = () => fly.stop();
+$("fly").onclick = () => fly.start();
+$("home").onclick = goHome;
+$("vid").oninput = () => setHome(atHome);
+$("vary").onchange = e => { varyOn.value = e.target.checked ? 1 : 0; redraw(); };
+$("wire").onchange = e => {
+  for (const m of allMats) m.wireframe = e.target.checked;
+  redrawShadows();
+};
+$("lens").oninput = e => {
+  setHome(false);
+  lens.set(Number(e.target.value));
+};
+
+const SHORTCUTS = {
+  f: () => fly.active ? fly.stop() : fly.start(),
+  r: goHome,
+  h: () => document.body.classList.toggle("bare"),
+  "?": () => togglePanel("help"),
+  escape: () => fly.active ? fly.stop() : openPanel(null),
+};
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  SHORTCUTS[e.key.toLowerCase()]?.();
+});
+renderer.domElement.addEventListener("dblclick", e => {
+  if (fly.active) return;
+  const pointer = new THREE.Vector2(e.clientX / stage.clientWidth * 2 - 1, 1 - e.clientY / stage.clientHeight * 2);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(pointer, camera);
+  const hit = pick(ray);
+  if (!hit) return;
+  setHome(false);
+  focus = hit.point;
+});
+
+// Camera, target and lens angle for look.py and evidence.py: Blender metres, and Blender's angle is the horizontal one
+function viewText() {
+  const p = camera.position, t = controls.target;
+  return [p.x, -p.z, p.y, t.x, -t.z, t.y, angle(tanHalf(lensAngle) * ASPECT)].map(v => v.toFixed(1)).join(",");
+}
+$("copy").onclick = async () => {
+  let done = "Copied";
+  try {
+    await navigator.clipboard.writeText(viewText());
+  } catch {
+    done = "Could not copy: select the text above";
+  }
+  $("copy").textContent = done;
+  setTimeout(() => { $("copy").textContent = "Copy view"; }, 2000);
+};
 
 function resize() {
-  const W = innerWidth, H = innerHeight;
-  let w = W, h = Math.round(W * 9 / 16);
-  if (h > H) { h = H; w = Math.round(H * 16 / 9); }
-  renderer.setSize(w, h); stage.style.width = w + "px"; stage.style.height = h + "px";
+  const W = stage.clientWidth, H = stage.clientHeight;   // on phones innerWidth grows with the page's content
+  renderer.setSize(W, H);
+  camera.aspect = W / H;
+  applyLens();
+  redraw();
+  const w = Math.min(W, H * ASPECT), h = w / ASPECT;   // the 16:9 picture in the middle
+  if ($("video")) Object.assign($("video").style, { width: `${w}px`, height: `${h}px`, left: `${(W - w) / 2}px`, top: `${(H - h) / 2}px` });
 }
-addEventListener("resize", resize); resize();
+addEventListener("resize", resize);
+resize();
 goHome();
-// #cam=x,y,z,tx,ty,tz (Blender metres): open at a saved view
-const hm = location.hash.match(/cam=([-\d.,]+)/);
-if (hm) {
-  const v = hm[1].split(",").map(Number);
-  camera.position.copy(b2t(v[0], v[1], v[2])); controls.target.copy(b2t(v[3], v[4], v[5])); controls.update();
+$("video")?.addEventListener("error", () => { $("vidrow").hidden = true; });
+// #cam=x,y,z,tx,ty,tz (Blender metres) opens at a saved view; &fov=60 sets the lens angle (deg)
+const cam = location.hash.match(/cam=([-\d.,]+)/)?.[1].split(",").map(Number);
+const fov = Number(location.hash.match(/fov=([\d.]+)/)?.[1]) || videoLens;
+if (cam?.length === 6 && cam.every(Number.isFinite)) goTo([...cam, fov]);
+else if (fov !== videoLens) {
+  setHome(false);
+  lens.set(fov);
 }
-// #...&fov=60: open with the lens unlocked at this vertical fov (deg)
-const fm = location.hash.match(/fov=([\d.]+)/);
-if (fm) { document.getElementById("lockfov").checked = false; camera.fov = Number(fm[1]); camera.updateProjectionMatrix(); }
-document.getElementById("loading").remove();
+document.body.classList.remove("loading");
 
-const hud = document.getElementById("hud"); let lastHash = "", lastT = 0;
-renderer.setAnimationLoop(() => {
-  if (!fly.update()) controls.update();
-  renderer.render(scene, camera);
-  const p = camera.position;
-  const t = controls.target;
-  hud.textContent = `camera (Blender m): x ${p.x.toFixed(1)}  y ${(-p.z).toFixed(1)}  z ${p.y.toFixed(1)}   ·   fov ${camera.fov.toFixed(1)}°${fly.active ? `   ·   flying at ${fly.speed.toFixed(0)} m/s` : "   ·   WASD to fly"}`;
-  const h = `#cam=${[p.x, -p.z, p.y, t.x, -t.z, t.y].map(v => v.toFixed(1)).join(",")}${Math.abs(camera.fov - fovV) > 0.1 ? `&fov=${camera.fov.toFixed(0)}` : ""}`;
-  if (h !== lastHash && performance.now() - lastT > 500) { lastHash = h; lastT = performance.now(); history.replaceState(null, "", h); }   // browsers rate-limit replaceState
-});
+// Reversed depth needs a floating-point depth buffer, which a canvas cannot have: draw into our own, then copy.
+const gl = renderer.getContext();
+function floatTarget(samples) {
+  const t = new THREE.WebGLRenderTarget(1, 1, {
+    samples, colorSpace: THREE.SRGBColorSpace, internalFormat: "RGBA8", resolveDepthBuffer: false,
+    depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType),
+  });
+  t.isXRRenderTarget = true;   // three.js then writes sRGB, as it does to a canvas, so edges are smoothed the same way
+  return t;
+}
+const still = floatTarget(4), quickTarget = floatTarget(2);
+const nowhere = new THREE.PerspectiveCamera(); nowhere.position.y = 1e6; nowhere.rotation.x = Math.PI / 2;
+function draw(scale = 1, soft = false) {   // scale: draw this fraction of the pixels each way and stretch them; soft: a moving frame
+  const target = soft ? quickTarget : still;
+  quick.value = soft;
+  const { width, height } = renderer.domElement, w = Math.round(width * scale), h = Math.round(height * scale);
+  if (soft) drawSoftSky(w, h);
+  else sky.material = sharpSky;
+  if (!REVERSED) { renderer.render(scene, camera); return; }
+  if (renderer.shadowMap.needsUpdate) renderer.render(scene, nowhere);   // shadow maps use ordinary depth
+  const clip = renderer.extensions.get("EXT_clip_control");   // a new object after a lost context
+  const depth = renderer.state.buffers.depth;
+  target.setSize(width, height); target.viewport.set(0, 0, w, h);
+  clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT); depth.setClear(0);
+  renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.NEGATIVE_ONE_TO_ONE_EXT); depth.setClear(1);
+  renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, renderer.properties.get(target).__webglFramebuffer);
+  renderer.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  gl.blitFramebuffer(0, 0, w, h, 0, 0, width, height, gl.COLOR_BUFFER_BIT, scale < 1 ? gl.LINEAR : gl.NEAREST);
+  renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+}
+// Moving frames get simpler clouds and shadows, rougher edges and, on a slow GPU, fewer pixels until they keep up.
+// Standing still always ends on a full frame.
+const LATE = 28, STILL = 150, SLEEP = 1000;   // ms between frames, ms without movement, ms without anything
+let scale = 1, minScale = 0.4, moving = false, lastDraw = 0, late = 0;   // late: how many frames in a row
+const drawnView = new THREE.Matrix4(), drawnLens = new THREE.Matrix4();   // the camera of the last frame drawn
+
+// Pick the resolution of moving frames before the first move, instead of finding it by stuttering
+let measurable = REVERSED;
+function measure() {
+  if (!measurable || moving) return;
+  const time = k => {
+    const pixel = new Uint8Array(4), start = performance.now();
+    draw(k, true); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);   // reading a pixel waits for the GPU
+    return performance.now() - start;
+  };
+  // The first one also compiles the shaders. If even that takes this long, do not make the wait any longer.
+  if (time(1) > 1000) { measurable = false; return; }
+  const GOAL = 12, full = time(1);
+  if (full > GOAL) {
+    const small = time(0.4), pixels = Math.max((full - small) / (1 - 0.4 ** 2), 0.01), rest = Math.max(full - pixels, 0.01);
+    // full = rest + pixels, and only the second part shrinks. Do not blur the picture when that part is small anyway.
+    minScale = THREE.MathUtils.clamp(Math.sqrt(0.25 * rest / pixels), 0.4, 1);
+    scale = THREE.MathUtils.clamp(Math.sqrt(Math.max(GOAL - rest, 0) / pixels), minScale, 1);
+  }
+  redraw();
+}
+
+// Orbiting glides to a stop ever more slowly. End it once a frame moves by less than a third of a pixel.
+let dragging = false;
+controls.addEventListener("start", () => { dragging = true; });
+controls.addEventListener("end", () => { dragging = false; });
+const eye = new THREE.Vector3(), pose = new THREE.Quaternion(), lastEye = new THREE.Vector3(), lastPose = new THREE.Quaternion();
+function endGlide() {
+  if (atHome) return;
+  eye.copy(camera.position); pose.copy(camera.quaternion);
+  const turned = pose.angleTo(lastPose) + eye.distanceTo(lastEye) / eye.distanceTo(controls.target);
+  const pixel = camera.fov * Math.PI / 180 / renderer.domElement.height;
+  if (turned > 0 && turned < pixel / 3 && !dragging) fly.settle();
+  lastEye.copy(eye); lastPose.copy(pose);
+}
+
+const same = (a, b) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) < 1e-7 * Math.max(1, Math.abs(v)));
+let lastHash = "", lastT = 0;
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };   // leaves a text selection alone
+function frame(now) {
+  loop = requestAnimationFrame(frame);
+  if (!fly.update()) { updateOrbit(); endGlide(); }
+  camera.updateMatrixWorld();
+  if (changed || !same(drawnView, camera.matrixWorld) || !same(drawnLens, camera.projectionMatrix)) {
+    changed = false; drawnView.copy(camera.matrixWorld); drawnLens.copy(camera.projectionMatrix);
+    late = moving && now - lastDraw > LATE ? late + 1 : 0;   // one alone is a hiccup, such as models being added
+    if (!moving) scale = Math.min(1, scale * 1.2);   // a new move: try a little sharper than the last one
+    else if (REVERSED && late > 1) scale = Math.max(minScale, scale * 0.85);
+    moving = true; lastDraw = now;
+    draw(scale, true);
+  } else if (moving && now - lastDraw > STILL) {
+    moving = false;
+    draw();
+  }
+  setText($("statustext"), statusText());
+  if (!$("help").hidden) setText($("coords"), viewText());
+  const p = camera.position, t = controls.target;
+  const h = `#cam=${[p.x, -p.z, p.y, t.x, -t.z, t.y].map(v => v.toFixed(1)).join(",")}${Math.abs(lensAngle - videoLens) > 0.1 ? `&fov=${lensAngle.toFixed(1)}` : ""}`;
+  if (h !== lastHash && performance.now() - lastT > 500) {   // browsers rate-limit replaceState
+    lastHash = h;
+    lastT = performance.now();
+    history.replaceState(null, "", h);
+  }
+  if (!moving && now - Math.max(lastDraw, lastEvent) > SLEEP) { cancelAnimationFrame(loop); loop = 0; }
+}
+// Even a loop that draws nothing keeps the whole browser busy, so it stops after a quiet second and any input restarts it.
+function wake() {
+  lastEvent = performance.now();
+  if (loop) return;
+  fly.resume();
+  loop = requestAnimationFrame(frame);
+}
+for (const type of ["pointerdown", "wheel", "keydown", "click", "input", "change"]) addEventListener(type, wake, { capture: true, passive: true });
+addEventListener("pointermove", e => { if (e.buttons || fly.active) wake(); }, { capture: true, passive: true });
+wake();   // the sky, while the models load
+
+const loading = $("loading"), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+try {
+  for (const file of ["w3_pad.glb", "w3_farm.glb", "w3_rest.glb"]) {   // what the opening view shows first
+    const { scene: part } = await loader.loadAsync(file);
+    addPart(part);
+    measure();
+    loading.remove();
+    performance.mark(file);
+  }
+} catch (e) {
+  console.error(e);
+  loading.textContent = "Some of the models did not load. Reload the page to try again.";
+  document.body.append(loading);
+}
 window.__ready = true;
 </script>
 </body>
