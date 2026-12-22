@@ -182,6 +182,7 @@ export function makeFly({ camera, controls, dom, pick, solids, lens, floor, onCh
         if (velocity.lengthSq() < 1e-6) velocity.set(0, 0, 0);
         if (walker.landed) walker.move(camera.position, velocity, dt);
         controls.target.copy(camera.position).addScaledVector(forward(), 50);
+        if (walker.landed) walker.bob(camera, dt);
         return true;
       }
       for (const k of held) {

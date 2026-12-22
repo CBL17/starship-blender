@@ -3,9 +3,12 @@ import * as THREE from "three";
 
 const HEIGHT = 1.83, EYES = 1.71, RADIUS = 0.25;   // metres: 6 ft tall
 const STEP = 0.45;           // the highest step taken without jumping: a stair, a kerb, a pipe on the ground
-const WALK = 1.6, RUN = 6;   // m/s
+const WALK = 2.4, RUN = 9;   // m/s: brisk, because the site is kilometres long
 const GRAVITY = 9.81, FASTEST_FALL = 50;
 const STRIDE = 0.12;         // longest move between two collision checks; shorter than RADIUS, so no wall is skipped
+// How the head moves, walking and running: metres up and down, metres to each side, and radians of roll and nod
+const GAIT = { walk: [0.028, 0.022, 0.004, 0.003], run: [0.045, 0.035, 0.010, 0.007] };
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;   // some people get sick from this: then keep the head still
 const CHUNK = 64;            // triangles per bounding box
 const SOFT = /^(vLeaf|vPalm|frShrub|frFrond|frGrassy)$/;   // materials of plants, which you walk through
 
@@ -65,6 +68,13 @@ export function makeWalker(meshes) {
   const solids = new Map(), around = new THREE.Box3();
   const feet = new THREE.Vector3();
   let landed = false, fall = 0, eyes = 0;   // eyes: the camera's height, which follows the feet smoothly up a stair
+
+  // The gait follows the distance really covered, so walking into a wall does not bob
+  let phase = 0, effort = 0, pace = 0, covered = 0;   // phase: 2 pi for a left and a right step. effort: 0 standing, 1 moving. pace: m/s
+  let dip = 0, dipSpeed = 0;   // the knees giving way after a fall: m, m/s
+  function stand() {
+    phase = effort = pace = covered = dip = dipSpeed = 0;
+  }
 
   // Calls use() for each triangle that reaches into the box, with its corners in a, b and c
   function near(box, use) {
@@ -189,6 +199,7 @@ export function makeWalker(meshes) {
       if (!spot) return false;
       feet.copy(spot);
       fall = 0;
+      stand();
       eyes = feet.y + EYES;
       camera.set(feet.x, eyes, feet.z);
       return true;
@@ -197,6 +208,7 @@ export function makeWalker(meshes) {
     speed: running => running ? RUN : WALK,
     // Moves the camera for one frame. velocity: metres per second, level.
     move(camera, velocity, dt) {
+      const { x, z } = feet;
       const steps = Math.max(1, Math.ceil(Math.hypot(velocity.x, velocity.z) * dt / STRIDE));
       for (let i = 0; i < steps; i++) {
         if (velocity.x || velocity.z) stride(velocity.x * dt / steps, velocity.z * dt / steps);
@@ -208,6 +220,7 @@ export function makeWalker(meshes) {
           feet.y -= fall * dt / steps;
           if (feet.y <= floor) {
             feet.y = floor;
+            dipSpeed -= Math.min(0.65 * fall, 9);
             fall = 0;
           }
         }
@@ -215,6 +228,30 @@ export function makeWalker(meshes) {
       const gap = feet.y + EYES - eyes;
       eyes = fall || Math.abs(gap) < 0.001 || Math.abs(gap) > 1 ? feet.y + EYES : eyes + gap * (1 - Math.exp(-14 * dt));
       camera.set(feet.x, eyes, feet.z);
+      covered = Math.hypot(feet.x - x, feet.z - z);
+    },
+    // Adds the bob of the head to a camera that move() has just placed and that looks straight ahead, without roll
+    bob(camera, dt) {
+      if (CALM || !dt) return;
+      const speed = covered / dt, ease = 1 - Math.exp(-9 * dt);
+      effort += ((speed > 0.3 && !fall ? 1 : 0) - effort) * ease;
+      if (speed > 0.3) pace += (speed - pace) * ease;   // when you stop, the last steps fade out instead of changing shape
+      if (effort < 0.001) effort = phase = 0;           // exactly still, so the page can sleep
+      const step = 0.55 + 0.2 * pace;                   // metres: longer steps when faster, 2.3 a second walking and 3.8 running
+      if (!fall) phase = (phase + Math.PI * covered / step) % (2 * Math.PI);
+
+      const SPRING = 12, slow = Math.exp(-SPRING * dt), push = dipSpeed + SPRING * dip;   // back up without bouncing, at any frame rate
+      dip = (dip + push * dt) * slow;
+      dipSpeed = (dipSpeed - SPRING * push * dt) * slow;
+      if (Math.abs(dip) < 1e-4 && Math.abs(dipSpeed) < 1e-3) dip = dipSpeed = 0;
+
+      const running = THREE.MathUtils.smoothstep(pace, WALK, RUN);
+      const [rise, side, roll, nod] = GAIT.walk.map((w, i) => effort * THREE.MathUtils.lerp(w, GAIT.run[i], running));
+      const sway = Math.sin(phase), bounce = -Math.cos(2 * phase);   // lowest as each foot lands, highest between
+      camera.translateX(side * sway);
+      camera.position.y += rise * bounce + dip;
+      camera.rotateX(nod * bounce);
+      camera.rotateZ(-roll * sway);
     },
   };
 }
