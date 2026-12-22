@@ -93,12 +93,13 @@ def flange(K, c, d, r, bolts=None, m="steel"):
         K.bolts(c, d, r * 1.2, bolts, 0.07 + 0.2 * r, min(0.05, 0.02 + 0.1 * r))
 
 
-def blind(K, c, d, r, bolts=20):
+def blind(K, c, d, r, bolts=20, m="steel"):
     """Closed pipe end: flange pair and a thick cover plate. d points out of the pipe."""
     c, d = V(*c), unit(V(*d))
     flange(K, c, d, r, 0)
     t = 0.05 + 0.2 * r
-    K.tube(c + d * (t + 0.012), c + d * (t + 0.07), r * 1.36, 24)
+    K.mat(m).tube(c + d * (t + 0.012), c + d * (t + 0.07), r * 1.36, 24)
+    K.mat("steel")
     K.bolts(c + d * 0.045, d, r * 1.2, bolts, t + 0.06, min(0.05, 0.02 + 0.1 * r))
 
 
@@ -333,7 +334,7 @@ def horizontal_tank(K, cap, tee, south, north, stubs, saddles, clamps, wraps=(),
     top = UP * HEADER_Z
     r = 0.34
     K.mat("pipeB").tube(cap + top, tee + top, r, 16)
-    blind(K, cap + top, -d, r)
+    blind(K, cap + top, -d, r, m="pipeB")
     for t in clamps:
         flange(K, tee + top - d * t, d, r, 20)
     crown = TANK_Z + TANK_R
@@ -966,16 +967,23 @@ def harness(K, x, y, z, skid, seed):
 def canopy(K, a, b, roof, bays, first, manifold):
     """Open canopy over a row of gas generators. a, b = north corners of its roof; first = first generator.
 
-    The solid roof is 2.77 m deep; louvre beams carry on to 4.3 m. The generators stand in the open
+    The grating roof is 2.77 m deep; louvre beams carry on to 4.3 m. The generators stand in the open
     south of it on a common gas manifold (manifold = its west and east end)."""
     a, b = V(*a), V(*b)
     L = np.linalg.norm(b - a)
     K.frame((*a, 0), math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])))
     solid, deep, g, bay = 2.77, 4.3, GRADE, L / bays
-    K.mat("grey").box((0, -solid, roof - 0.09), (L, 0, roof))
-    for i in range(int(L / 0.3)):  # ribs of the roof panels
-        K.box((0.12 + 0.3 * i, -solid, roof), (0.18 + 0.3 * i, 0, roof + 0.025))
-    K.mat("concL").beam((0, -2.05, roof + 0.05), (L, -2.05, roof + 0.05), 0.1, 0.05)
+    # grating: solid grey from the side, but the skids show through from above (7 December)
+    K.mat("grey")
+    n = round(L / 0.05)
+    for i in range(n + 1):
+        x = L * i / n
+        K.box((x - 0.013, -solid, roof - 0.04), (x + 0.013, 0, roof))
+    for i in range(7):
+        y = -solid * i / 6
+        K.box((0, y - 0.01, roof - 0.045), (L, y + 0.01, roof - 0.005))
+    K.mat("concL" if bays == 4 else "black")  # joint covers: only the west canopy has pale ones
+    K.beam((0, -2.05, roof + 0.05), (L, -2.05, roof + 0.05), 0.1, 0.05)
     for i in range(1, bays):
         w = 0.07 if bays == 4 and i == 2 else 0.14
         K.beam((bay * i, 0, roof + 0.06), (bay * i, -deep, roof + 0.06), w, 0.07)
@@ -1056,6 +1064,118 @@ def tube_rack(K, a, b, top, across, layers, last=0.8):
             K.beam(a + d * t + UP * z, a + d * t + south * w + UP * z, 0.16)
     for v in (0, w):
         K.beam(a + south * v + UP * low, b + south * v + UP * low, 0.18, 0.25)
+
+
+def gas_container(K):
+    """40 ft frame with 16 gas tubes, standing on the yard east of the main rack.
+
+    Corners, frames, panel and ground pipe from the flyover of 7 December, seen from above; video frame 700
+    shows it in the same place and gives the height. The four layers of tubes and the inside of the valve
+    bay are guesses."""
+    L, B, H = 12.19, 2.44, 2.9
+    K.frame((61.05, 120.32, GRADE + 0.1), 12)
+    K.mat("white")
+    for x in (0.08, L - 0.08):
+        for y in (0.08, B - 0.08):
+            K.beam((x, y, 0), (x, y, H), 0.16)
+            for z in (0.06, H - 0.06):  # corner castings
+                K.cbox((x, y, z), (0.18, 0.18, 0.12))
+        for z in (0.1, H - 0.06):
+            K.beam((x, 0, z), (x, B, z), 0.12, 0.12)
+    for y in (0.06, B - 0.06):
+        K.beam((0, y, 0.12), (L, y, 0.12), 0.12, 0.2)
+        K.beam((0, y, H - 0.05), (L, y, H - 0.05), 0.1, 0.1)
+    K.box((0.1, 0.1, 0.16), (1.0, B - 0.1, 0.2))
+    K.beam((0.1, B / 2, H - 0.05), (0.95, B / 2, H - 0.05), 0.08, 0.08)
+    r, bay = 0.273, 0.97
+    frames = (bay, 3.75, 6.5, 9.25, L - 0.55)
+    Y = [0.12 + r + 0.549 * i for i in range(4)]
+    Z = [0.28 + r + 0.65 * i for i in range(4)]
+    for x in frames:
+        for z in (0.2, H - 0.04):
+            K.beam((x, 0.05, z), (x, B - 0.05, z), 0.07, 0.07)
+        for y in (0.05, B - 0.05):
+            K.beam((x, y, 0.1), (x, y, H), 0.09, 0.07)
+            for s in (-1, 1):  # gussets to the bottom rail
+                K.beam((x + 0.22 * s, y, 0.22), (x, y, 0.5), 0.05, 0.03)
+    K.box((bay - 0.02, 0.1, 0.2), (bay + 0.01, B - 0.1, H - 0.08))  # bulkhead behind the valve bay
+    for y in Y:
+        for z in Z:
+            K.mat("white").lathe(
+                (bay + 0.05, y, z),
+                (L - 0.35, y, z),
+                [(0, 0.09), (0.008, 0.2), (0.022, r), (0.978, r), (0.992, 0.2), (1, 0.09)],
+                20,
+            )
+            K.mat("steel").tube((bay - 0.3, y, z), (bay, y, z), 0.05, 10)
+            K.cbox((bay - 0.2, y, z), (0.1, 0.12, 0.12))
+            K.mat("red").tube((bay - 0.2, y + 0.06, z), (bay - 0.2, y + 0.13, z), 0.05, 10)
+    K.mat("steel")
+    for z in Z:
+        K.tube((bay - 0.3, 0.2, z), (bay - 0.3, B - 0.2, z), 0.03, 8)
+    K.tube((bay - 0.3, 0.2, Z[0]), (bay - 0.3, 0.2, Z[-1]), 0.03, 8)
+    # lines out of the valve bay to a short manifold on two legs
+    for i in range(4):
+        K.mat("steel").pipe(
+            [
+                (bay - 0.3, 0.2, Z[0] + 0.2 * i),
+                (0.5 + 0.1 * i, -0.15, 1.0 + 0.1 * i),
+                (0.75 + 0.1 * i, -0.32, 0.95),
+                (0.95 + 0.1 * i, -0.45, 0.95),
+            ],
+            0.02,
+            8,
+        )
+    for y, z in ((-0.45, 0.95), (-0.7, 0.95)):
+        K.mat("steel").tube((0.9, y, z), (3.2, y, z), 0.045, 12)
+        for x in (1.5, 2.6):
+            K.mat("steelD").cbox((x, y, z), (0.2, 0.13, 0.13))
+            K.mat("black").tube((x, y, z + 0.06), (x, y, z + 0.2), 0.02, 8)
+            K.beam((x - 0.1, y, z + 0.2), (x + 0.1, y, z + 0.2), 0.03, 0.02)
+    K.mat("black")
+    for x in (1.2, 2.95):
+        K.beam((x, -0.45, 0), (x, -0.45, 0.9), 0.07)
+        K.beam((x, -0.7, 0), (x, -0.7, 0.9), 0.07)
+        K.beam((x, -0.4, 0.88), (x, -0.75, 0.88), 0.07, 0.05)
+    # valve panel in front of the east end, 3.4 m long
+    a, b, y0, y1, h = 8.75, 12.1, -0.95, -0.25, 2.0
+    for x in (a, (a + b) / 2, b):
+        for y in (y0, y1):
+            K.mat("black").beam((x, y, 0), (x, y, h if y == y1 else 1.15), 0.08)
+            K.mat("steelD").cbox((x, y, 0.02), (0.26, 0.26, 0.04))
+        K.mat("black").beam((x, y0, 1.12), (x, y1, 1.12), 0.07)
+    for y, z in ((y0, 1.12), (y1, 1.12), (y1, h - 0.04), (y1, 0.4)):
+        K.beam((a, y, z), (b, y, z), 0.07)
+    for i, z in enumerate((0.65, 0.95, 1.4, 1.7)):
+        y = y1 - 0.12
+        K.mat("steel").tube((a + 0.05, y, z), (b - 0.05, y, z), 0.028, 10)
+        for j in range(4):
+            x = a + 0.45 + 0.8 * j + 0.17 * (i % 2)
+            K.mat("steel").cbox((x, y - 0.02, z), (0.13, 0.1, 0.1))
+            K.mat(("red", "steelD", "blue", "steelD")[(i + j) % 4]).tube(
+                (x, y - 0.07, z), (x, y - 0.16, z), 0.05, 10
+            )
+        for j in range(3):
+            x = a + 0.7 + 0.95 * j
+            if i < 3:
+                K.mat("steel").tube((x, y, z), (x, y, (0.95, 1.4, 1.7)[i]), 0.018, 8)
+    for j in range(3):  # gauges
+        x = a + 0.6 + 1.0 * j
+        K.mat("steelD").tube((x, y1 - 0.1, 1.9), (x, y1 - 0.17, 1.9), 0.08, 14)
+        K.mat("white").tube((x, y1 - 0.17, 1.9), (x, y1 - 0.175, 1.9), 0.07, 14)
+    # supply pipe along the ground, from the main rack to the panel
+    z = 0.35
+    K.mat("steel").pipe(
+        [(1.9, -1.25, z), (12.7, -1.25, z), (12.7, -0.75, z), (12.7, -0.6, 0.95), (12.05, -0.4, 0.95)],
+        0.057,
+        12,
+        1.6,
+    )
+    for x in (4.2, 7.0, 9.8, 12.2):
+        K.mat("black").beam((x, -1.25, 0), (x, -1.25, z - 0.05), 0.09)
+        K.cbox((x, -1.25, 0.015), (0.24, 0.24, 0.03))
+        K.mat("steelD").tube((x - 0.025, -1.25, z), (x + 0.025, -1.25, z), 0.066, 12)
+    K.frame()
 
 
 def blast_wall(K):
@@ -1389,7 +1509,7 @@ def build():
                 6,
             )
     K.mat("black").beam((26.31, 106.9, 5.5), (25.68, 110.4, 5.5), 0.2)
-    tube_rack(K, (61.0, 121.3), (72.2, 123.4), 5.4, 5, 3)
+    gas_container(K)
     # rack west of the pit
     K.mat("black").rack((-6.3, 75, 0), (-8.6, 113, 0), 6.4, [3.2, 5.9, 8.4], 5.4, 0.36, 7, 0.42, 3)
     # white-panel building with the recessed, chamfered window bay, fitted to frames 300, 500, 700
@@ -1405,34 +1525,57 @@ def build():
         (90.6, 179.4),
         (42.3, 169.4),
     ]
+    # the wall above the windows steps back as well, 2 m against 4 m
+    top = [*hi[:2], (59.4, 156.2), (78.2, 158.9), *hi[4:]]
     K.mat("concL").prism(lo, -0.7, 5.4)
-    K.prism(hi, 5.4, 8.15)
-    K.prism(lo, 8.15, 10.1)
+    K.prism(hi, 5.4, 7.65)
+    K.prism(top, 7.65, 10.1)
     K.mat("white").prism(
-        [(x + (0.15 if x < 60 else -0.15), y + (0.15 if y < 165 else -0.15)) for x, y in lo], 10.1, 10.25
+        [(x + (0.15 if x < 60 else -0.15), y + (0.15 if y < 165 else -0.15)) for x, y in top], 10.1, 10.25
     )
-    for a, b in zip(lo, lo[1:] + lo[:1]):
+    for a, b in zip(top, top[1:] + top[:1]):
         K.mat("white").beam((*a, 10.3), (*b, 10.3), 0.35, 0.45)
     K.mat("glass")
     G = [(56.5, 153.6), (60.4, 157.75), (79.6, 160.75), (85.7, 157.95)]
     for a, b in zip(G, G[1:]):
-        K.slab([(*a, 5.5), (*b, 5.5), (*b, 8.1), (*a, 8.1)], 0.15)
+        K.slab([(*a, 5.5), (*b, 5.5), (*b, 7.6), (*a, 7.6)], 0.15)
     a, b = V(*G[2], 0), V(*G[3], 0)
-    o = V(-0.1, -0.25, 0)
-    K.mat("concL").add(
-        [a + o + up * 5.4, b + o + up * 5.4, b + o + up * 8.15, a + up * 5.4, b + up * 5.4, b + up * 8.15],
-        [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)],
-    )
+    o = V(-0.12, -0.27, 0)
+    K.mat("white")  # three lit panels at the start of the slanted end
+    for u, v in ((0.05, 0.13), (0.2, 0.28), (0.35, 0.43)):
+        c, d = a + (b - a) * u + o, a + (b - a) * v + o
+        K.slab([c + up * 5.5, d + up * 5.5, d + up * 7.6, c + up * 7.6], 0.05)
     K.mat("black")
     for i in range(18):
         t = i / 17
         p = V(60.4, 157.7, 0) * (1 - t) + V(80, 160.7, 0) * t
-        K.beam(p + up * 5.4, p + up * 8.15, 0.32, 0.2)
-    K.mat("white").rail([(57, 153.95, 5.4), (82, 157.55, 5.4)], 1.1, 0.05, 1.6, 3)
-    K.mat("dark").slab([(58, 153.3, -0.7), (66, 154.55, -0.7), (66, 154.55, 3.5), (58, 153.3, 3.5)], 0.3)
-    K.beam((57.5, 152.9, 3.7), (66.5, 154.3, 3.7), 1.2, 0.35)
-    K.box((73.5, 155.6, 0.6), (75, 156.1, 2.0))
-    K.mat("grey").box((86.4, 157.7, 0.8), (87.6, 158.3, 2.0))
+        K.beam(p + up * 5.4, p + up * 7.65, 0.32, 0.2)
+    # terrace slab in front of the windows, standing out over the door, with brackets along its edge
+    F = V(63.4, 154.78, 0)
+    g = unit(V(29.8, 4.3, 0))
+    n = V(g[1], -g[0], 0)
+
+    def at(s, o, z):
+        return F + g * s + n * o + up * z
+
+    K.mat("white").hexa(
+        [at(s, o, z) for z in (4.66, 5.5) for s, o in ((0, 0.9), (19, 0.12), (19, -0.5), (0, -0.5))]
+    )
+    for i in range(23):
+        s = 0.4 + 0.82 * i
+        K.mat("dark").cbox(at(s, 0.8 - 0.041 * s, 5.6), (0.14, 0.14, 0.24))
+    # door under the slab's west end, and a beam over it that is always in shade
+    K.mat("dark").hexa(
+        [at(s, o, z) for z in (-0.7, 4.0) for s, o in ((3.3, 0.06), (6.6, 0.06), (6.6, -0.3), (3.3, -0.3))]
+    )
+    K.mat("steelD")
+    for i in range(7):
+        K.beam(at(3.35, 0.08, 0.2 + 0.55 * i), at(6.55, 0.08, 0.2 + 0.55 * i), 0.03, 0.04)
+    K.mat("black").beam(at(0.1, 0.3, 4.35), at(6.7, 0.3, 4.35), 0.6, 0.6)
+    s = 13.7  # exhaust and switch box
+    K.mat("dark").tube(at(s, -0.1, 0.77), at(s, 0.12, 0.77), 0.6, 8)
+    K.mat("black").tube(at(s, 0.1, 0.77), at(s, 0.14, 0.77), 0.46, 8)
+    K.mat("grey").box((87.8, 158.0, 0.75), (88.75, 158.6, 1.75))
     K.box((59, 153, -0.7), (62, 153.7, 3.2))
 
     def P(a, b, n):
@@ -1508,8 +1651,8 @@ def build():
         (38.4, 156.4, 95, "dark", 0),
     ):
         car(K, x, y, a, m, t)
-    for i in range(5):  # bollards by the building's east corner
-        x, y = 91.1 + 0.7 * i, 156.3 - 2.4 * i
+    # bollards by the building's east corner
+    for x, y in ((90.6, 156.0), (91.3, 152.5), (91.9, 149.6), (92.6, 147.1), (93.4, 145.2)):
         K.mat("dark").tube((x, y, 0), (x, y, 1.3), 0.16, 8)
     for x, y in ((96.6, 150.4), (97.6, 151.0), (98.5, 150.9)):
         K.mat("white").tube((x, y, 0), (x, y, 1.4), 0.18, 8)
