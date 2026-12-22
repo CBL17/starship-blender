@@ -76,6 +76,12 @@ SURF = {
     "mud": surf(0.60, 45, (0.25, 0.25, 0.25), 0.28, part=(0, 0)),
     "pond": surf(0.24, 20, (0.10, 0.10, 0.10), 0.05, part=(0, 0)),
     "scrub": surf(0.95, 12, (0.30, 0.22, 0.14), 0.03, part=(0, 0)),
+    # shore and flats round the production site
+    "shoreGrass": surf(0.95, 9, (0.30, 0.22, 0.20), 0.03, part=(0, 0)),
+    "shoreSand": surf(0.93, 14, (0.12, 0.12, 0.12), 0.05, part=(0, 0)),
+    "lagoon": surf(0.24, 60, (0.10, 0.10, 0.10), 0.06, part=(0, 0)),
+    "flat": surf(0.90, 45, (0.20, 0.20, 0.20), 0.10, part=(0, 0)),
+    "flatWet": surf(0.45, 30, (0.15, 0.15, 0.15), 0.15, part=(0, 0)),
     "fill": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0)),
     # planting and paving in front of the Starfactory
     "frAsphalt": surf(0.90, 12, (0.12, 0.12, 0.11), 0.06, part=(0, 0)),
@@ -87,6 +93,7 @@ SURF = {
     "vAlu": surf(0.36, 2, (0.03, 0.03, 0.03), 0.06, metal=0.55, part=(0.04, 0.0)),
     "glass": surf(0.06, 5, (0, 0, 0), 0.02),
 }
+SURF.update({f"flat{i}": SURF["flat"] for i in range(1, 6)})  # shades between the mudflat and the soil
 DEFAULT = surf(0.75)  # a colour added to kit.COL works before it is described here
 
 # Booster skin: "stainless" and "frost" both show frost below `line` and bare steel above it.
