@@ -90,8 +90,15 @@ LOTS = {
     ],
 }
 
+# All of Pad 1 moved in one piece (tower1.py too), except where the yard meets the road and the Pad 2 slab.
+# Its place beside the storage tanks of rackfield.py: the tower base in two public aerials (2024 and 2026)
+# and the trench in an aerial photo of 13 December 2026, 6 m apart; between them, so good to about 3 m.
+MOVE = (-5.8, -1.0)
+EDGE[:19] = [(x + MOVE[0], y + MOVE[1], width) for x, y, width in EDGE[:19]]
+LOTS = {m: [[(x + MOVE[0], y + MOVE[1]) for x, y in p] for p in polys] for m, polys in LOTS.items()}
+
 # Trench frame: origin = south-west corner of the pit, x' across it to the east, y' along it to the north
-TRENCH = (339.0, 40.3)
+TRENCH = (333.2, 39.3)
 LENGTH, WIDTH = 91.5, 23.1  # between the sheet piles
 FOOT_S, FOOT_N = 29.7, 57.9  # where the south and north ramps reach the floor
 DEPTH = -9.0  # guess: same as the Pad 2 trench
@@ -251,6 +258,7 @@ def trench(K):
 
 
 def walls(K):
+    K.frame((*MOVE, 0))
     # blast wall in front of the road entrance, and what is left of the old pad's kerb
     line = [(406, 176.5), (423.5, 180.5), (441, 165.5)]
     for a, b in zip(line, line[1:]):
@@ -265,6 +273,7 @@ def walls(K):
     kerb = [(282, 34), (299, 31), (322, 15)]
     for a, b in zip(kerb, kerb[1:]):
         K.mat("concL").beam((*a, height(*a) + 0.2), (*b, height(*b) + 0.2), 0.5, 0.7)
+    K.frame()
 
 
 def open_terrain():
