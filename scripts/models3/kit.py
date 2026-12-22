@@ -20,7 +20,7 @@ COL = {
     "concD": (0.47, 0.45, 0.41),
     "concL": (0.80, 0.77, 0.71),
     "steel": (0.72, 0.74, 0.76),
-    "clad": (0.60, 0.61, 0.63),  # aluminium cladding on insulated pipes
+    "alu": (0.60, 0.61, 0.63),  # aluminium cladding on insulated pipes
     "taupe": (0.55, 0.49, 0.44),  # weathered bare stainless pipe
     "stainless": (0.72, 0.74, 0.76),
     "steelD": (0.36, 0.37, 0.39),

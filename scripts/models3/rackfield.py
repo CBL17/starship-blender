@@ -386,22 +386,22 @@ def exchanger_lines(K):
     for z, r, west, north, south in ((4.5, 0.4, 157.35, 162.4, 148.9), (3.6, 0.28, 156.95, 162.1, 149.3)):
         a, b = V(west, 160.1, z), V(west + 1.95, 150.8, z)
         d = unit(b - a)
-        K.mat("clad").pipe([(160.6, 160.9, z), (160.45, north, z), (west - 0.35, north - 0.35, z), a], r, 16)
+        K.mat("alu").pipe([(160.6, 160.9, z), (160.45, north, z), (west - 0.35, north - 0.35, z), a], r, 16)
         K.pipe([b, b + d * 1.6, (162.2, south, z), (162.05, 151.2, z)], r, 16)
         jacketed(K, [a, b], r * 0.96, 2.4)
         for c, u in ((a, d), (b, d), (V(160.55, 161.45, z), V(-0.1, 1, 0)), (V(162.1, 150.6, z), V(0, 1, 0))):
-            K.mat("clad")
+            K.mat("alu")
             flange(K, c - u * 0.1, c + u * 0.1, r, 16)
         for t in (0.12, 0.5, 0.88):
             c = a + (b - a) * t
             post(c[0], c[1], z, r)
     # line from the vessel's belly, under the loops
-    K.mat("clad").pipe(
+    K.mat("alu").pipe(
         [(161.3, 155.6, 3.7), (161.3, 155.6, 3.1), (160.1, 155.4, 3.1), (160.45, 153.5, 3.1)], 0.33, 14
     )
     jacketed(K, [(160.45, 153.5, 3.1), (160.95, 150.9, 3.1)], 0.31, 1.8)
     # branch off the upper loop, sweeping west and down; a second branch joins it from the cold header
-    K.mat("clad").lathe((157.75, 157.6, 4.5), (158.0, 156.2, 4.5), [(0, 0.46), (1, 0.46)], 16)
+    K.mat("alu").lathe((157.75, 157.6, 4.5), (158.0, 156.2, 4.5), [(0, 0.46), (1, 0.46)], 16)
     K.pipe(
         [
             (157.9, 156.7, 4.5),
@@ -430,7 +430,7 @@ def exchanger_lines(K):
     flange(K, (149.1, 154.95, 6.0), (149.3, 155.0, 6.0), 0.3, 16)
     flange(K, (150.05, 154.3, 6.0), (150.1, 154.1, 6.0), 0.26, 14)
     # lower return beside it
-    K.mat("clad").pipe(
+    K.mat("alu").pipe(
         [
             (158.9, 154.0, 3.6),
             (157.6, 153.7, 3.0),
@@ -444,7 +444,7 @@ def exchanger_lines(K):
     )
     # cold header and the capped bare header beside it, over the pump row's end
     jacketed(K, [(148.1, 159.6, 6.0), (150.1, 148.9, 6.0), (150.1, 148.9, 4.4)], 0.3, 1.8)
-    K.mat("clad").lathe((148.65, 155.6, 6.0), (148.95, 154.1, 6.0), [(0, 0.36), (1, 0.36)], 16)
+    K.mat("alu").lathe((148.65, 155.6, 6.0), (148.95, 154.1, 6.0), [(0, 0.36), (1, 0.36)], 16)
     K.mat("taupe").pipe([(146.35, 156.3, 7.0), (148.2, 146.8, 7.0), (148.2, 146.8, 5.4)], 0.42, 16)
     blind(K, (146.33, 156.4, 7.0), (-0.19, 1, 0), 0.42)
     for x, y, z, r in (
@@ -461,7 +461,7 @@ def exchanger_lines(K):
         [(48.4, 30.9), (49.5, 30.9), (50.2, 30.65), (49.85, 29.85), (50.15, 29.1)],
     ):
         path = [(*c, z) for c, z in zip(path, (7.05, 7.05, 7.05, 7.05, 5.7))]
-        K.mat("clad").pipe([*path, (*path[-1][:2], PAD)], 0.3, 14, 2)
+        K.mat("alu").pipe([*path, (*path[-1][:2], PAD)], 0.3, 14, 2)
         x, y, z = path[-1]
         flange(K, (x, y, z - 0.1), (x, y, z + 0.1), 0.3, 18)
         a, b = V(*path[0]), V(*path[1])
@@ -474,7 +474,7 @@ def exchanger_lines(K):
         ([(151.4, 159.72), (152.2, 159.85), (152.75, 156.27), (152.0, 156.2)], (152.44, 158.1), "red"),
     ):
         path = [(*p, 3.2) for p in path]
-        K.mat("clad").pipe([(*path[0][:2], PAD), *path, (*path[-1][:2], PAD)], 0.2, 12)
+        K.mat("alu").pipe([(*path[0][:2], PAD), *path, (*path[-1][:2], PAD)], 0.2, 12)
         d = unit(V(*path[2]) - V(*path[1]))
         c = V(*c, 3.2)
         if kind == "red":
@@ -489,7 +489,7 @@ def exchanger_lines(K):
     # bare line with gate valves south of them, with a short bypass
     a, b = V(158.1, 152.2, 3.0), V(152.9, 151.0, 3.0)
     d = unit(b - a)
-    K.mat("clad").pipe([(*a[:2], PAD), a, b, (*b[:2], PAD)], 0.24, 12)
+    K.mat("alu").pipe([(*a[:2], PAD), a, b, (*b[:2], PAD)], 0.24, 12)
     K.pipe(
         [a + d * 0.9, a + d * 0.9 + V(-0.3, -1.2, 0), a + d * 2.9 + V(-0.3, -1.2, 0), a + d * 2.9],
         0.15,
