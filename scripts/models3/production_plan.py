@@ -105,9 +105,38 @@ def offset(line, distance):
     return result
 
 
+FRONTAGE = (-1774.9, -2292.2)  # y where the streets and lawns of frontage.py begin and end at the highway
+# Rest of the seam between frontage.py and the paving: through the inside of the Starfactory, then west
+# along the south side of the boulevard
+FRONTAGE_CUT = [
+    (-2065.0, -2281.0),
+    (-2078.0, -2281.0),
+    (-2012.0, -2090.0),
+    (-1995.0, -2020.0),
+    (-1985.0, -1925.0),
+    (-2060.0, -1905.0),
+    (-2090.1, -1892.2),
+    (-2097.0, -1870.3),
+    (-2288.0, -1930.0),
+]
+
+
+def frontage_edge():
+    """Edge of the highway's pavement along the frontage, north to south."""
+    line = highway()
+    edge = offset(line, [-7.5] * len(line))
+    ends = []
+    for y in FRONTAGE:
+        i = next(i for i, p in enumerate(edge) if p[0] < -1880 and p[1] < y)
+        (x0, y0), (x1, y1) = edge[i - 1], edge[i]
+        ends.append((x0 + (x1 - x0) * (y - y0) / (y1 - y0), y))
+    inner = [p for p in edge if p[0] < -1880 and FRONTAGE[1] + 1 < p[1] < FRONTAGE[0] - 1]
+    return [ends[0], *inner, ends[1]]
+
+
 def apron():
     """Outline of the paved area; its east side runs under the highway's shoulder."""
     line = highway()
     edge = offset(line, [-8.0] * len(line))  # the road runs south here, so the site is on its right
-    east = [p for p in edge if -2701 < p[1] < -1787 and p[0] < -1880]
-    return APRON_WEST + east[::-1]
+    east = [p for p in edge if -2701 < p[1] < FRONTAGE[1] - 1 and p[0] < -1880]
+    return APRON_WEST[5:] + east[::-1] + [frontage_edge()[-1]] + FRONTAGE_CUT
