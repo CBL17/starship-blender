@@ -231,17 +231,7 @@ def ribbed_strip(K):
 
 
 def far_side(K):
-    """Concrete valve box with a red hydrant west of the tower, low kerb at the pump farm's blast wall."""
-    K.frame((-26.9, 110, 0), -7.5)
-    K.mat("conc").box((0, 0, 0), (3.6, 1.6, 1.1))
-    K.mat("dark").box((0.15, 0.15, 1.1), (3.45, 1.45, 1.12))
-    K.mat("steelD")
-    for y in (0.45, 0.9):
-        K.pipe([(0.4, y, 1.0), (0.4, y, 1.6), (3.0, y, 1.6), (3.0, y, 1.0)], 0.1)
-    K.mat("red").tube((-0.3, 0.2, 0), (-0.3, 0.2, 1.5), 0.13, 12)
-    K.tube((-0.3, 0.2, 1.5), (-0.3, 0.2, 1.75), 0.2, 12, 0.08)
-    K.tube((-0.6, 0.2, 1.15), (0.0, 0.2, 1.15), 0.09, 10)
-    K.frame()
+    """Low kerb at the pump farm's blast wall. The valve box west of the tower is in farm.py."""
     K.mat("concL")
     P = [(114.4, 96.9), (116.4, 93.5), (120.4, 85.3)]
     for a, b in zip(P, P[1:]):
