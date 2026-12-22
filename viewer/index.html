@@ -16,6 +16,7 @@
 <link rel="modulepreload" href="./node_modules/three/examples/jsm/libs/meshopt_decoder.module.js">
 <link rel="modulepreload" href="./batch.js">
 <link rel="modulepreload" href="./fly.js">
+<link rel="modulepreload" href="./walk.js">
 <link rel="preload" as="fetch" crossorigin href="w3.json">
 <link rel="preload" as="fetch" crossorigin href="w3_pad.glb">
 <style>
@@ -60,6 +61,7 @@
   <div id="toolbar" role="toolbar" aria-label="Viewer">
     <button id="orbit" aria-pressed="true">Orbit</button>
     <button id="fly" aria-pressed="false" title="Fly (F)">Fly</button>
+    <button id="walk" aria-pressed="false" title="Walk (G)">Walk</button>
     <button id="home" title="Back to the video's camera (R)">Reset view</button>
     <button data-panel="goto" aria-expanded="false">Go to</button>
     <button data-panel="layers" aria-expanded="false">Layers</button>
@@ -92,13 +94,20 @@
         <tr><td>Mouse</td><td>Look around</td></tr>
         <tr><td>Scroll</td><td>Faster or slower</td></tr>
       </table>
+      <h3>Walk</h3>
+      <table>
+        <tr><td>W A S D</td><td>Walk</td></tr>
+        <tr><td>Shift</td><td>Hold to run</td></tr>
+        <tr><td>Mouse</td><td>Look around</td></tr>
+      </table>
       <h3>Shortcuts</h3>
       <table>
         <tr><td>F</td><td>Start or stop flying</td></tr>
+        <tr><td>G</td><td>Start or stop walking</td></tr>
         <tr><td>R</td><td>Reset view</td></tr>
         <tr><td>H</td><td>Hide or show the controls</td></tr>
         <tr><td>?</td><td>Open or close this help</td></tr>
-        <tr><td>Esc</td><td>Stop flying or close a panel</td></tr>
+        <tr><td>Esc</td><td>Stop flying or walking, or close a panel</td></tr>
       </table>
     </div>
     <h3>This view</h3>
@@ -453,7 +462,7 @@ function weathered(meshes) {
 }
 
 // The models come in several files (PARTS in compress.mjs). Each one is added to the running scene when it arrives.
-const root = new THREE.Group(), batches = [], groupOf = new Map();
+const root = new THREE.Group(), batches = [], groupOf = new Map(), solidMeshes = [];
 scene.add(root);
 scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;   // nothing in it moves, the sun included
 function showGroup(g, on) {
@@ -518,6 +527,7 @@ function addPart(part) {
   const plain = [];   // everything but the production site's textured walls and roofs
   part.traverse(o => {
     if (!o.isMesh) return;
+    solidMeshes.push(o);
     o.castShadow = !/site/.test(o.name); o.receiveShadow = true;
     if (M.surfaces[o.material.name] && !o.material.map) { plain.push(o); return; }
     if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();   // drawn by scripts/models3/textures.py, dirt included
@@ -543,25 +553,28 @@ function addPart(part) {
 
 // Batches skip the meshes that are switched off, but raycasts still reach into hidden groups
 const pick = ray => ray.intersectObject(root, true).find(({ object }) => object.isBatchedMesh || groupOf.get(object)?.visible);
-const fly = makeFly({ camera, controls, dom: renderer.domElement, pick, lens, floor: () => floor, onChange: showMode });
+const solids = () => solidMeshes.filter(m => groupOf.get(m)?.visible);
+const fly = makeFly({ camera, controls, dom: renderer.domElement, pick, solids, lens, floor: () => floor, onChange: showMode });
 
-// Flying needs a mouse and a keyboard, so leave it out on phones
-// Flying needs a mouse and a keyboard, so leave it out on phones
-$("fly").hidden = PHONE;
+// Flying and walking need a mouse and a keyboard, so leave them out on phones
+$("fly").hidden = $("walk").hidden = PHONE;
 $("orbit").hidden = PHONE;
 document.querySelector(".flying").hidden = PHONE;
 function showMode() {
   if (fly.active) {
     focus = null;
     setHome(false);
-  }
-  $("fly").setAttribute("aria-pressed", fly.active);
+  } else floor = Math.min(floor, camera.position.y);   // you may have walked lower than orbiting usually goes
+  $("fly").setAttribute("aria-pressed", fly.active && !fly.walking);
+  $("walk").setAttribute("aria-pressed", fly.walking);
   $("orbit").setAttribute("aria-pressed", !fly.active);
   $("exit").hidden = !fly.active;
   redraw();   // the page may be asleep
 }
 const ORBIT_HINT = PHONE ? "Drag to orbit · two fingers to pan and zoom" : "Drag to orbit · right-drag to pan · scroll to zoom · double-click to focus";
-const statusText = () => fly.active
+const statusText = () => fly.walking
+  ? `Walking · WASD to move · hold Shift to run · ${fly.locked ? "" : "drag to look · "}Esc to exit`
+  : fly.active
   ? `Flying at ${fly.speed.toFixed(0)} m/s · WASD to move · Space/Shift for up/down · ${fly.locked ? "" : "drag to look · "}scroll for speed · Esc to exit`
   : ORBIT_HINT;
 
@@ -600,6 +613,7 @@ for (const [name, view] of Object.entries(PLACES)) {
 
 $("orbit").onclick = $("exit").onclick = () => fly.stop();
 $("fly").onclick = () => fly.start();
+$("walk").onclick = () => fly.start(true);
 $("home").onclick = goHome;
 $("vid").oninput = () => setHome(atHome);
 $("vary").onchange = e => { varyOn.value = e.target.checked ? 1 : 0; redraw(); };
@@ -613,7 +627,8 @@ $("lens").oninput = e => {
 };
 
 const SHORTCUTS = {
-  f: () => fly.active ? fly.stop() : fly.start(),
+  f: () => fly.active && !fly.walking ? fly.stop() : fly.start(),
+  g: () => fly.walking ? fly.stop() : fly.start(true),
   r: goHome,
   h: () => document.body.classList.toggle("bare"),
   "?": () => togglePanel("help"),
