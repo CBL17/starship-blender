@@ -610,26 +610,190 @@ def pump_house(K):
         K.cbox(p + UP * (z0 + 0.07), (0.3, 0.3, 0.03))
 
 
+COL["ctlW"] = (0.135, 0.155, 0.155)  # green-grey paint of the control building
+COL["ctlP"] = (0.55, 0.53, 0.50)  # its concrete, on the bare part of the roof and at the foot of the wall
+COL["ctlR"] = (0.40, 0.425, 0.425)  # its roofing between the rails
+COL["roofR"] = (0.125, 0.118, 0.118)  # flat steel roofs of the shelters
+COL["roofS"] = (0.24, 0.165, 0.125)  # rust running over them
+CTRL = ((7.71, 127.27, 0), 2.13)  # south-west corner and direction of the south face
+
+
+def lattice(K, x, y, z0, z1, w=0.34):
+    """Square lattice mast with a cross arm, two lamps and two aerials at the top."""
+    K.mat("grey")
+    c = [(x - w / 2, y - w / 2), (x + w / 2, y - w / 2), (x + w / 2, y + w / 2), (x - w / 2, y + w / 2)]
+    for p in c:
+        K.tube((*p, z0), (*p, z1), 0.028, 6)
+    n = round((z1 - z0) / 0.45)
+    for i in range(n):
+        a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+        for j in range(4):
+            p, q = c[j], c[(j + 1) % 4]
+            K.beam((*(p if (i + j) % 2 else q), a), (*(q if (i + j) % 2 else p), b), 0.022)
+            K.beam((*p, b), (*q, b), 0.022)
+    K.cbox((x, y, z0 + 0.03), (0.75, 0.75, 0.06))
+    K.beam((x - 0.75, y, z1 - 1.5), (x + 0.75, y, z1 - 1.5), 0.07)
+    K.beam((x, y - 0.6, z1 - 1.3), (x, y + 0.6, z1 - 1.3), 0.06)
+    for s in (-1, 1):
+        K.mat("steelD").cbox((x + s * 0.72, y - 0.12, z1 - 1.36), (0.44, 0.3, 0.26))
+        K.mat("white").cbox((x + s * 0.72, y - 0.28, z1 - 1.36), (0.38, 0.03, 0.2))
+    K.mat("grey").tube((x + 0.12, y, z1 - 0.2), (x + 0.12, y, z1 + 0.9), 0.018, 6)
+    K.tube((x - 0.12, y + 0.1, z1 - 0.2), (x - 0.12, y + 0.1, z1 + 0.5), 0.022, 6)
+    K.cbox((x - 0.12, y + 0.1, z1 + 0.5), (0.1, 0.1, 0.2))
+
+
+def roof_rail(K, pts):
+    """Rail of flat posts on foot plates with a strut behind each, two bars."""
+    K.mat("black")
+    for (ax, ay, ix, iy), (bx, by, _, _) in zip(pts, pts[1:]):
+        ln = math.dist((ax, ay), (bx, by))
+        n = max(1, round(ln / 2.12))
+        for h in (0.55, 1.05):
+            K.beam((ax, ay, 5.5 + h), (bx, by, 5.5 + h), 0.05, 0.06)
+        for i in range(n + 1):
+            x, y = ax + (bx - ax) * i / n, ay + (by - ay) * i / n
+            K.beam((x, y, 5.5), (x, y, 6.6), 0.09, 0.09)
+            K.beam((x + ix * 0.5, y + iy * 0.5, 5.53), (x, y, 5.95), 0.05)
+            K.box(
+                (x - 0.1 - abs(ix) * 0.2, y - 0.1 - abs(iy) * 0.2, 5.5),
+                (x + 0.1 + abs(ix) * 0.2, y + 0.1 + abs(iy) * 0.2, 5.54),
+            )
+
+
+def table(K, x, y, z):
+    """Black picnic table with two benches, long side along x."""
+    K.mat("black")
+    for i in range(5):
+        K.cbox((x, y - 0.32 + 0.16 * i, z + 0.76), (1.85, 0.145, 0.04))
+    for s in (-1, 1):
+        for i in (-0.07, 0.07):
+            K.cbox((x, y + s * 0.74 + i, z + 0.45), (1.85, 0.13, 0.04))
+        for e in (-0.65, 0.65):
+            K.beam((x + e, y + s * 0.12, z + 0.72), (x + e, y + s * 0.7, z), 0.07, 0.05)
+    for e in (-0.65, 0.65):
+        K.beam((x + e, y - 0.85, z + 0.41), (x + e, y + 0.85, z + 0.41), 0.06, 0.05)
+
+
 def control_building(K):
-    """Low grey-roofed building with parapet rail, black transformer cubes."""
-    K.frame((26.2, 131.9, 0), 6)
-    K.mat("steelD").box((-18.3, -4.9, 0), (18.3, 4.9, 4.2))
-    K.mat("roof").box((-18.6, -5.2, 4.2), (18.6, 5.2, 4.45))
-    K.mat("white").rail(
-        [(-18.4, -5, 4.45), (18.4, -5, 4.45), (18.4, 5, 4.45), (-18.4, 5, 4.45), (-18.4, -5, 4.45)],
-        1.1,
-        0.04,
-        1.8,
-    )
-    for x in (-6, 2, 9, 14):
-        K.mat("steel").cbox((x, 1.5, 5.1), (2.2, 1.8, 1.3))
-        K.mat("dark").tube((x, 1.5, 5.75), (x, 1.5, 5.85), 0.7, 14)
-    for x in (-14, -9, -3, 11, 16):
-        K.mat("dark").box((x - 0.6, -5.0, GRADE), (x + 0.6, -4.85, GRADE + 2.3))
-    for x in (0.5, 6.7):
-        K.mat("black").box((x - 2.3, -7.6, 0), (x + 2.3, -5.4, 3.4))
-        K.mat("steelD").box((x - 2.1, -7.7, 0.4), (x + 2.1, -7.55, 3))
+    """Low dark building with a railed roof: two picnic tables, a screen round the lattice mast, two upright
+    panels at the bare west end, and two black houses against its south wall. Plan, roof height, rail, stem
+    wall, flashings and the houses are measured in the aerial photos; the heads of the mast are a guess."""
+    K.frame(*CTRL)
+    L, B, z = 35.8, 9.4, 5.42
+    K.mat("ctlW").box((0, 0, 0.8), (L, B, z))
+    K.mat("grey")
+    for a, b in (((-0.06, -0.06), (L + 0.06, 0.32)), ((-0.06, B - 0.32), (L + 0.06, B + 0.06))):
+        K.box((*a, z), (*b, z + 0.13))
+    for a, b in (((-0.06, 0.3), (0.32, B - 0.3)), ((L - 0.32, 0.3), (L + 0.06, B - 0.3))):
+        K.box((*a, z), (*b, z + 0.13))
+    K.mat("ctlP").box((0.3, 0.3, z), (6.9, B - 0.3, z + 0.08))
+    K.box((6.9, 7.75, z), (L - 0.3, B - 0.3, z + 0.08))
+    K.mat("ctlR").box((6.9, 0.3, z), (L - 0.3, 7.75, z + 0.1))
+    K.mat("steelD")
+    for i in range(12):  # joints of the concrete strip along the north edge
+        K.box((9 + 2.2 * i, 7.8, z + 0.07), (9.03 + 2.2 * i, B - 0.32, z + 0.085))
+    S, N = wall((0, 0), (L, 0)), wall((L, B), (0, B))
+    W, E = wall((0, B), (0, 0)), wall((L, 0), (L, B))
+    K.mat("flash")  # flashing lines
+    for P, ln, zz in ((S, L, (5.05, 3.98)), (W, B, (5.05,)), (N, L, (4.6,)), (E, B, (5.05,))):
+        for h in zz:
+            plate(K, P, -0.02, ln + 0.02, h - 0.018, h + 0.018, 0.03, 0.04)
+    K.mat("ctlP")  # stem wall, showing where the ground was cut
+    K.slab([S(0.3, 0.05, 1.2), S(L, 0.05, 1.2), S(L, 0.05, 3.2), S(3.0, 0.05, 3.2)], 0.06)
+    K.mat("grey")
+    for s in (0.75, 8.35, 9.6, 17.0):
+        plate(K, S, s - 0.2, s + 0.2, 3.1, 3.5, 0.07, 0.07)
+    K.mat("steelD")
+    for s, h, w in ((3.4, 2.85, 0.8), (9.0, 3.45, 0.42), (12.2, 3.75, 0.8), (12.2, 3.05, 0.8)):
+        plate(K, N, s - w, s + w, h - 0.17, h + 0.17, 0.04, 0.04)
+    for P, s, h in ((S, 1.4, 5.25), (S, 13.3, 5.25), (S, 30.4, 5.25), (W, 3.9, 5.2)):
+        K.mat("steelD").box(P(s - 0.16, 0.24, h - 0.02), P(s + 0.16, 0.0, h + 0.08))
+        K.mat("white").box(P(s - 0.13, 0.22, h - 0.06), P(s + 0.13, 0.04, h - 0.02))
+    # door in the west wall
+    K.mat("black")
+    plate(K, W, 7.6, 8.75, 1.9, 4.0, 0.04, 0.05)
+    K.mat("steelD")
+    plate(K, W, 7.7, 8.65, 1.95, 3.92, 0.06, 0.04)
+    K.mat("black")
+    plate(K, W, 7.88, 8.47, 3.0, 3.72, 0.07, 0.02)
+    K.mat("steel").tube(W(7.8, 0.12, 2.95), W(7.8, 0.12, 3.15), 0.018, 6)
+    # rails round the roofed part
+    e = L - 0.35
+    roof_rail(K, [(7.0, 7.65, 0, -1), (7.0, 0.42, 0, 0)])
+    roof_rail(K, [(7.0, 0.42, 0, 1), (24.2, 0.42, 0, 1)])
+    roof_rail(K, [(7.0, 7.65, 0, 1), (e, 7.65, 0, 1)])
+    roof_rail(K, [(e, 7.65, -1, 0), (e, 1.6, -1, 0)])
+    roof_rail(K, [(31.6, 0.42, 0, 1), (e, 0.42, 0, 1)])
+    K.mat("grey")  # conduits lying along the feet of the posts
+    for d in (0.14, 0.22):
+        K.tube((7.1, 7.65 + d + 0.35, z + 0.14), (e, 7.65 + d + 0.35, z + 0.14), 0.025, 6)
+        K.tube((7.1, 0.75 + d, z + 0.15), (24.0, 0.75 + d, z + 0.15), 0.025, 6)
+    # screen round the mast
+    K.mat("black")
+    for a, b in (((24.3, 0.4), (31.5, 0.4)), ((24.3, 0.4), (24.3, 1.9)), ((31.5, 0.4), (31.5, 1.9))):
+        a, b = V(*a, 0), V(*b, 0)
+        K.beam(a + UP * (z + 0.63), b + UP * (z + 0.63), 0.05, 1.02)
+        m = round(math.dist(a, b) / 1.2)
+        for i in range(m + 1):
+            p = a + (b - a) * i / m
+            K.beam(p + UP * (z + 0.1), p + UP * (z + 1.2), 0.1)
+        K.beam(a + UP * (z + 1.16), b + UP * (z + 1.16), 0.1, 0.06)
+    lattice(K, 26.45, 2.25, z + 0.1, 14.2)
+    for x in (2.7, 3.95):  # upright panels on angle feet
+        K.mat("black").box((x, 6.6, z + 0.16), (x + 1.1, 6.68, z + 1.42))
+        for d in (0.06, 1.04):
+            K.beam((x + d, 6.25, z + 0.11), (x + d, 7.05, z + 0.11), 0.07, 0.05)
+            K.beam((x + d, 6.3, z + 0.12), (x + d, 6.62, z + 0.9), 0.05)
+    K.mat("grey").tube((18.0, 5.55, z + 0.1), (18.0, 5.55, z + 1.0), 0.04, 8)  # lamp post
+    K.mat("steelD").cbox((18.0, 5.55, z + 0.12), (0.3, 0.3, 0.04))
+    K.mat("white").cbox((18.0, 5.5, z + 1.05), (0.26, 0.2, 0.26))
+    K.mat("steel").tube((1.4, 8.3, z + 0.1), (1.4, 8.3, z + 0.62), 0.04, 8)  # vent pipe
+    K.cbox((1.4, 8.3, z + 0.64), (0.22, 0.1, 0.08))
+    for y in (3.1, 6.0):
+        table(K, 33.7, y, z + 0.1)
+    # black houses against the south wall
+    for x0, x1, y0, h in ((17.45, 20.8, -2.6, 5.35), (23.35, 26.7, -2.45, 5.25)):
+        g = 1.3
+        K.mat("shed").box((x0, y0, g), (x1, 0, h))
+        K.mat("shedR").box((x0 - 0.05, y0 - 0.06, h), (x1 + 0.05, 0, h + 0.05))
+        K.mat("black")
+        P = wall((x0, y0), (x1, y0))
+        w = x1 - x0
+        for s in (0.02, w * 0.5, w - 0.02):
+            plate(K, P, s - 0.03, s + 0.03, g, h, 0.03, 0.04)
+        for h1 in (g + 0.9, h - 0.12):
+            plate(K, P, 0, w, h1 - 0.03, h1 + 0.03, 0.03, 0.04)
+        for ww in (wall((x0, 0), (x0, y0)), wall((x1, y0), (x1, 0))):
+            for s in (0.03, -y0 / 2, -y0 - 0.03):
+                plate(K, ww, s - 0.03, s + 0.03, g, h, 0.03, 0.04)
+        K.mat("steelD").box((x0 + 0.5, y0 + 0.4, h + 0.05), (x0 + 1.0, y0 + 0.7, h + 0.12))
+        K.mat("concD").box((x0 - 0.12, y0 - 0.12, g - 0.3), (x1 + 0.12, 0, g + 0.32))
+    # condensers and their posts along the north wall
+    for s in (3.0, 4.5, 6.1, 8.8):
+        condenser(K, N, s, 0.55)
+    K.mat("white")
+    for s in (2.2, 4.3, 6.3, 7.9, 8.9, 11.5, 13.0, 14.7, 26.0, 33.8):
+        K.tube(N(s, 2.3, 1.2), N(s, 2.3, 2.45), 0.08, 10)
+        K.lathe(N(s, 2.3, 2.45), N(s, 2.3, 2.5), [(0, 0.08), (0.6, 0.06), (1, 0.01)], 10)
     K.frame()
+
+
+def condenser(K, P, s, o):
+    """Condenser on the ground in front of a wall: louvred sides, fan in the top."""
+    z, w, d, h = 1.42, 0.95, 0.85, 1.05
+    K.mat("concD").box(P(s - 0.08, o + d + 0.08, z - 0.3), P(s + w + 0.08, o - 0.08, z + 0.06))
+    K.mat("steelD").box(P(s + 0.03, o + d - 0.03, z + 0.06), P(s + w - 0.03, o + 0.03, z + h - 0.06))
+    K.mat("grey")
+    K.box(P(s, o + d, z + h - 0.09), P(s + w, o, z + h))
+    for a in (0, w - 0.06):
+        for b in (0, d - 0.06):
+            K.box(P(s + a, o + b + 0.06, z + 0.06), P(s + a + 0.06, o + b, z + h - 0.05))
+    for i in range(7):
+        h1 = z + 0.14 + 0.115 * i
+        K.box(P(s, o + d, h1), P(s + w, o + d - 0.015, h1 + 0.05))
+        K.box(P(s, o + d, h1), P(s + 0.015, o, h1 + 0.05))
+        K.box(P(s + w - 0.015, o + d, h1), P(s + w, o, h1 + 0.05))
+    fan(K, P(s + w / 2, o + d / 2, z + h), UP, 0.36, 4)
 
 
 def equipment_cubes(K):
