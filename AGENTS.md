@@ -38,7 +38,7 @@ built scene only when the hash of the whole commit matches. It proves what chang
 
 ## Scene
 - Frame: metres, z up, origin = launch-ring axis on the ground, x right, y away from the drone. True north is not +y.
-- Models: `scripts/models3/{tower,mount,booster,farm,rackfield,leftside,tower1,ground,pad1}.py`. Each has `build()` and makes one `GRP_*` empty
+- Models: `scripts/models3/{tower,mount,booster,farm,rackfield,leftside,tower1,apron,ground,pad1}.py`. Each has `build()` and makes one `GRP_*` empty
   (`ground.py` makes `GRP_site`). They use the helpers in `kit.py` (`box`, `beam`, `tube`, `lathe`, `tank`, `pipe`, `truss`, `rack`, `rail`, `stair`...).
 - Surfaces: `kit.py` has the base colours (`COL`), `materials.py` has everything else (metal, roughness, weathering, the booster's frost
   line, daylight). Blender and the viewer both read it, so tune looks there. No image textures.
