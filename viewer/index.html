@@ -177,8 +177,24 @@ function structMat(base, name) {
   m.customProgramCacheKey = () => "stex";
   return m;
 }
+let mirror;
+function skyMirror() {   // the sky's gradient over plain ground, as a reflection
+  if (mirror) return mirror;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), new THREE.ShaderMaterial({ side: THREE.BackSide,
+    vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `varying vec3 d; void main(){ float s = normalize(d).y;
+      vec3 sky = mix(vec3(0.60, 0.70, 0.80), vec3(0.12, 0.27, 0.62), smoothstep(0.0, 0.6, s));
+      gl_FragColor = vec4(mix(vec3(0.20, 0.17, 0.13), sky, smoothstep(-0.03, 0.03, s)), 1.0); }` }));
+  const s = new THREE.Scene(); s.add(dome);
+  const p = new THREE.PMREMGenerator(renderer); mirror = p.fromScene(s).texture; p.dispose();
+  return mirror;
+}
 function toLambert(m) {
-  const l = new THREE.MeshLambertMaterial({ color: m.color, side: THREE.DoubleSide });
+  if (m.map) m.map.anisotropy = maxAniso;
+  const glass = m.map && m.roughness < 0.2;   // window glass mirrors the sky; everything else is matt
+  const l = glass
+    ? new THREE.MeshStandardMaterial({ color: m.color, map: m.map, roughness: 0.08, metalness: 0, envMap: skyMirror(), envMapIntensity: 1.6, side: THREE.DoubleSide })
+    : new THREE.MeshLambertMaterial({ color: m.color, map: m.map, side: THREE.DoubleSide });
   l.name = m.name; return l;
 }
 

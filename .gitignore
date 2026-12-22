@@ -21,4 +21,6 @@ __pycache__/
 !/work/sat/
 /work/sat/*
 !/work/sat/coast.json
+!/work/sat/highway4.json
+!/work/sat/build_yard.json
 /.venv/

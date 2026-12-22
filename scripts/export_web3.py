@@ -1,4 +1,4 @@
-"""W3 scene -> viewer/w3.glb + viewer/w3.json (untextured).
+"""W3 scene -> viewer/w3.glb + viewer/w3.json (textures: only those drawn by textures.py).
 
 blender -b work/scene_w3.blend --python scripts/export_web3.py"""
 
@@ -28,7 +28,9 @@ bpy.ops.export_scene.gltf(
     export_animations=False,
     export_cameras=False,
     export_lights=False,
-    export_texcoords=False,
+    export_texcoords=True,
+    export_image_format="JPEG",
+    export_image_quality=82,
     export_materials="EXPORT",
 )
 print("WEB", os.path.getsize(R + "/viewer/w3.glb") >> 20, "MB")

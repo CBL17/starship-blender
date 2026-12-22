@@ -100,8 +100,8 @@ def build():
     K.mat("concD")
     for x in range(-60, 60, 15):
         K.beam((x, -15 - abs(x) * 0.02, 0), (x + 2, -34, 0), 0.06, 0.02)
-    # road
-    rd = [(-420, -95), (-230, 58), (-130, 118), (-20, 170), (95, 196), (260, 224), (420, 250), (900, 340)]
+    # road; highway.py carries it on westwards from the first point
+    rd = [(-130, 118), (-20, 170), (95, 196), (260, 224), (420, 250), (900, 340)]
     K.mat("asphalt")
     for a, b in zip(rd, rd[1:]):
         a, b = V(*a, 0), V(*b, 0)

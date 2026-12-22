@@ -8,6 +8,8 @@ import math
 import bpy
 import numpy as np
 
+import textures
+
 COL = {
     "sand": (0.55, 0.47, 0.37),
     "pipeB": (0.42, 0.36, 0.31),
@@ -354,6 +356,7 @@ class Kit:
             b.inputs["Base Color"].default_value = (*[c**1.9 * 0.95 for c in COL[m]], 1)
             b.inputs["Roughness"].default_value = 0.75
             me.materials.append(ma)
+            textures.apply(me, ma, COL[m])
             me.shade_smooth()
             me.set_sharp_from_angle(angle=math.radians(35))
             o = bpy.data.objects.new(me.name, me)
