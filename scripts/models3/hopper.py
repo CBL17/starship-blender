@@ -19,7 +19,6 @@ import os
 
 import numpy as np
 
-from frontage import bush
 from kit import COL, Kit, V, unit
 from site_plan import LOT, LOT_GRAVEL, LOT_PONDS, meet
 
@@ -32,7 +31,9 @@ COL.update(
         "hopWeld": (0.38, 0.36, 0.34),
         "hopSlab": (0.84, 0.83, 0.80),
         "hopPaint": (0.80, 0.60, 0.20),
-        "hopScrub": (0.23, 0.245, 0.165),
+        "hopScrub": (0.2, 0.215, 0.13),
+        "hopScrubLight": (0.31, 0.315, 0.19),
+        "hopScrubDry": (0.36, 0.32, 0.21),
         "hopGravel": (0.50, 0.45, 0.39),
         "hopRoof": (0.62, 0.60, 0.56),
     }
@@ -912,6 +913,27 @@ def inside(poly, points):
     return (cut & (x < at)).sum(1) % 2 == 1
 
 
+def shrub(K, x, y, z, r, h, rng):
+    """Loose coastal scrub: twigs that fan out from the ground, each with leaves along its outer half"""
+    tones = {"hopScrub": [], "hopScrubLight": [], "hopScrubDry": []}
+    for k in range(17):
+        a = 2 * math.pi * (k + rng.random()) / 17
+        lean = rng.uniform(0.25, 1.25)  # from the vertical
+        d = V(math.cos(a) * math.sin(lean), math.sin(a) * math.sin(lean), math.cos(lean))
+        foot = V(x, y, z) + V(d[0], d[1], 0) * r * 0.2
+        tip = foot + V(d[0] * r, d[1] * r, d[2] * h) * rng.uniform(0.75, 1.15)
+        side = V(-math.sin(a), math.cos(a), 0)
+        tone = tones["hopScrubDry" if k % 6 == 0 else "hopScrubLight" if k % 3 == 1 else "hopScrub"]
+        tone += [foot - side * 0.035, foot + side * 0.035, tip]
+        for t in (0.55, 0.75, 0.95):
+            c = foot + (tip - foot) * (t + rng.uniform(-0.08, 0.08))
+            out = unit(d + rng.normal(size=3) * 0.7)
+            across = unit(np.cross(out, rng.normal(size=3))) * rng.uniform(0.07, 0.13)
+            tone += [c - across, c + across, c + out * rng.uniform(0.16, 0.3)]
+    for m, verts in tones.items():
+        K.mat(m).add(verts, [(i, i + 1, i + 2) for i in range(0, len(verts), 3)])
+
+
 def bushes(K):
     """Scrub on the banks of the two ponds: where it grows is measured, each single bush is a guess"""
     rng = np.random.default_rng(8)
@@ -927,10 +949,9 @@ def bushes(K):
     # none along the road
     p = p[(p[:, 1] > 184) | (p[:, 0] < -48)]
     near = land()
-    K.mat("hopScrub")
     for x, y in p:
         z = near[np.argmin(np.hypot(near[:, 0] - x, near[:, 1] - y)), 2]
-        bush(K, x, y, z - 0.1, 0.55 + 0.5 * rng.random(), rng.uniform(0.5, 1.2), rng)
+        shrub(K, x, y, z - 0.1, 0.5 + 0.6 * rng.random(), rng.uniform(0.5, 1.3), rng)
 
 
 def build():
