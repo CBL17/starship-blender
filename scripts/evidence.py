@@ -78,6 +78,12 @@ VIEWS = {  # camera x,y,z, target x,y,z, field of view
     ],
     "production": ["production:-1500,-2700,420,-2190,-2230,20,50"],
     "buildyard": ["buildyard:-2130,-2720,150,-2330,-2490,0,50"],
+    "buildlot": [
+        "buildlot:-2130,-2720,150,-2330,-2490,0,50",
+        "buildlot-racks:-2120,-2560,30,-2190,-2545,0,55",
+        "buildlot-rings:-2290,-2560,28,-2360,-2475,0,60",
+    ],
+    "shore": ["shore:-1800,-2950,330,-2120,-2350,0,60", "shore-flats:-2750,-2750,200,-2430,-2400,0,60"],
     "starfactory": ["starfactory:-1820,-2000,150,-2130,-2090,5,60"],
     "gigabay": [
         "gigabay:-1890,-2250,130,-2150,-2350,50,48",
