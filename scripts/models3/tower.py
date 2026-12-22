@@ -13,6 +13,7 @@ RGV Aerial (25 Nov and 16 Dec 2026). Height of the carriage: its shadow on the f
 
 import numpy as np
 
+import tower_inside
 from kit import COL, Kit, V, unit
 
 COL.update({"postgrey": (0.67, 0.665, 0.66)})  # corner columns, neutral grey in video f300 and f700
@@ -1188,7 +1189,7 @@ def base_building(K):
         K.slab(q, 0.22)
     K.add([(*n1, eave), (*ridge, top), (*n2, eave)], [(0, 2, 1)])
     deck = [r1, r2, s1, e1, m(r2), m(r1), ridge]
-    K.prism(deck, top - 0.22, top)
+    tower_inside.plate(K, deck, [tower_inside.SHAFT, tower_inside.STAIRWELL], top - 0.22, top)
     # folded edge along the eaves and capping along the hips, with bolts in pairs
     K.beam((*p1, eave - 0.05), (*n1, eave - 0.05), 0.16, 0.26)
     K.beam((*n1, eave - 0.05), (*n2, eave - 0.05), 0.16, 0.26)
@@ -1239,8 +1240,8 @@ def base_building(K):
     hung_row(K, (4.95, 17.32), (-1, 0), 13, 1.22, 4.2, 8.2)
     hung_row(K, (4.9, 17.32), (-1, 0), 4, 1.26, 0, 4.15)
     # inner walls under the tower's own faces, dark behind the openings
-    K.mat("concD").box((-6.7, 0.2, 0), (-6.4, 12.3, top - 0.25))
-    K.box((-6.7, 12.0, 0), (6.4, 12.3, top - 0.25))
+    # (the west one, with the entrance, is in tower_inside.py)
+    K.mat("concD").box((-6.7, 12.0, 0), (6.4, 12.3, top - 0.25))
     # roof fittings: hatch frames, hose, nozzle at the eave
 
     def west(x):  # height of the west roof
@@ -1281,7 +1282,8 @@ def top_deck(K):
     south and east fronts."""
     up = V(0, 0, 1)
     c = [V(*p, 0) for p in DECK]
-    K.mat("concD").prism(DECK, DECK_Z - 0.12, DECK_Z)
+    K.mat("concD")
+    tower_inside.plate(K, DECK, [tower_inside.HATCH], DECK_Z - 0.12, DECK_Z)
     # joints of the plates, dashed weld strips and square pads
     K.mat("concL")
     z = DECK_Z + 0.006
@@ -1308,6 +1310,8 @@ def top_deck(K):
                 n = max(1, round((b - a) / 1.15))
                 for i in range(n):
                     t = (b - a) / n
+                    if 9 < y + o < 10 and 1.3 < a + t * i < 4.6:  # the open hatch
+                        continue
                     strip((a + t * i, y + o), (a + t * (i + 0.8), y + o), 0.05)
     rg = np.random.default_rng(5)
     for x, y in (
@@ -1419,9 +1423,9 @@ def top_deck(K):
         K.mat("steel").tube(r, r + up * 0.2, 0.08, 14)
         K.mat("orange").tube(r + up * 0.2, r + up * 0.34, 0.065, 14)
     # hatches: a railed one in the north-east, a small one with two round fittings in the south-west
-    K.mat("black").box((2.3, 9.0, DECK_Z + 0.004), (4.6, 10.0, DECK_Z + 0.012))
+    # (the stairs come up through the railed one, whose west end is left open)
     K.mat("white").rail(
-        [(x, y, DECK_Z) for x, y in ((2.2, 8.9), (4.7, 8.9), (4.7, 10.1), (2.2, 10.1), (2.2, 8.9))],
+        [(x, y, DECK_Z) for x, y in ((2.2, 8.9), (4.7, 8.9), (4.7, 10.1), (2.2, 10.1))],
         1.1,
         0.03,
         0.85,
@@ -1737,55 +1741,15 @@ def build():
             cladding(K, k, (0, 0), (1, 0), z0, z1, CLAD_S.get(k, SW), SE)
         if k < 9 or k in CLAD_E:
             cladding(K, k, (XE, 0), (XE, 1), z0, z1, ES, CLAD_E.get(k, EN))
-        # floors: grating ring with an open middle, interior railing, stairs
-        if k >= 0:
-            z = z0 + 0.33
-            K.mat("steelD")
-            for a, b in (
-                ((-W + 0.6, 0.9), (-2.6, DP - 0.6)),
-                ((3.2, 0.9), (XE - 0.6, DP - 0.6)),
-                ((-2.6, 8.6), (3.2, DP - 0.6)),
-            ):
-                K.box((*a, z - 0.08), (*b, z))
-                for x0, y0, x1, y1 in ((*a, a[0], b[1]), (b[0], a[1], *b)):  # toe boards
-                    K.beam((x0, y0, z + 0.08), (x1, y1, z + 0.08), 0.02, 0.16)
-            for y in (3.1, 6.2, 9.3):
-                K.ibeam((-W + 0.6, y, z - 0.3), (XE - 0.6, y, z - 0.3), 0.25, 0.4)
-            K.mat("white" if k % 3 == 0 else "steel").rail(
-                [(-2.5, 0.9, z), (-2.5, 8.5, z), (3.1, 8.5, z), (3.1, 0.9, z)], 1.1, 0.035, 2
-            )
-            if k < 23:
-                s = 1 if k % 2 else -1
-                K.mat("steel").stair(
-                    (s * 2.2 + 0.3, 9.4 if s > 0 else 10.6, z),
-                    (-s * 2.2 + 0.3, 9.4 if s > 0 else 10.6, z1 + 0.33),
-                    0.9,
-                )
-        # half-level landing behind the east bracing (RGV, 25 Nov)
-        if k >= 9:
-            z = z0 + 2.7
-            K.mat("steelD").box((3.2, 4.4, z - 0.08), (4.8, 7.9, z))
-            K.mat("steel").box((4.74, 4.4, z - 0.3), (4.8, 7.9, z + 0.1))
-            K.beam((4.7, 4.5, z), (4.7, 4.5, z1), 0.12)
-            K.beam((4.7, 7.8, z), (4.7, 7.8, z1), 0.12)
-            railing(K, [(3.2, 4.4, z), (4.77, 4.4, z), (4.77, 7.9, z), (3.2, 7.9, z)])
     # lattice mast in the middle of the tower (video f1, f300)
     K.mat("dark")
     for x in (-0.38, 0.38):
         for y in (4.62, 5.38):
-            K.beam((x, y, base), (x, y, 136), 0.14)
-    for z in np.arange(base + 0.8, 135, 1.35):
+            K.beam((x, y, 0), (x, y, 136), 0.14)
+    for z in np.arange(0.3, 135, 1.35):
         for y in (4.62, 5.38):
             K.beam((-0.38, y, z), (0.38, y, z), 0.09)
             K.beam((-0.38, y, z), (0.38, y, z + 1.35), 0.07)
-    # lift shaft, risers, cable trays
-    K.mat("steelD")
-    for x, y in ((2.8, 3), (2.8, 5.4), (4.9, 3), (4.9, 5.4)):
-        K.beam((x, y, base), (x, y, 136), 0.18)
-    for z in np.arange(base + 2, 136, 2.7):
-        K.beam((2.8, 3, z), (4.9, 3, z), 0.1)
-        K.beam((2.8, 5.4, z), (4.9, 5.4, z), 0.1)
-        K.beam((2.8, 3, z), (2.8, 5.4, z + 2.7), 0.08)
     # two large insulated risers in the north-east corner, turning west to the arm's hinge near level 12
     # (RGV, 25 Nov; the run through the tower is a guess)
     for x, y, r, zr in ((4.5, 8.95, 0.31, 73.6), (4.3, 9.9, 0.36, 79.0)):
@@ -1803,4 +1767,5 @@ def build():
     qd_arm(K)
     base_building(K)
     top_deck(K)
+    tower_inside.interior(K, lev, 12.4, DECK_Z)
     return K.done()
