@@ -6,7 +6,7 @@ uv run --no-project --python 3.11 --with numpy --with opencv-python-headless --w
 You only need this to change the plan. DATA_DIR holds (do not commit them):
 - osm.json      OpenStreetMap, (c) OpenStreetMap contributors, ODbL: Overpass `out meta geom` of buildings,
                 highway, leisure, amenity, landuse in 25.980,-97.200,26.002,-97.170 (21 December 2026)
-- esri.jpg, ext.json   Esri World Imagery export, EPSG:32614, 0.5 m pixels, and its extent. Taken 10 November 2025
+- esri.jpg, ext.json   Esri World Imagery export, EPSG:32614, 0.5 m pixels, and its extent; 10 November 2025
 - dem.npy       USGS 3DEP 1 m ground heights, 2022, metres NAVD88
 - chm.npy       USGS lidar TX_South_B8_2018, highest return above that ground, 1 m cells
 
@@ -45,7 +45,10 @@ STREETS = {
     "Ohio Avenue": 4.5,
 }
 CONCRETE = ("Esperson Street", "LBJ Boulevard")  # the others are asphalt
-PLEATED = {1343347732: 7, 1387372823: 7}  # the two long buildings with folded roofs, folds counted in the image
+PLEATED = {
+    1343347732: 7,
+    1387372823: 7,
+}  # the two long buildings with folded roofs, folds counted in the image
 WIDE_GABLE = (300, 460, -1990, -1955)  # the row of large plain roofs: area range, x range
 # PIXELS
 LIMIT = [(0, 1200), (0, 0), (1320, 60), (1460, 185), (1440, 290), (1700, 468), (1796, 354), (1844, 386)]
@@ -57,7 +60,16 @@ PAVED = [
     [(1140, 385), (1190, 290), (1250, 250), (1270, 285), (1180, 370)],
     [(1366, 188), (1420, 215), (1385, 272), (1340, 242)],
 ]
-OLD_LOTS = [(1110, 440), (1330, 620), (1230, 830), (1010, 1160), (900, 1140), (800, 1080), (830, 960), (1040, 640)]
+OLD_LOTS = [
+    (1110, 440),
+    (1330, 620),
+    (1230, 830),
+    (1010, 1160),
+    (900, 1140),
+    (800, 1080),
+    (830, 960),
+    (1040, 640),
+]
 LAWN = [[(1395, 702), (1443, 737), (1402, 798), (1350, 764)]]
 DRY = [
     [(760, 765), (822, 797), (803, 828), (745, 795)],
@@ -120,9 +132,7 @@ class Data:
         h, w = d.image.shape[:2]
         x = d.ext
         return [
-            to_model(
-                x["xmin"] + u / w * (x["xmax"] - x["xmin"]), x["ymax"] - v / h * (x["ymax"] - x["ymin"])
-            )
+            to_model(x["xmin"] + u / w * (x["xmax"] - x["xmin"]), x["ymax"] - v / h * (x["ymax"] - x["ymin"]))
             for u, v in points
         ]
 
@@ -190,9 +200,7 @@ def rectangles(poly, angle):
     best = [
         r
         for r in found
-        if not any(
-            q != r and q[0] <= r[0] and q[1] <= r[1] and q[2] >= r[2] and q[3] >= r[3] for q in found
-        )
+        if not any(q != r and q[0] <= r[0] and q[1] <= r[1] and q[2] >= r[2] and q[3] >= r[3] for q in found)
     ]
     out = [(xs[a], ys[b], xs[c], ys[d]) for a, b, c, d in best]
     return [[round(v, 2) for v in r] for r in out if min(r[2] - r[0], r[3] - r[1]) > 1.2]
@@ -283,7 +291,9 @@ def named(d, name):
 def lots(d, houses):
     """Driveways and property fences of the houses along the two new streets."""
     drives, fences = [], []
-    streets = {n: max(named(d, n), key=lambda q: q.length) for n in ("East John's Drive", "Saint Jude Street")}
+    streets = {
+        n: max(named(d, n), key=lambda q: q.length) for n in ("East John's Drive", "Saint Jude Street")
+    }
     rows = {}
     for h in houses:
         if h["kind"] != "house" or h["old"] or h["at"][0] > -2080:
@@ -300,16 +310,21 @@ def lots(d, houses):
         out = np.array([-along[1], along[0]]) * side
         turn = math.radians(h["angle"])
         turn = np.array([[math.cos(turn), -math.sin(turn)], [math.sin(turn), math.cos(turn)]])
-        corners = np.array([q for r in h["rects"] for q in ((r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3]))])
+        corners = np.array(
+            [q for r in h["rects"] for q in ((r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3]))]
+        )
         rel = corners @ turn.T - a
         u, v = rel @ along, rel @ out
-        rows.setdefault((name, side), []).append((t + u.min(), t + u.max(), v.min(), v.max(), t, a, along, out))
+        rows.setdefault((name, side), []).append(
+            (t + u.min(), t + u.max(), v.min(), v.max(), t, a, along, out)
+        )
         if v.min() > 20:
             continue
         # the driveway is the brightest 5.5 m between the street and the front
         best = None
         for p in np.arange(u.min() + 2.8, u.max() - 2.7, 0.7):
-            g = np.stack(np.meshgrid(np.arange(-2.2, 2.3, 0.5), np.arange(8.5, max(v.min() + 1, 10), 0.5)), -1)
+            g = np.meshgrid(np.arange(-2.2, 2.3, 0.5), np.arange(8.5, max(v.min() + 1, 10), 0.5))
+            g = np.stack(g, -1)
             q = a + (g[..., :1] + p) * along + g[..., 1:] * out
             light = d.colour(*q.reshape(-1, 2).T).mean()
             if best is None or light > best[0]:
@@ -344,7 +359,8 @@ def lots(d, houses):
             if reach < other.distance(Point(a)) and reach < 110:  # one shared fence between the two streets
                 back = (reach + 5) / 2
             left = (row[i - 1][1] + r[0]) / 2 if i and r[0] - row[i - 1][1] < 9 else r[0] - 2.2
-            right = (r[1] + row[i + 1][0]) / 2 if i + 1 < len(row) and row[i + 1][0] - r[1] < 9 else r[1] + 2.2
+            after = row[i + 1][0] if i + 1 < len(row) else math.inf
+            right = (r[1] + after) / 2 if after - r[1] < 9 else r[1] + 2.2
             front = r[2] + 5
             path = [(left, front), (left, back), (right, back), (right, front)]
             fences.append([[round(float(k), 1) for k in a + (u - t) * along + v * out] for u, v in path])
@@ -424,7 +440,8 @@ def cover(d, land, drives):
             if "highway" in t and test(t) and len(p) > 1
         ]
 
-    traced = {k: [Polygon(d.from_pixels(p)).buffer(0) for p in v] for k, v in (("p", PAVED), ("d", DRY), ("l", LAWN))}
+    zones = {"p": PAVED, "d": DRY, "l": LAWN}
+    traced = {k: [Polygon(d.from_pixels(p)).buffer(0) for p in v] for k, v in zones.items()}
     streets, concrete = [], []
     for n, half in STREETS.items():
         group = concrete if n in CONCRETE else streets
