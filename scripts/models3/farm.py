@@ -2751,24 +2751,138 @@ def stack_skid(K, x, y, riser):
     K.frame()
 
 
+def front_row(K):
+    """Pipe row on low stands along the north side of the upright tanks.
+
+        A lagged pipe in six lengths with bare joints and valve groups between them, thin lines on both sides.
+    The lengths and gaps are measured on an aerial of 13 December. The row lies in shade there, so what each
+    valve group is made of (gate valve, control valve, relief line, drain, gauge) is a guess."""
+    K.frame((33.6, 119.0, GRADE), 12.01)  # x along the row to the east, y to the north
+    e, n = V(1, 0, 0), V(0, 1, 0)
+    west, east, z, r = -4.6, 23.3, 0.6, 0.12
+    K.mat("bareF").tube((west, 0, z), (east, 0, z), r, 20)
+    blind(K, (west, 0, z), -e, r, 8, "bareF")
+    blind(K, (east, 0, z), e, r, 8, "bareF")
+    for a, b in ((-4.1, -0.75), (1.35, 4.3), (5.8, 10.5), (11.15, 13.1), (15.3, 18.3), (20.1, 22.85)):
+        w = 0.08 / (b - a)
+        lag = [(0, r), (0.004, 0.17), (w, 0.2), (1 - w, 0.2), (0.996, 0.17), (1, r)]
+        K.mat("black").lathe((a, 0, z), (b, 0, z), lag, 24)
+        for x in np.arange(a + 0.45, b - 0.2, 0.95):  # straps of the lagging
+            K.mat("steelD").tube((x, 0, z), (x + 0.025, 0, z), 0.204, 24)
+    for x in np.arange(west + 0.75, east, 2.62):  # stands: two posts, a cross bar and a pipe shoe
+        K.mat("black")
+        for y in (-0.52, 0.48):
+            K.beam((x, y, 0), (x, y, 0.86 if y < 0 else 0.42), 0.08)
+            K.cbox((x, y, 0.012), (0.2, 0.2, 0.024))
+            for i, j in ((-1, -1), (1, 1)):
+                K.tube((x + 0.07 * i, y + 0.07 * j, 0.02), (x + 0.07 * i, y + 0.07 * j, 0.05), 0.012, 6)
+        K.beam((x, -0.6, 0.34), (x, 0.56, 0.34), 0.08)
+        K.beam((x, -0.6, 0.82), (x, -0.22, 0.82), 0.06)
+        K.mat("steelD").cbox((x, 0, 0.42), (0.16, 0.2, 0.1))
+        clips = ((-0.3, 0.91, 0.055), (-0.44, 0.88, 0.03), (0.34, 0.46, 0.08), (0.5, 0.42, 0.025))
+        for y, h, q in clips:
+            K.mat("steel").tube((x - 0.02, y, h), (x + 0.02, y, h), q + 0.012, 12)
+    K.mat("bareF").pipe(
+        [(west + 0.2, -0.3, 0.2), (west + 0.2, -0.3, 0.91), (east - 0.3, -0.3, 0.91)], 0.055, 14
+    )
+    K.mat("steel").tube((west + 0.4, -0.44, 0.88), (east - 0.2, -0.44, 0.88), 0.03, 12)
+    K.mat("pipeB").tube((west + 0.3, 0.34, 0.46), (east, 0.34, 0.46), 0.08, 16)
+    K.mat("steel").tube((west + 0.6, 0.5, 0.42), (east - 0.5, 0.5, 0.42), 0.025, 12)
+    for k, c in enumerate((0.3, 5.05, 14.2, 19.2)):
+        for x in (c - 0.78, c + 0.8):
+            flange(K, (x, 0, z), e, r, 8)
+        # gate valve with a rising stem
+        x = c - 0.34
+        K.mat("steelD").lathe(
+            (x - 0.24, 0, z), (x + 0.24, 0, z), [(0, r), (0.25, 0.19), (0.75, 0.19), (1, r)], 20
+        )
+        for i in (-1, 1):
+            ring(K, (x + 0.24 * i, 0, z), e, r, 8, t=0.022, rim=1.6)
+        K.mat("steelD").lathe(
+            (x, 0, z + 0.12),
+            (x, 0, z + 0.42),
+            [(0, 0.13), (0.4, 0.09), (0.45, 0.14), (0.6, 0.14), (0.62, 0.05), (1, 0.05)],
+            16,
+        )
+        for i in (-1, 1):
+            K.beam((x + 0.05 * i, 0, z + 0.3), (x + 0.05 * i, 0, z + 0.62), 0.025, 0.04)
+        K.mat("steel").tube((x, 0, z + 0.3), (x, 0, z + 0.86), 0.016, 10)
+        turn = [i * math.pi / 8 for i in range(17)]
+        K.mat("steelD").pipe([(x + 0.17 * math.cos(w), 0.17 * math.sin(w), z + 0.64) for w in turn], 0.014, 8)
+        for i, j in ((1, 0), (0, 1)):
+            K.beam((x - 0.17 * i, -0.17 * j, z + 0.64), (x + 0.17 * i, 0.17 * j, z + 0.64), 0.018)
+        # control valve with a round actuator, its positioner box and tubing to the thin line
+        x = c + 0.36
+        K.mat("steel").lathe(
+            (x - 0.22, 0, z), (x + 0.22, 0, z), [(0, r), (0.3, 0.17), (0.7, 0.17), (1, r)], 20
+        )
+        for i in (-1, 1):
+            ring(K, (x + 0.22 * i, 0, z), e, r, 8, t=0.022, rim=1.6)
+        K.mat("steel").tube((x, 0, z + 0.14), (x, 0, z + 0.4), 0.05, 14)
+        for i in (-1, 1):
+            K.beam((x, 0.06 * i, z + 0.3), (x, 0.06 * i, z + 0.56), 0.02, 0.03)
+        head = [
+            (0, 0.05),
+            (0.1, 0.13),
+            (0.4, 0.17),
+            (0.5, 0.19),
+            (0.56, 0.19),
+            (0.62, 0.16),
+            (0.9, 0.1),
+            (1, 0.03),
+        ]
+        K.mat("white" if k % 2 else "steelD").lathe((x, 0, z + 0.56), (x, 0, z + 0.8), head, 22)
+        K.mat("alu").cbox((x + 0.02, 0.13, z + 0.44), (0.13, 0.1, 0.15))
+        for i in (-0.03, 0.03):
+            path = [
+                (x + i, -0.16, z + 0.68),
+                (x + i, -0.24, z + 0.68),
+                (x + i, -0.24, 0.98),
+                (x + i, -0.44, 0.9),
+            ]
+            K.mat("steel").pipe(path, 0.008, 8)
+        # branch towards the tank, with a flange and a small valve
+        x = c - 0.02
+        K.mat("bareF").pipe([(x, 0, z), (x, -0.95, z), (x, -0.95, 0.98), (x, -1.9, 0.98)], 0.07, 14)
+        flange(K, (x, -0.72, z), n, 0.07, 6)
+        hand_valve(K, (x, -1.45, 0.98), n, 0.07, "steelD")
+        K.mat("black").beam((x, -1.12, 0), (x, -1.12, 0.9), 0.07)
+        K.cbox((x, -1.12, 0.012), (0.2, 0.2, 0.024))
+        # relief line up, drain down on the north side, gauge
+        x = c + 0.68
+        K.mat("steel").tube((x, 0, z + 0.1), (x, 0, z + 0.72), 0.022, 12)
+        K.lathe(
+            (x, 0, z + 0.36),
+            (x, 0, z + 0.62),
+            [(0, 0.03), (0.2, 0.05), (0.5, 0.05), (0.6, 0.032), (1, 0.032)],
+            14,
+        )
+        K.pipe([(x, 0, z + 0.44), (x, 0.24, z + 0.44), (x, 0.24, z + 1.25), (x, 0.4, z + 1.25)], 0.022, 12)
+        x = c - 0.64
+        K.mat("steel").pipe([(x, 0, z - 0.1), (x, 0, z - 0.3), (x, 0.72, z - 0.3), (x, 0.72, 0.1)], 0.024, 12)
+        hand_valve(K, (x, 0.6, z - 0.3), n, 0.024, "steelD")
+        K.mat("steel").tube((x, 0, z + 0.1), (x, 0, z + 0.4), 0.012, 10)
+        K.mat("steelD").tube((x, 0.0, z + 0.47), (x, 0.05, z + 0.47), 0.07, 20)
+        K.mat("white").tube((x, 0.045, z + 0.47), (x, 0.056, z + 0.47), 0.058, 20)
+    # thin drops from the pale line to the north side, between the light frames
+    for x in (2.1, 3.4, 6.4, 7.6, 8.5, 9.7, 11.9, 13.4, 16.4, 21.2):
+        K.mat("steel").pipe([(x, -0.44, 0.9), (x, -0.44, 1.1), (x, 0.66, 1.1), (x, 0.66, 0.03)], 0.016, 10)
+        K.cbox((x, 0.66, 0.62), (0.05, 0.05, 0.09))
+        K.mat("black").tube((x, 0.66, 0.62), (x + 0.1, 0.7, 0.62), 0.007, 8)
+    K.frame()
+
+
 def north_front(K):
     """Bollards, pipes and light pipe frames along the north side, from the ground photo."""
     a, d = V(73.09, 128.58, GRADE), V(-1.136, -0.187, 0)
     K.mat("white")
-    for i in range(32):
+    for i in (*range(28), *range(32, 38)):  # four are missing opposite the second skid
         p, h = a + d * i, 1.47 if i < 4 else 0.99
         K.lathe(p - UP * 0.1, p + UP * h, [(0, 0.085), (0.97, 0.085), (1, 0.05)], 14)
     t = unit(V(23.5, 5.0, 0))
     n = V(-t[1], t[0], 0)
     o = V(33.6, 119.0, GRADE)  # west end of the front row
-    for off, z, r, m in ((0.0, 0.42, 0.13, "black"), (0.36, 0.2, 0.08, "pipeB"), (-0.3, 0.3, 0.06, "steel")):
-        K.mat(m).tube(o + n * off + UP * z, o + t * 23.2 + n * off + UP * z, r, 14)
-        for k in range(9):
-            q = o + t * (0.6 + 2.75 * k) + n * off
-            K.mat("steelD").beam(q, q + UP * (z - r), 0.12)
-    for k in range(5):
-        c = o + t * (3.1 + 4.6 * k) + UP * 0.42
-        flange(K, c, t, 0.13, 8)
+    front_row(K)
     # two light frames of double pipe, open to the north
     for s0, s1, z in ((9.2, 15.2, 2.2), (4.2, 9.0, 2.12)):
         K.mat("black")
@@ -2786,9 +2900,13 @@ def north_front(K):
     for w in (0.6, 2.55):
         K.mat("steelD").tube(q - UP * w, q - UP * (w + 0.05), 0.205, 18)
     flange(K, p - t * 0.6, t, 0.11, 8)
-    # quarter-turn valves with twin blue actuators on the front pipe
-    for s in (5.7, 11.3):
-        c = o + t * s - n * 0.25 + UP * 0.42
+    # quarter-turn valves with twin blue actuators between the front row and the skids
+    for s in (7.3, 12.5):
+        c = o + t * s - n * 1.4 + UP * 0.42
+        K.mat("bareF").pipe(
+            [c - t * 0.9 - UP * 0.42, c - t * 0.9, c + t * 0.8, c + t * 0.8 + n * 1.4], 0.08, 14
+        )
+        K.mat("steelD").beam(c - t * 0.45 - UP * 0.42, c - t * 0.45 - UP * 0.08, 0.1)
         K.mat("steel").tube(c - t * 0.2, c + t * 0.2, 0.11, 12)
         K.mat("black").tube(c, c + UP * 0.45, 0.04, 10)
         K.mat("white").box(*sorted([tuple(c + V(-0.42, -0.1, 0.45)), tuple(c + V(0.16, 0.1, 0.68))]))
@@ -3631,7 +3749,7 @@ def cast_slab(K):
         return 0.5 + 0.35 * patchy(0.6 * x, 0.6 * y, 2)
 
     m = "slabT"
-    quad([(-2.5, 78.3), (14.3, 81.74), (14.3, 86.43), (-2.5, 83.4)], 0.014, m, (100, 20), south)
+    quad([(-2.5, 78.3), (20.0, 82.9), (20.0, 87.45), (-2.5, 83.4)], 0.014, m, (134, 20), south)
     quad([(0.1, 83.9), (9.5, 85.6), (8.1, 92.5), (-1.1, 91.05)], 0.018, m, (110, 70), north)
     strip((0.1, 83.92), (14.3, 86.43), 0.045, 0.021, "asphalt")
     joints = ((84.0, 86.22), (85.18, 87.05), (85.8, 87.72), (87.38, 89.1), (87.6, 89.7), (90.2, 91.3))
