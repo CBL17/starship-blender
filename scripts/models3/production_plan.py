@@ -1,0 +1,113 @@
+"""Plan of the Starbase production site and Highway 4 (model frame, metres). Pure data and small helpers.
+
+The site is about 3 km south-west of the pad. Outlines are OpenStreetMap's ((c) OpenStreetMap
+contributors, ODbL), moved into this frame through UTM 14N with the origin and angle found from public
+lidar and imagery, and checked against satellite images of November 2025 (0.34 m) and 21 December 2026
+(10 m). Heights were solved from three RGV Aerial Photography pictures (June to October 2026), good to
+about 3 m."""
+
+import json
+import math
+import os
+
+GROUND = 0.35  # level of the paved site, from public lidar, with the Earth's curvature taken off
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Colours of sunlit surfaces, sampled from RGV Aerial Photography's pictures of 25 September and 27
+# October 2026, and of 12 June 2026 (marked J: hazy, so contrast was raised by eye). They were set
+# before the pad's ground colours were tuned to the video, so the two sites may differ a little in
+# brightness. "guess" = not measured.
+COLOURS = {
+    "clad": (0.33, 0.315, 0.33),  # Gigabay and highway side of the Starfactory
+    "cladL": (0.42, 0.405, 0.42),
+    "bay": (0.48, 0.48, 0.48),  # Megabay walls
+    "bayDoor": (0.52, 0.52, 0.51),
+    "bayRoof": (0.68, 0.68, 0.68),
+    "girt": (0.62, 0.62, 0.62),
+    "frame": (0.21, 0.22, 0.25),  # door frames
+    "window": (0.15, 0.21, 0.25),
+    "bandGlass": (0.13, 0.17, 0.19),  # Starfactory, highway side
+    "annexRoof": (0.55, 0.50, 0.42),  # J
+    "deck": (0.76, 0.74, 0.71),  # concrete roof of the Gigabay
+    "well": (0.26, 0.30, 0.37),
+    "roofW": (0.92, 0.91, 0.89),
+    "roofG": (0.70, 0.71, 0.70),
+    "panelW": (0.86, 0.87, 0.88),
+    "unit": (0.94, 0.94, 0.92),  # rooftop units
+    "paving": (0.59, 0.555, 0.53),
+    "road": (0.60, 0.57, 0.55),
+    "gravel": (0.64, 0.61, 0.57),
+    "layby": (0.69, 0.68, 0.655),
+    "verge": (0.33, 0.36, 0.22),  # satellite
+    "dry": (0.40, 0.395, 0.26),  # September and October
+    "lawn": (0.17, 0.27, 0.14),  # J
+    "palm": (0.20, 0.29, 0.13),  # guess
+    "skin": (0.80, 0.81, 0.82),  # tent
+    "cream": (0.95, 0.90, 0.83),  # its ridge
+    "tankW": (0.93, 0.94, 0.95),
+    "garageRoof": (0.87, 0.85, 0.81),
+    "louvre": (0.41, 0.40, 0.41),
+    "navy": (0.09, 0.18, 0.28),
+    "teal": (0.12, 0.29, 0.34),  # J, mural
+    "maroon": (0.42, 0.17, 0.17),  # J, mural
+    "sandstone": (0.70, 0.66, 0.59),  # J, mural
+    "brick": (0.50, 0.32, 0.26),  # J
+    "officeGlass": (0.14, 0.21, 0.32),  # J
+    "tile": (0.57, 0.31, 0.24),  # J
+    "darkRoof": (0.30, 0.25, 0.27),  # J
+    "carport": (0.37, 0.38, 0.43),  # J
+}
+
+# Paved area, west side from the street in the north to the south end of the inventory yard
+APRON_WEST = [
+    (-2085, -1836),
+    (-2093, -1745),
+    (-2278, -1804),
+    (-2262, -1896),
+    (-2288, -1930),
+    (-2315, -2010),
+    (-2340, -2110),
+    (-2367, -2205),
+    (-2397, -2290),
+    (-2425, -2367),
+    (-2441, -2405),
+    (-2446, -2440),
+    (-2449, -2500),
+    (-2445, -2560),
+    (-2415, -2625),
+    (-2385, -2700),
+]
+
+
+def highway():
+    """Centre line of Highway 4 from the pad westwards: (x, y, z), z = the pavement in public lidar."""
+    with open(ROOT + "/work/sat/highway4.json") as f:
+        return json.load(f)["centre"]
+
+
+def terrain_z(x, y):
+    """Level safely below the flat land that ground.py puts around the production site."""
+    return -1.4 - (x * x + y * y) / (2 * 6.371e6)
+
+
+def yaw(a, b):
+    return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+
+
+def offset(line, distance):
+    """Points moved sideways (left of the direction of travel) by a distance or by one distance per point."""
+    result = []
+    for i, p in enumerate(line):
+        a, b = line[max(i - 1, 0)], line[min(i + 1, len(line) - 1)]
+        length = math.dist(a[:2], b[:2])
+        d = distance[i] if hasattr(distance, "__len__") else distance
+        result.append((p[0] - (b[1] - a[1]) / length * d, p[1] + (b[0] - a[0]) / length * d))
+    return result
+
+
+def apron():
+    """Outline of the paved area; its east side runs under the highway's shoulder."""
+    line = highway()
+    edge = offset(line, [-8.0] * len(line))  # the road runs south here, so the site is on its right
+    east = [p for p in edge if -2701 < p[1] < -1787 and p[0] < -1880]
+    return APRON_WEST + east[::-1]
