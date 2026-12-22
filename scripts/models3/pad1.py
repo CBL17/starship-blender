@@ -22,7 +22,7 @@ COL.update(
     {  # taken from the photos, relative to the slab of Pad 2 in the same picture
         "yardS": (0.63, 0.565, 0.48),  # graded sand
         "track": (0.695, 0.635, 0.55),  # sand packed by lorries
-        "rut": (0.60, 0.54, 0.46),  # wheel tracks on it
+        "rut": (0.65, 0.59, 0.505),  # wheel tracks on it
         "clay": (0.70, 0.61, 0.51),  # freshly graded, warmer
         "caliche": (0.74, 0.70, 0.63),  # pale rolled fill
         "gravelB": (0.62, 0.60, 0.58),  # blue-grey gravel
@@ -497,6 +497,9 @@ def loading_yard():
     return [(SOUTH[0] + x * c - y * s, SOUTH[1] + x * s + y * c) for x, y in LOADING_YARD]
 
 
+SLAB_EDGE = loading_yard()
+
+
 def distance(p, poly):
     """From a point to the outline of a polygon; negative inside."""
     d = min(math.dist(p, closest(p, a, b)) for a, b in zip(poly, poly[1:] + poly[:1]))
@@ -520,7 +523,7 @@ def height(x, y):
     south = 0.35 + 0.65 * smooth((y + 60) / 70)  # guess: the filled south half drains to the flat
     z = -0.12 + (YARD + 0.12) * west * road * south
     if x > 360 and y > 130:  # level with the slab of the loading yard at its edge, and well below it inside
-        d = distance((x, y), loading_yard())
+        d = distance((x, y), SLAB_EDGE)
         z = YARD - 0.5 if d < -0.5 else z + (YARD - z) * smooth(1 - d / 7)
     return z
 
@@ -584,7 +587,7 @@ def yard(K):
     outline = [(x, y) for x, y, _ in EDGE]
     hole = pit()
     lots = surfaces()
-    slab = loading_yard()
+    slab = SLAB_EDGE
     points, edges = [], []
     for poly in [outline, hole, slab] + [p for _, p in lots]:
         n = len(points)
@@ -699,7 +702,7 @@ def wall_top(v):
 
 
 def side_wall(K, u0, u1):
-    """One side wall: a steel cage between two plates; the south end is already filled with concrete."""
+    """One side wall: a steel cage between two plates. The south end and the raised blocks are concrete."""
     v = [3, CAST - 0.01, CAST, 28.5, 28.8, RAISED[0] - 0.01, *RAISED, RAISED[1] + 0.01, 56.1, 56.4, 83]
     top = [wall_top(t) for t in v]
     low = [along(FLOOR, t) for t in v]
@@ -715,8 +718,10 @@ def side_wall(K, u0, u1):
     )
     K.mat("rust")
     for t in np.arange(CAST + 0.5, 82, 1.0):
-        z = wall_top(t)
-        K.box((u0 + 0.1, t - 0.14, z - 0.9), (u1 - 0.1, t + 0.14, z - 0.05))
+        if not RAISED[0] - 0.2 < t < RAISED[1] + 0.2:
+            z = wall_top(t)
+            K.box((u0 + 0.1, t - 0.08, z - 0.3), (u1 - 0.1, t + 0.08, z - 0.05))
+    K.mat("castG").box((u0 - 0.03, RAISED[0] - 0.03, 0.1), (u1 + 0.03, RAISED[1] + 0.03, TOPS[2][1] + 0.02))
     K.mat("dark")
     c = (u0 + u1) / 2
     for t in np.arange(4.5, CAST, 2.4):  # bolt holes in the cast part
@@ -812,7 +817,7 @@ def frame(K):
         K.mat("steelD")
         for a, b in zip(plate, plate[1:] + plate[:1]):
             K.ibeam((*a, z - 0.65), (*b, z - 0.65), 0.35, 0.7)
-        K.mat("concL").prism(plate, z - 0.3, z - 0.07)
+        K.mat("castG").prism(plate, z - 0.3, z - 0.07)
         q = [(21.8, -short), (outer - 0.1, -short), (outer - 0.1, short), (21.8, short)]
         K.panels([(u, MIDDLE + v, z) for u, v in q], 7, 2, t=0.07, gap=0.05, jit=0, seed=int(z))
         K.mat("steel").rail([(*p, z) for p in plate[:2]], r=0.03, post=2.4)

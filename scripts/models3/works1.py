@@ -19,12 +19,13 @@ COL.update(
         "pipeM": (0.47, 0.67, 0.58),
         "pipeT": (0.07, 0.40, 0.45),
         "craneY": (0.86, 0.60, 0.16),
-        "craneB": (0.20, 0.24, 0.33),
+        "craneB": (0.23, 0.28, 0.34),
         "craneR": (0.70, 0.13, 0.12),
         "boxed": (0.42, 0.16, 0.15),  # faded red container
         "timberW": (0.56, 0.52, 0.47),  # weathered wood
         "deckY": (0.62, 0.42, 0.13),  # worn plates on the yellow boom
-        "mats": (0.33, 0.26, 0.21),  # oiled timber and rusty plates under the yellow crane
+        "mats": (0.41, 0.36, 0.33),  # oiled timber and plates under the cranes
+        "shoes": (0.33, 0.25, 0.20),  # worn track shoes
     }
 )
 
@@ -356,7 +357,7 @@ def lattice(K, p, q, w, bays, colours, foot=0.06, head=0.05, deep=None, plates=0
             K.beam(m[0] + d * 0.15, m[1] - d * 0.15, 1.0, 0.05, up)
 
 
-def crawler(K, centre, turn, gauge, length, wide, high):
+def crawler(K, centre, turn, gauge, length, wide, high, name="shoes"):
     """The two tracks: chain of flat shoes round a frame with rollers, and the beams between them."""
     K.frame((*centre, height(*centre) + 0.34), turn)
     r = high / 2
@@ -376,7 +377,7 @@ def crawler(K, centre, turn, gauge, length, wide, high):
         return -straight / 2 - r * math.sin(a), r + r * math.cos(a), math.pi + a
 
     for y in (-gauge / 2, gauge / 2):
-        K.mat("rust")
+        K.mat(name)
         for k in range(count):
             x, z, a = at(k * (2 * straight + 2 * round_) / count)
             d = V(math.cos(a), 0, math.sin(a))
@@ -463,7 +464,7 @@ def cranes(K):
     # yellow, east of the trench, its boom over the store
     c, foot, tip = (397.6, 77.7), (398.2, 81.0, 4.0), (404.9, 127.0, 56.9)
     mats(K, c, 83, (13.2, 16.0), "mats")
-    crawler(K, c, 83, 8.9, 11.6, 2.2, 1.9)
+    crawler(K, c, 83, 8.9, 12.0, 2.5, 1.9)
     upper(K, c, 82, "craneY", (-9.4, 3.8, 1.35), ((-5.6, 0.75), (-3.4, 0.75), (-0.8, 0.8)))
     cab(K, 3.3, 3.1, "craneY")
     for y in (-2.65, 2.65):
@@ -474,14 +475,14 @@ def cranes(K):
     lattice(K, foot, neck, 2.9, 32, paint, head=0.01, plates=0.62)
     lattice(K, neck, tip, 0.75, 5, ((1, "craneR"),), 0.02, 0.02)
     head = (396.6, 68.3, 36.3)
-    lattice(K, (398.4, 79.0, 4.2), head, 2.0, 15, ((1, "craneY"),), 0.05, 0.05, 1.7)
+    lattice(K, (398.4, 79.0, 4.2), head, 3.0, 15, ((1, "craneY"),), 0.05, 0.9, 1.7)
     ropes(K, head, (396.6, 68.8, 4.4), foot, tip, 0.97)
 
     # dark blue, west of the tower. On 7 December its boom was let down over the yard to the north-east
     c, foot, tip = (261.4, 79.3), (264.4, 81.3, 3.9), (345.4, 135.6, 11.8)
     mats(K, c, -63, (15.0, 16.6), "timberW")
-    crawler(K, c, -65, 9.6, 12.6, 1.9, 1.9)
-    upper(K, c, 33.5, "white", (-9.6, 4.0, 1.75), ((-3.2, 0.7), (-0.1, 0.85), (1.95, 0.85)))
+    crawler(K, c, -65, 9.6, 12.6, 2.1, 1.9, "mats")
+    upper(K, c, 33.5, "white", (-9.8, 3.2, 1.75), ((-3.2, 0.7), (-0.1, 0.85), (1.95, 0.85)))
     cab(K, 5.0, 2.9, "blue")
     K.mat("dark").box((-3.0, -5.6, -0.2), (1.0, -3.2, 1.9))  # engine house with louvres
     K.mat("steelD").box((-3.15, -5.75, 1.9), (1.15, -3.05, 2.0))
@@ -491,8 +492,8 @@ def cranes(K):
         weights(K, -10.2, y, (4.2, 2.3), -1.0, 3.6, "craneB")
     # back mast: two box legs with cross members
     K.mat("steelD")
-    top = V(4.5, 0, 21.3)
-    leg = [V(3.2, s * 1.4, 1.4) for s in (-1, 1)]
+    top = V(5.2, 0, 17.2)
+    leg = [V(2.4, s * 1.4, 1.4) for s in (-1, 1)]
     head = [top + V(0, s * 0.85, 0) for s in (-1, 1)]
     K.mat("craneB")
     for a, b in zip(leg, head):
@@ -501,7 +502,7 @@ def cranes(K):
         K.beam(*(a + (b - a) * t for a, b in zip(leg, head)), 0.3)
     K.frame()
     lattice(K, foot, tip, 2.7, 40, ((1, "craneB"),), plates=0.5)
-    ropes(K, (265.2, 81.8, 24.2), (253.4, 74.0, 4.4), foot, tip, 0.98)
+    ropes(K, (265.7, 82.2, 20.1), (253.4, 74.0, 4.4), foot, tip, 0.98)
 
 
 def ropes(K, head, back, foot, tip, end):
@@ -511,7 +512,7 @@ def ropes(K, head, back, foot, tip, end):
     K.mat("black")
     for s in np.linspace(-0.7, 0.7, 6):
         K.beam(head + side * s, back + side * s * 1.2, 0.04)
-    for s in (-0.8, -0.65, 0.65, 0.8):
+    for s in np.linspace(-0.5, 0.5, 8):
         K.beam(head + side * s, foot + (tip - foot) * end + side * s, 0.05)
 
 
