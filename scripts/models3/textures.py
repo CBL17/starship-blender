@@ -111,10 +111,10 @@ def slabs(shape, base, seed, across=8, patchy=0.05, dirt=0.35):
 
 
 def patched_deck(shape, base, seed):
-    """The Gigabay's roof slab: pale and dark pours with hard edges"""
+    """The Gigabay's roof: slabs with slightly paler and darker patches"""
     b = slabs(shape, base, seed, 4, 0.03, 0.15)
     pour = noise(shape, (26, 40), seed + 7) > 0.18
-    return b * np.where(pour, 1.10, 0.93)[..., None]
+    return b * np.where(pour, 1.012, 0.988)[..., None]
 
 
 def asphalt(shape, base, seed):
@@ -185,12 +185,15 @@ TEXTURES = {
     "bandGlass": (panes, (32, 1, 2, 0.35, 0.10, 0.10, 0.22), (64, 4.5), G + 3.0, (256, 2048), 0.06, 0.0),
     "officeGlass": (panes, (24, 4, 2, 1.7, 0.13, 0.16), (36, 13.8), G + 4.0, (512, 1536), 0.05, 0.0),
     "navy": (panes, (8, 4, 2, 1.7, 0.12, 0.18), (12, 14.6), G + 0.5, (512, 512), 0.06, 0.0),
-    "window": (panes, (6, 1, 2, 0.5, 0.12, 0.20, 0.2), (17.9, 4.7), G + 88.7, (256, 768), 0.06, 0.0),
+    "window": (panes, (6, 2, 2, 0.5, 0.12, 0.10, 0.2), (17.9, 5.7), G + 87.8, (256, 768), 0.06, 0.0),
+    "gigaGlass": (panes, (16, 2, 2, 2.0, 0.10, 0.05), (27.2, 5.4), G + 103.0, (256, 1536), 0.06, 0.0),
+    "gigaStrip": (panes, (16, 1, 2, 1.8, 0.08, 0.05), (27.2, 1.5), G + 94.2, (64, 1536), 0.06, 0.0),
     "clad": (cladding, (), (19.2, 9.6), G + 5.0, (512, 768), 0.42, 0.0),
     "bay": (ribs, (), (6, 9.25), G, (512, 512), 0.55, 0.0),
     "bayDoor": (ribs, (6, 0.04, 0.06), (14.6, 9), G, (512, 512), 0.55, 0.0),
     "panelW": (ribs, (12, 0.05, 0.05), (6, 12), G, (512, 512), 0.55, 0.0),
     "bayRoof": (seamed_roof, (), (20, 20), 0, (512, 512), 0.5, 0.0),
+    "bayRoofD": (seamed_roof, (), (20, 20), 0, (512, 512), 0.5, 0.0),
     "roofG": (seamed_roof, (), (24, 24), 0, (512, 512), 0.5, 0.0),
     "roofW": (membrane, (), (42, 42), 0, (1024, 1024), 0.8, 0.0),
     "roofWorn": (membrane, (0.65, 0.35), (42, 42), 0, (1024, 1024), 0.85, 0.0),
@@ -199,6 +202,7 @@ TEXTURES = {
     "patio": (slabs, (16, 0.05, 0.1), (16, 16), 0, (512, 512), 0.9, 0.0),
     "scrubLot": (growth, ((1.25, 1.08, 0.95),), (36, 36), 0, (512, 512), 0.95, 0.0),
     "deck": (patched_deck, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
+    "deckD": (patched_deck, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
     "garageRoof": (slabs, (6, 0.03, 0.25), (36, 36), 0, (768, 768), 0.9, 0.0),
     "paving": (slabs, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
     "layby": (slabs, (4, 0.04, 0.3), (36, 36), 0, (512, 512), 0.9, 0.0),
