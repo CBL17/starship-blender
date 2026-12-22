@@ -799,17 +799,6 @@ def panel_wall(K, a, b, high=3.4, base=1.3):
 
 
 def walls(K):
-    # blast wall in front of the road entrance
-    line = [(406, 176.5), (423.5, 180.5), (441, 165.5)]
-    for a, b in zip(line, line[1:]):
-        z = height(*a)
-        K.mat("concL").beam((*a, z + 2.4), (*b, z + 2.4), 0.6, 5.0)
-        length = math.dist(a, b)
-        K.mat("concD")
-        for t in np.arange(3, length, 3):
-            p = V(*a) + (V(*b) - V(*a)) * t / length
-            side = unit(V(*b) - V(*a)) * 0.05
-            K.beam((*(p - side), z + 2.4), (*(p + side), z + 2.4), 0.63, 4.96)
     K.mat("concL")
     for a, b in PANEL_WALLS:
         panel_wall(K, a, b)
