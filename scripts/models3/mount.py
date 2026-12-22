@@ -23,7 +23,8 @@ TS, TN = -7.6, 6.6  # tunnel walls
 TIPW, TIPE = (-24.7, -9.2), (23.7, -12.2)  # ground ends of the south wings
 NLW, NLE, NLY = -22.3, 22.8, 8.1  # ground ends and outer face of the north legs
 FW, FE = -19.5, 18.2  # flat part of the trench floor
-WE = -38.4  # west end of the trench; ground.py cuts the slab here
+WE = -38.4  # west end of the trench
+CUT = -42.3  # ground.py cuts the slab this far; build() closes the strip between
 WEND, EEND = (-39.0, -39.7), (38.65, 39.45)  # crest and foot of the kerbs' sloped outer ends (video f1-f700)
 RH = 5.9  # deck opening
 SKEW = 0.042  # east and west deck edges lean this much (x per y): video f700 and all aerial photos
@@ -525,6 +526,9 @@ def trench_joints(K, y, s):
 def build():
     K = Kit("GRP_mount")
     K.frame((0, 0, 0), -7.5)
+    K.mat("pad").add(
+        [(CUT, -7.6, -0.02), (WE, -7.6, -0.02), (WE, 6.6, -0.02), (CUT, 6.6, -0.02)], [(0, 1, 2, 3)]
+    )
     rg = np.random.default_rng(1)
     deck(K)
     ring(K)
