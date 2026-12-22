@@ -382,33 +382,232 @@ def hall(K):
     K.frame()
 
 
-def black_building(K):
-    """Dark gabled shed with AC units along both sides."""
-    K.frame((16.5, 155.4, 0), 11.2)
-    L, w = 17.2, 5.3
-    K.mat("dark").extr([(-w, 0), (w, 0), (w, 5.6), (0, 7.9), (-w, 5.6)], -L, L)
-    K.mat("roof")
-    for s in (-1, 1):
-        for i in range(34):
-            x = -L + 0.5 + i * (2 * L - 1) / 33
-            K.beam((x, 0, 8.0), (x, s * (w + 0.35), 5.52), 0.12, 0.1)
+COL["shed"] = (0.20, 0.203, 0.205)  # charcoal paint of the long building and its wall units
+COL["roofB"] = (0.27, 0.215, 0.18)  # brown, rusty roof of the small house west of it
+COL["shedR"] = (0.265, 0.27, 0.277)  # its roofing felt
+SHED = ((2.59, 143.13, 0), 12.8)  # south-west corner and direction of the south face
+SHED_L, SHED_B = 32.75, 10.04
+
+
+def wall_unit(K, P, s, w, z):
+    """Big cooling unit hung on a wall: sloping top with two fans, louvred front, connection box below.
+    P = the wall, s = its near side, w = width, z = height of its bottom."""
+    prof = [(0, z - 0.05), (1.5, z + 0.05), (1.5, z + 1.85), (0.62, z + 2.42), (0, z + 2.6)]
+    K.mat("shed").add(
+        [P(s, *p) for p in prof] + [P(s + w, *p) for p in prof],
+        [
+            tuple(range(5)),
+            tuple(range(9, 4, -1)),
+            *((i + 5, (i + 1) % 5 + 5, (i + 1) % 5, i) for i in range(5)),
+        ],
+    )
+    u = P(1, 0, 0) - P(0, 0, 0)
+    K.mat("black")
+    plate(K, P, s + 0.03, s + w - 0.03, z + 0.9, z + 1.86, 1.506, 0.01)
+    K.mat("shed")
+    for i in range(6):  # louvres, each a sloping blade
+        h = z + 0.95 + 0.155 * i
         K.slab(
             [
-                (-L - 0.3, s * (w + 0.4), 5.5),
-                (L + 0.3, s * (w + 0.4), 5.5),
-                (L + 0.3, 0, 7.98),
-                (-L - 0.3, 0, 7.98),
-            ]
-            if s < 0
-            else [(L + 0.3, w + 0.4, 5.5), (-L - 0.3, w + 0.4, 5.5), (-L - 0.3, 0, 7.98), (L + 0.3, 0, 7.98)],
-            0.08,
+                P(s + 0.02, 1.62, h),
+                P(s + w - 0.02, 1.62, h),
+                P(s + w - 0.02, 1.5, h + 0.1),
+                P(s + 0.02, 1.5, h + 0.1),
+            ],
+            0.02,
         )
-        for i in range(7):
-            x = -L + 2.2 + i * (2 * L - 4.4) / 6
-            K.mat("steelD").cbox((x, s * (w + 0.8), 2.6), (2.7, 1.5, 2.6))
-            K.mat("black").cbox((x, s * (w + 1.58), 2.8), (1.9, 0.06, 1.6))
-            K.tube((x, s * (w + 0.8), 3.9), (x, s * (w + 0.8), 4.0), 0.6, 14)
-            K.mat("roof")
+    for e in (0.0, w - 0.05):
+        K.hexa(
+            [
+                P(s + e + d, y, h)
+                for h in (z + 0.9, z + 1.86)
+                for d, y in ((0, 1.62), (0.05, 1.62), (0.05, 1.48), (0, 1.48))
+            ]
+        )
+    K.hexa(
+        [
+            P(s - 0.03 + d, y, h)
+            for h in (z, z + 0.82)
+            for d, y in ((0, 1.66), (w + 0.06, 1.66), (w + 0.06, 1.45), (0, 1.45))
+        ]
+    )
+    K.mat("shedR")
+    for a, b in ((0.06, 0.4), (0.44, 0.76), (0.8, 0.96)):  # doors of the connection box
+        plate(K, P, s + w * a, s + w * b, z + 0.08, z + 0.74, 1.675, 0.03)
+    K.mat("alu")
+    for a in (0.5, 0.62, 0.7):
+        K.tube(P(s + w * a, 1.67, z + 0.42), P(s + w * a, 1.76, z + 0.42), 0.035, 8)
+    K.pipe(
+        [P(s + w * 0.5, 1.75, z + 0.42), P(s + w * 0.5, 1.8, z + 0.2), P(s + w * 0.5, 1.6, z - 0.04)],
+        0.025,
+        6,
+    )
+    K.mat("shedR").beam(P(s - 0.06, 1.68, z - 0.02), P(s + w + 0.06, 1.68, z - 0.02), 0.05, 0.05)
+    p, q = P(0, 1.5, z + 1.85), P(0, 0.62, z + 2.42)
+    n = unit(np.cross(u, unit(q - p)))
+    n = n if n[2] > 0 else -n
+    for a in (0.27, 0.74):
+        m = p + (q - p) * 0.62 + u * (s + w * a) + n * 0.006
+        fan(K, m, n, 0.36 * w / 2.2)
+
+
+def black_building(K):
+    """Long charcoal building with a very low gable: six cooling units on the south wall, ten on the north
+    wall, a door with a landing and a stair at the west end. Plan, eaves, units, joints and pipes are measured
+    in the aerial photos of November and December 2026, the doors behind the landings are a guess."""
+    K.frame(*SHED)
+    L, B = SHED_L, SHED_B
+    K.mat("shed").extr([(0, 0.6), (B, 0.6), (B, 8.0), (B / 2, 8.3), (0, 8.0)], 0, L)
+    S, N = wall((0, 0), (L, 0)), wall((L, B), (0, B))
+    W, E = wall((0, B), (0, 0)), wall((L, 0), (L, B))
+    K.mat("shedR")
+    for s in (0, 1):
+        q = [(-0.18, B / 2, 8.4), (L + 0.18, B / 2, 8.4), (L + 0.18, s * (B + 0.5) - 0.25, 8.08)]
+        q.append((-0.18, q[2][1], 8.08))
+        K.slab(q if s else q[::-1], 0.07)
+        for y in (1.7, 3.3) if not s else (B - 1.7, B - 3.3):  # welded laps
+            z = 8.4 - 0.32 * abs(y - B / 2) / (B / 2 + 0.25)
+            K.slab(
+                [
+                    (-0.18, y - 0.05, z + 0.006),
+                    (L + 0.18, y - 0.05, z + 0.006),
+                    (L + 0.18, y + 0.05, z + 0.01),
+                    (-0.18, y + 0.05, z + 0.01),
+                ],
+                0.004,
+            )
+        for x in (8.9, 20.9):
+            a = V(x, B / 2, 8.4), V(x, q[2][1], 8.08)
+            K.beam(a[0], a[1], 0.1, 0.02)
+    K.beam((-0.18, B / 2, 8.4), (L + 0.18, B / 2, 8.4), 0.3, 0.04)
+    K.mat("flash")  # gutters
+    for y in (-0.27, B + 0.27):
+        K.box((-0.2, y - 0.08, 7.93), (L + 0.2, y + 0.08, 8.09))
+        for i in range(1, 11):
+            K.box((L * i / 11 - 0.03, y - 0.09, 7.91), (L * i / 11 + 0.03, y + 0.09, 8.1))
+    # base course with its flashing, joints and small round fittings
+    K.mat("shed")
+    for P, ln in ((S, L), (N, L), (W, B), (E, B)):
+        plate(K, P, 0, ln, 0.8, 3.05, 0.05, 0.06)
+    K.mat("flash")
+    for P, ln in ((S, L), (N, L), (W, B), (E, B)):
+        plate(K, P, 0, ln, 3.04, 3.075, 0.07, 0.08)
+    K.mat("black")
+    for s in (3.9, 12.2, 20.4, 28.6):
+        plate(K, S, s - 0.015, s + 0.015, 1.2, 3.04, 0.056, 0.02)
+    for s in (9.6, 13.8, 14.6, 17.9, 21.9, 23.1, 26.1, 27.1):
+        K.tube(S(s, 0.05, 2.25), S(s, 0.09, 2.25), 0.06, 10)
+    for P, ss in ((S, (0.12, 15.1, L - 0.14)), (N, (0.14, L - 0.14))):  # rain pipes with their heads
+        for s in ss:
+            K.pipe([P(s, 0.2, 7.95), P(s, 0.2, 7.75), P(s, 0.12, 7.55), P(s, 0.12, 1.5)], 0.075, 8)
+            K.box(P(s - 0.13, 0.24, 7.7), P(s + 0.13, 0.02, 7.92))
+            for z in (3.4, 5.0, 6.6):
+                K.box(P(s - 0.11, 0.2, z), P(s + 0.11, 0.0, z + 0.05))
+    K.mat("shedR")
+    for P, s in ((S, 0.42), (S, L - 0.45)):
+        plate(K, P, s - 0.09, s + 0.09, 1.2, 7.9, 0.06, 0.06)
+    for i in range(6):
+        wall_unit(K, S, 2.3 + 4.68 * i, 2.2, 5.05)
+    for i in range(10):
+        wall_unit(K, N, 0.95 + 3.17 * i, 2.25, 5.15)
+    # west end: double door, landing on braced legs, stair down to the north, lamp and thin mast
+    z = 3.35
+    K.mat("black")
+    plate(K, W, 5.95, 8.15, z, z + 2.1, 0.03, 0.04)
+    K.mat("dark")
+    for a, b in ((6.02, 7.03), (7.07, 8.08)):
+        plate(K, W, a, b, z + 0.03, z + 2.04, 0.06, 0.03)
+    for s in (6.95, 7.15):
+        K.mat("steel").tube(W(s, 0.12, z + 0.9), W(s, 0.12, z + 1.2), 0.02, 6)
+    K.mat("rust").box(W(5.8, 0.12, z + 2.14), W(8.3, 0.0, z + 2.24))
+    K.mat("flash").box(W(6.0, 0.09, z + 2.5), W(8.2, 0.0, z + 2.68))
+    K.mat("white").box(W(7.2, 0.16, 6.1), W(7.7, 0.0, 6.26))
+    K.box(W(8.62, 0.14, z + 1.25), W(8.9, 0.0, z + 1.5))
+    K.mat("steel").tube(W(9.4, 0.12, 3.35), W(9.4, 0.12, 8.8), 0.03, 8)
+    for h in (3.6, 5.4, 7.4):
+        K.box(W(9.35, 0.12, h), W(9.45, 0.0, h + 0.05))
+    s0, s1, d = 6.0, 8.3, 1.55
+    K.mat("steelD")
+    for i in range(34):  # grating of the landing
+        s = s0 + 0.06 + (s1 - s0 - 0.12) * i / 33
+        K.beam(W(s, 0.02, z - 0.02), W(s, d, z - 0.02), 0.018, 0.04)
+    for p, q in (((s0, 0.0), (s0, d)), ((s0, d), (s1, d)), ((s1, d), (s1, 0.0))):
+        K.beam(W(*p, z - 0.1), W(*q, z - 0.1), 0.08, 0.18)
+    for o in (0.4, 0.8, 1.2):
+        K.beam(W(s0, o, z - 0.03), W(s1, o, z - 0.03), 0.03, 0.04)
+    for s in (s0 + 0.05, s1 - 0.05):
+        K.beam(W(s, d - 0.05, 1.9), W(s, d - 0.05, z), 0.1)
+        K.beam(W(s, d - 0.05, 2.2), W(s, 0.02, z - 0.2), 0.07)
+        K.box(W(s - 0.13, d + 0.08, 2.08), W(s + 0.13, d - 0.18, 2.13))
+    K.beam(W(s0 + 0.05, d - 0.05, 2.3), W((s0 + s1) / 2, d - 0.05, z - 0.15), 0.07)
+    K.beam(W(s1 - 0.05, d - 0.05, 2.3), W((s0 + s1) / 2, d - 0.05, z - 0.15), 0.07)
+    K.rail([W(s0, 1.05, z), W(s0, d, z), W(s1, d, z), W(s1, 0.05, z)], 1.05, 0.025, 1.2)
+    a, b = W(s0 - 2.25, 0.55, 2.15), W(s0, 0.55, z)
+    K.stair(a, b, 0.95)
+    for o in (0.08, 1.02):
+        K.beam(W(s0 - 2.25, o, 2.1), W(s0 - 2.25, o, 3.12), 0.05)
+    east_stair(K, E)
+    K.frame()
+    white_cabinet(K)
+    pump_house(K)
+
+
+def east_stair(K, E):
+    """Landing in front of a door in the east wall and the stair down from it to the south, along the wall."""
+    z, s0, s1, d = 3.35, 5.9, 9.4, 1.25
+    K.mat("black")
+    plate(K, E, 7.2, 8.4, z, z + 2.1, 0.03, 0.04)
+    K.mat("steelD")
+    plate(K, E, 7.26, 8.34, z + 0.03, z + 2.05, 0.06, 0.03)
+    for i in range(50):
+        s = s0 + 0.06 + (s1 - s0 - 0.12) * i / 49
+        K.beam(E(s, 0.02, z - 0.02), E(s, d, z - 0.02), 0.018, 0.04)
+    for o in (0.05, d - 0.03):
+        K.beam(E(s0, o, z - 0.1), E(s1, o, z - 0.1), 0.07, 0.18)
+        for s in (s0 + 0.06, s1 - 0.06):
+            K.beam(E(s, o, GRADE), E(s, o, z - 0.1), 0.09)
+    K.rail([E(s1, 0.05, z), E(s1, d, z), E(s0, d, z)], 1.05, 0.022, 1.2)
+    K.stair(E(s0 - 2.9, d / 2, GRADE + 0.05), E(s0, d / 2, z), 1.0)
+
+
+def white_cabinet(K):
+    """White two-door cabinet with a raised lid in front of the south wall."""
+    K.frame(*SHED)
+    x0, x1, y0, y1, z0, z1 = 2.75, 5.05, -2.75, -1.65, ground(6, 142) - 0.05, 3.42
+    K.mat("steelD").box((x0 + 0.05, y0 + 0.05, z0), (x1 - 0.05, y1 - 0.05, z0 + 0.16))
+    K.mat("white").box((x0, y0, z0 + 0.14), (x1, y1, z1))
+    K.box((x0 + 0.75, y0 + 0.3, z1), (x1 - 0.55, y1 - 0.1, z1 + 0.3))
+    P = wall((x0, y0), (x1, y0))
+    K.mat("grey")
+    for a, b in ((0.28, 1.1), (1.25, 2.07)):
+        plate(K, P, a, b, z0 + 0.32, z1 - 0.14, 0.02, 0.03)
+    K.mat("black")
+    for s in (1.05, 1.3):
+        K.box(P(s - 0.02, 0.06, z0 + 0.8), P(s + 0.02, 0.01, z0 + 1.0))
+    for a in (0.45, 1.42):
+        for i in range(4):
+            K.box(P(a, 0.03, z1 - 0.42 + 0.05 * i), P(a + 0.45, 0.015, z1 - 0.395 + 0.05 * i))
+    K.frame()
+
+
+def pump_house(K):
+    """Small dark house with a rusty flat roof west of the building; its north side is open below the roof."""
+    q = [V(-4.39, 147.71, 0), V(-0.98, 148.45, 0), V(-1.39, 150.95, 0), V(-4.9, 150.07, 0)]
+    z0, z1 = 2.05, 3.7
+    c = sum(q) / 4
+    K.mat("roofB").prism([tuple(p[:2]) for p in q], z1 - 0.07, z1)
+    K.mat("shed")
+    q = [c + (p - c) * 0.965 for p in q]
+    for a, b, h in ((0, 1, z0), (1, 2, z0), (3, 0, z0), (2, 3, z0 + 1.0)):
+        P = wall(q[a][:2], q[b][:2])
+        ln = math.dist(q[a], q[b])
+        plate(K, P, 0, ln, h, z1 - 0.07, 0, 0.05)
+        m = round(ln / 0.3)
+        for i in range(m + 1):
+            K.beam(P(ln * i / m, 0.02, h), P(ln * i / m, 0.02, z1 - 0.07), 0.07, 0.05)
+    for p in q:
+        K.beam(p + UP * z0, p + UP * (z1 - 0.07), 0.12)
+        K.cbox(p + UP * (z0 + 0.07), (0.3, 0.3, 0.03))
 
 
 def control_building(K):
