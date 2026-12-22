@@ -2,6 +2,8 @@
 import * as THREE from "three";
 
 const KEYS = { KeyW: [0, 0, 1], KeyS: [0, 0, -1], KeyD: [1, 0, 0], KeyA: [-1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] };
+// Only while already flying: in orbit mode, Shift+drag pans and Space presses the focused button
+const FLYING_KEYS = { Space: [0, 1, 0], ShiftLeft: [0, -1, 0], ShiftRight: [0, -1, 0] };
 const FOV = 60, MIN_HEIGHT = 1, LOOK = 0.0022;
 
 export function makeFly({ camera, controls, dom, scene, onStart }) {
@@ -60,10 +62,13 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
   addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (KEYS[e.code]) { start(); held.add(e.code); e.preventDefault(); }
-    else if (e.code.startsWith("Shift")) held.add("Shift");
+    else if (active && FLYING_KEYS[e.code]) { held.add(e.code); e.preventDefault(); }
     else if (e.code === "KeyO" || e.code === "Escape") stop();
   });
-  addEventListener("keyup", e => held.delete(e.code.startsWith("Shift") ? "Shift" : e.code));
+  addEventListener("keyup", e => {
+    held.delete(e.code);
+    if (active && e.code === "Space") e.preventDefault();   // do not press the last clicked button
+  });
   addEventListener("blur", () => { held.clear(); dragging = false; });
   dom.addEventListener("pointerdown", e => { if (active) { dragging = true; dom.setPointerCapture(e.pointerId); } });
   dom.addEventListener("pointerup", () => { dragging = false; });
@@ -72,7 +77,8 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
   dom.addEventListener("wheel", e => {
     if (!active) return;
     e.preventDefault();
-    speed = THREE.MathUtils.clamp(speed * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 2, 400);
+    // Browsers turn Shift+wheel into sideways scrolling, so read either direction
+    speed = THREE.MathUtils.clamp(speed * ((e.deltaY || e.deltaX) < 0 ? 1.15 : 1 / 1.15), 2, 400);
   }, { passive: false });
 
   return {
@@ -81,7 +87,7 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
     // For the Fly button: also hides the mouse pointer, so looking needs no dragging
     startLocked() { start(); dom.requestPointerLock?.()?.catch?.(() => {}); },
     get active() { return active; },
-    get speed() { return speed * (held.has("Shift") ? 4 : 1); },
+    get speed() { return speed; },
     // Call once per frame. Returns true while flying.
     update() {
       if (!active) return false;
@@ -90,8 +96,7 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
       camera.quaternion.setFromEuler(euler);
       wish.set(0, 0, 0);
       for (const k of held) {
-        if (!KEYS[k]) continue;
-        const [x, y, z] = KEYS[k];
+        const [x, y, z] = KEYS[k] ?? FLYING_KEYS[k];
         wish.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), x).addScaledVector(forward(), z);
         wish.y += y;
       }
