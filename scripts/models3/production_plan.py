@@ -18,18 +18,26 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # before the pad's ground colours were tuned to the video, so the two sites may differ a little in
 # brightness. "guess" = not measured.
 COLOURS = {
-    "clad": (0.33, 0.315, 0.33),  # Gigabay and highway side of the Starfactory
-    "cladL": (0.42, 0.405, 0.42),
-    "bay": (0.48, 0.48, 0.48),  # Megabay walls
-    "bayDoor": (0.52, 0.52, 0.51),
-    "bayRoof": (0.68, 0.68, 0.68),
+    # clad to bayRoofD (except bayRoof, girt and frame), window, deck, deckD, well: set from an aerial photo
+    # with the sun in the south-east, so that a render under the same sun comes close. The photo has a high
+    # contrast, so the dark ones stop short of it
+    "clad": (0.215, 0.215, 0.245),  # Gigabay and highway side of the Starfactory
+    "cladL": (0.36, 0.355, 0.375),
+    "gigaDoor": (0.115, 0.13, 0.17),
+    "gigaGlass": (0.07, 0.115, 0.15),
+    "gigaStrip": (0.07, 0.10, 0.12),
+    "bay": (0.395, 0.39, 0.40),  # Megabay walls
+    "bayDoor": (0.45, 0.45, 0.435),
+    "bayRoof": (0.68, 0.68, 0.67),
+    "bayRoofD": (0.53, 0.54, 0.56),  # Megabay 2
     "girt": (0.62, 0.62, 0.62),
     "frame": (0.21, 0.22, 0.25),  # door frames
-    "window": (0.15, 0.21, 0.25),
+    "window": (0.09, 0.165, 0.205),
     "bandGlass": (0.13, 0.17, 0.19),  # Starfactory, highway side
     "annexRoof": (0.55, 0.50, 0.42),  # J
-    "deck": (0.76, 0.74, 0.71),  # concrete roof of the Gigabay
-    "well": (0.26, 0.30, 0.37),
+    "deck": (0.86, 0.85, 0.83),  # roof of the Gigabay, white part
+    "deckD": (0.40, 0.385, 0.38),  # its dark part
+    "well": (0.78, 0.79, 0.80),
     "roofW": (0.92, 0.91, 0.89),
     "roofG": (0.70, 0.71, 0.70),
     "panelW": (0.86, 0.87, 0.88),
