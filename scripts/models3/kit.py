@@ -45,7 +45,7 @@ COL = {
     "mud": (0.155, 0.135, 0.13),  # dark wet tidal flat; this and the next three were read off the video
     "pond": (0.18, 0.20, 0.25),  # shallow water that mirrors the sky
     "scrub": (0.43, 0.36, 0.26),  # brown-green marsh ridges and dune belt
-    "clad": (0.56, 0.56, 0.53),  # flame trench: wall plates; these four are from frames of July 2026
+    "trenchW": (0.56, 0.56, 0.53),  # flame trench: wall plates; these four are from frames of July 2026
     "pipeU": (0.55, 0.52, 0.45),  # upper, bare part of the deflector pipes
     "pipeL": (0.37, 0.30, 0.25),  # lower, brown part
     "dusty": (0.54, 0.46, 0.38),  # plate and floor under brown dust

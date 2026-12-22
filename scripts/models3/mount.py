@@ -658,7 +658,7 @@ def cladding(K, y, s, xw, xe):
         (x, y - s * 0.02, floor_z(x) + (top(x) - floor_z(x)) * j / rows) for x in xs for j in range(rows + 1)
     ]
     n = rows + 1
-    K.mat("clad").add(
+    K.mat("trenchW").add(
         v,
         [
             (i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1)
