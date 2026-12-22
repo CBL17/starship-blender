@@ -28,6 +28,7 @@ GROUPS = [
     "megabays",
     "highway",
     "village",
+    "frontage",
 ]
 sys.argv = ["build3.py", "--", "work/scene_w3.blend"]
 runpy.run_path("scripts/build3.py", run_name="__main__")
