@@ -1012,12 +1012,73 @@ def bollards(K):
         K.lathe((x, y, z + 1.05), (x, y, z + 1.1), [(0, 0.085), (0.6, 0.06), (1, 0.01)], 12)
 
 
+COL["blockW"] = (0.66, 0.65, 0.61)  # concrete blocks
+
+
+def hose(K, P, s, z, r=0.3):
+    """Hose hung up in loops on a wall, with its end hanging down to the ground."""
+    u = P(1, 0, 0) - P(0, 0, 0)
+    K.mat("steelD").beam(P(s, 0, z + r * 0.7), P(s, 0.28, z + r * 0.7), 0.06)
+    K.mat("black")
+    for i in range(3):
+        c = P(s + 0.03 * i, 0.08 + 0.06 * i, z)
+        k = [
+            c + (u * math.cos(t) * 0.8 + UP * math.sin(t)) * (r + 0.03 * i)
+            for t in np.linspace(0, 2 * math.pi, 15)
+        ]
+        K.pipe(k, 0.02, 6, 0.5)
+    K.pipe(
+        [
+            P(s + r, 0.14, z),
+            P(s + r + 0.06, 0.12, z - 0.7),
+            P(s + r - 0.15, 0.4, 0.09),
+            P(s - 0.3, 0.75, 0.08),
+        ],
+        0.02,
+        6,
+    )
+
+
 def building_and_wash_bay(K):
-    """Block building with a flat lid; on its west side the truck wash slab with a sump trough."""
+    """Block building with a flat white roof, a door in its north wall and hoses on its west wall; beside it
+    the truck wash slab with a sump trough. Plan and height fit frame 700 of the video, the openings, lamps
+    and hoses are from the aerial photos."""
     K.frame((-50.1, 116.5, 0), 10.5)
-    K.mat("concL").box((0, 0, 0), (5.8, 13.6, 3.45))
-    K.mat("dark").box((-0.08, -0.08, 3.4), (5.88, 13.68, 3.6))
-    K.mat("steel").box((0.04, 0.04, 3.5), (5.76, 13.56, 3.63))
+    X, Y, h = 5.8, 13.6, 3.45
+    K.mat("blockW").box((0, 0, 0), (X, Y, h))
+    S, N = wall((0, 0), (X, 0)), wall((X, Y), (0, Y))
+    W, E = wall((0, Y), (0, 0)), wall((X, 0), (X, Y))
+    K.mat("hallJ")  # courses of the concrete blocks
+    for P, ln in ((S, X), (N, X), (W, Y), (E, Y)):
+        for i in range(1, 17):
+            K.slab(
+                [
+                    P(0, 0.002, 0.203 * i),
+                    P(ln, 0.002, 0.203 * i),
+                    P(ln, 0.002, 0.203 * i + 0.008),
+                    P(0, 0.002, 0.203 * i + 0.008),
+                ],
+                0.004,
+            )
+    K.mat("dark").box((-0.1, -0.1, h - 0.06), (X + 0.1, Y + 0.1, h + 0.14))
+    K.mat("white").box((0.02, 0.02, h), (X - 0.02, Y - 0.02, h + 0.17))
+    # double door in the north wall
+    K.mat("black")
+    plate(K, N, 1.7, 3.8, 0, 2.3, 0.02, 0.05)
+    K.mat("steelD")
+    for a, b in ((1.76, 2.73), (2.77, 3.74)):
+        plate(K, N, a, b, 0.04, 2.24, 0.045, 0.03)
+    for a, b, c, d in ((1.62, 1.7, 0, 2.38), (3.8, 3.88, 0, 2.38), (1.62, 3.88, 2.3, 2.38)):
+        plate(K, N, a, b, c, d, 0.06, 0.06)
+    K.mat("concL").box((1.8, Y, 0), (4.3, Y + 0.9, 0.05))
+    for P, s in ((W, 1.6), (W, 6.5), (W, 12.2), (N, 2.75)):  # lamps under the roof edge
+        K.mat("steelD").box(P(s - 0.05, 0.2, h - 0.3), P(s + 0.05, 0, h - 0.22))
+        K.mat("white").box(P(s - 0.15, 0.32, h - 0.42), P(s + 0.15, 0.16, h - 0.22))
+    for s, r in ((1.5, 0.3), (4.2, 0.34), (7.1, 0.3), (11.2, 0.32)):
+        hose(K, W, s, 1.35, r)
+    K.mat("grey").pipe([W(9.0, 0.06, 0.05), W(9.0, 0.06, 1.0), W(9.0, 0.22, 1.0)], 0.03, 8)
+    K.mat("red").tube(W(9.0, 0.14, 1.03), W(9.0, 0.14, 1.09), 0.06, 10)
+    # wash slab, trough and kerbs
     K.mat("concL").box((-8.8, 0, 0), (0, 18.2, 0.05))
     K.mat("concD").box((-8.75, 5.95, 0), (0, 6.03, 0.06))
     K.mat("concL")
@@ -1025,6 +1086,7 @@ def building_and_wash_bay(K):
     K.box((-11.2, 18.2, 0), (-0.8, 18.5, 0.6))
     K.box((-9.05, 0.4, 0), (-8.75, 10.2, 0.6))
     K.box((-9.05, 11.9, 0), (-8.75, 18.2, 0.6))
+    K.box((-0.8, 13.6, 0), (-0.55, 18.5, 0.3))
     K.mat("dark").box((-11.2, 6.4, 0), (-9.05, 18.2, 0.04))
     K.mat("concD").box((-11.2, 5.4, 0), (-9.05, 6.4, 0.03))
     K.frame()
