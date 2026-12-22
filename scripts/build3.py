@@ -24,6 +24,7 @@ for m in a[1:] or [
     "apron",
     "ground",
     "pad1",
+    "asu",
 ]:
     importlib.import_module(m).build()
 C = json.load(open(R + "/work/w3/cams.json"))
