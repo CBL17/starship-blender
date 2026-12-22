@@ -115,6 +115,7 @@ export function makeFly({ camera, controls, dom, pick, solids, lens, floor, onCh
   addEventListener("keydown", e => {
     if (!active || e.ctrlKey || e.metaKey || e.altKey || !KEYS[e.code]) return;
     held.add(e.code);
+    if (walking && e.code === "Space" && !e.repeat) walker.jump();
     e.preventDefault();
   });
   addEventListener("keyup", e => {
