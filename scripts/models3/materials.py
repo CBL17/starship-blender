@@ -12,7 +12,7 @@ Both evaluate the same formula with different noise functions: the same statisti
     colour    = base (1 + vary n) (1 - streak stain) (1 + part[0] t)
                 (1 + part[1] u (1, 0, -1)) (1 + ring_vary ring)
     roughness = rough + rough_vary (n + ring)
-Only FROST["line"] is measured. The other surface numbers are guesses, compared by eye with the video."""
+The surface numbers are guesses, compared by eye with the video."""
 
 import bpy
 
@@ -31,10 +31,11 @@ def surf(
 
 
 SURF = {
-    # booster skin: see FROST
+    # booster skin: bare steel. The video shows it frosted up to z = 60; left off on purpose
     "stainless": surf(
         0.42, 2.5, (0.04, 0.04, 0.04), 0.05, metal=1.0, streak=0.06, part=(0, 0), ring_vary=0.05
     ),
+    # cold pipes and pumps of rackfield.py
     "frost": surf(0.75, 3, (0.05, 0.04, 0.03), 0.08, streak=0.06, part=(0, 0), ring_vary=0.02),
     # weathered galvanised sheet and sections: too dull to treat as bare metal
     "steel": surf(0.55, 3, (0.07, 0.07, 0.08), 0.08, streak=0.14, part=(0.17, 0.06)),
@@ -99,10 +100,6 @@ SURF = {
 SURF.update({f"flat{i}": SURF["flat"] for i in range(1, 6)})  # shades between the mudflat and the soil
 DEFAULT = surf(0.75)  # a colour added to kit.COL works before it is described here
 
-# Booster skin: "stainless" and "frost" both show frost below `line` and bare steel above it.
-# line: metres above ground, read at the booster's front in video frames 1 (60.2) and 150 (59.8).
-# edge: raggedness, +-m.
-FROST = {"line": 60.1, "edge": 0.25}
 STREAK = (0.9, 0.9, 14.0)  # size of a run-off mark in x, y, z, metres
 RINGS = {"z0": 15.4, "pitch": 1.83}  # the booster's weld seams in booster.py
 # Daylight for the viewer and look.py; surfaces are tuned under it. Sun direction: measured from tank shadows.
@@ -130,16 +127,11 @@ def linear(rgb):
     return [c**1.9 * 0.95 for c in rgb]
 
 
-def web(names, col):
+def web(names):
     """What the viewer's shader needs and glTF cannot carry."""
     keys = ("size", "vary", "rough_vary", "streak", "part", "ring_vary")
-    skin = {
-        n: {"color": linear(col[n]), **{k: SURF[n][k] for k in ("metal", "rough")}}
-        for n in ("stainless", "frost")
-    }
     return {
         "surfaces": {n: {k: SURF.get(n, DEFAULT)[k] for k in keys} for n in names},
-        "skin": {**skin, **FROST},
         "streak": STREAK,
         "rings": RINGS,
     }
@@ -183,10 +175,6 @@ def build(name, col):
     bsdf.inputs["Roughness"].default_value = s["rough"]
     node, math = nodes(nt)
 
-    def mix(a, b, f):
-        """a + (b - a) f for numbers a, b"""
-        return math("MULTIPLY_ADD", f, b - a, a)
-
     def noise(size, detail):
         """fractal noise stretched to about -1..1; size in metres per axis"""
         p = node("VectorMath", pos, size, operation="DIVIDE")
@@ -197,14 +185,7 @@ def build(name, col):
     pos = geo.outputs["Position"]
     x, y, z = node("SeparateXYZ", pos).node.outputs
     n = rough_n = noise([s["size"]] * 3, 3.0)
-    metal, rough, gains = None, s["rough"], []
-    if name in ("stainless", "frost"):
-        a, b = SURF["stainless"], SURF["frost"]
-        edge = math("MULTIPLY_ADD", noise([1.2] * 3, 3.0), FROST["edge"], z)
-        f = node("MapRange", edge, FROST["line"] - 0.05, FROST["line"] + 0.05, 1.0, 0.0)
-        ca, cb = linear(col["stainless"]), linear(col["frost"])
-        base = node("CombineXYZ", *[mix(p, q, f) for p, q in zip(ca, cb)])
-        metal, rough = mix(a["metal"], b["metal"], f), mix(a["rough"], b["rough"], f)
+    gains = []
     if s["streak"]:
         up = node("SeparateXYZ", geo.outputs["Normal"]).node.outputs["Z"]
         stain = node("MapRange", noise(STREAK, 1.0), 0.15, 0.7, 0.0, 1.0, interpolation_type="SMOOTHSTEP")
@@ -226,9 +207,9 @@ def build(name, col):
     for g in [base, *gains]:
         colour = node("VectorMath", colour, g, operation="MULTIPLY")
     nt.links.new(colour, bsdf.inputs["Base Color"])
-    nt.links.new(math("MULTIPLY_ADD", rough_n, s["rough_vary"], rough, clamp=True), bsdf.inputs["Roughness"])
-    if metal:
-        nt.links.new(metal, bsdf.inputs["Metallic"])
+    nt.links.new(
+        math("MULTIPLY_ADD", rough_n, s["rough_vary"], s["rough"], clamp=True), bsdf.inputs["Roughness"]
+    )
     return ma
 
 

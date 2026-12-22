@@ -188,7 +188,7 @@ BULKHEAD_Z = Z0 + 0.04
 # made up, with the digits that show where only part of a number does
 SERIALS = (138, 109, 117, 83, 104, 96, 131, 88, 141, 122, 77, 135, 101)
 SERIALS += (119, 58, 86, 107, 41, 129, 68, 115, 79, 112, 47, 92, 98, 63, 72, 50, 125, 32, 54, 94)
-# black below, up to the top of the fairings; above it the video shows white, taken to be frost over black
+# black below, up to the top of the fairings; bare steel above it is a guess: the video shows only frost there
 AFT_TOP = Z0 + 0.56
 SHIELD_R = 2.68  # edge of the dark middle of the bulkhead
 # round covers in the bulkhead: ring radius, azimuths from the middle fin
@@ -324,14 +324,13 @@ def build():
         K.mat(m).lathe((0, 0, z0), (0, 0, z1), pr, 96, False)
 
     shell(Z0, AFT_TOP, "black")
-    shell(AFT_TOP, 56.2, "frost")
+    shell(AFT_TOP, 56.2, "stainless")
     shell(56.2, 58.2, "steelD", False)
-    shell(58.2, 60.5, "frost")
-    shell(60.5, ZT, "stainless")
+    shell(58.2, ZT, "stainless")
     # intertank band: 100 stringers, counted in the Booster 23 photo
     for i in range(100):
         e = AZ(i * 3.6)
-        K.mat("frost" if i % 2 else "steel").beam(
+        K.mat("stainless" if i % 2 else "steel").beam(
             e * (R + 0.03) + up * 56.2, e * (R + 0.03) + up * 58.35, 0.1, 0.13
         )
     K.mat("dark")
@@ -345,15 +344,17 @@ def build():
     for i in range(20):
         e = AZ(FIN_AZ + i * 18)
         K.mat("black").beam(e * R + up * (Z0 + 0.16), e * R + up * (Z0 + 0.42), 0.16, 0.04)
-    K.mat("frost")
+    K.mat("stainless")
     for z, r, reach in ((0.7, 0.08, 0.2), (1.0, 0.08, 0.16), (1.65, 0.055, 0.12), (1.93, 0.055, 0.12)):
         hoop(K, R + reach, Z0 + z, r)
     for z in (1.12, 1.2, 1.28):
         hoop(K, R + 0.12, Z0 + z, 0.025, 72, 4)
     for i in range(40):
         e = AZ(i * 9 + 5.5)
-        K.mat("frost").beam(e * (R + 0.14) + up * (Z0 + 0.95), e * (R + 0.14) + up * (Z0 + 1.4), 0.24, 0.2)
-        K.mat("frost").beam(e * R + up * (Z0 + 1.65), e * (R + 0.12) + up * (Z0 + 1.65), 0.05)
+        K.mat("stainless").beam(
+            e * (R + 0.14) + up * (Z0 + 0.95), e * (R + 0.14) + up * (Z0 + 1.4), 0.24, 0.2
+        )
+        K.mat("stainless").beam(e * R + up * (Z0 + 1.65), e * (R + 0.12) + up * (Z0 + 1.65), 0.05)
     bulkhead(K)
     for (n, o, az), number in zip(engine_frames(), SERIALS):
         top = BULKHEAD_Z - o[2]
@@ -385,7 +386,7 @@ def build():
             K.beam(e * (R + 0.05) - side + up * z, e * (R + 0.05) - side + up * (z + 0.24), 0.2, 0.14)
     e = AZ(FIN_AZ + 180)
     K.tube(e * (R - 0.1) + up * 78.0, e * (R + 0.2) + up * 78.0, 0.26, 16)  # head of the tower raceway
-    # vent beside the frost line, a port above each fin, one more port and two boxes seen on Booster 19
+    # vent above the intertank band, a port above each fin, one more port and two boxes seen on Booster 19
     port(K, -63.5, 60.4, 0.5, 0.28)
     for az in (FIN_AZ, FIN_AZ + 90, FIN_AZ - 90, 133):
         port(K, az, ZT - 1.65, 0.3, 0.14)

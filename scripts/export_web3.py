@@ -23,7 +23,7 @@ used = [m for m in bpy.data.materials if m.name in COL]
 c = json.load(open(R + "/work/w3/cams.json"))["1"]
 json.dump(
     {
-        "materials": materials.web([m.name for m in used if m.name not in TEXTURES], COL),
+        "materials": materials.web([m.name for m in used if m.name not in TEXTURES]),
         "light": materials.LIGHT,
         "clouds": sky.CLOUDS,
         "cam1": {"Rt": c["Rt"], "f": c["f"], "cx": 480, "cy": 270, "w": 960, "h": 540},

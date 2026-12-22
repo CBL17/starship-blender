@@ -356,7 +356,7 @@ renderer.domElement.addEventListener("webglcontextrestored", skyLight);   // it 
 scene.environmentIntensity = L.fill;
 
 // Weathering: noise at the world position in Blender metres. The formula and its numbers come from scripts/models3/materials.py.
-const M = meta.materials, SK = M.skin, varyOn = { value: 1 };
+const M = meta.materials, varyOn = { value: 1 };
 // The noise is a small tiling volume made here: far cheaper than hashing per pixel, and its mipmaps fade detail to the mean
 // before it can shimmer in the distance. 64 texels hold 16 cells of one octave plus 32 cells of the next.
 function noiseVolume() {
@@ -388,8 +388,7 @@ const NOISE = `
   #define uRoughVary vS1.z
   #define uStreak vS1.w
   #define uRing vS2.x
-  #define uSkin vS2.y
-  #define uPart vS2.zw
+  #define uPart vS2.yz
   #define uVary vS3.xyz
   varying vec3 vWp; varying float vTone;
   float hash(float i) {
@@ -408,13 +407,6 @@ const WEATHER = `
        vS2 = texelFetch(uTable, ivec2(2, vRow), 0), vS3 = texelFetch(uTable, ivec2(3, vRow), 0);
   float roughN = 0.0;
   diffuseColor.rgb = vS0.rgb; metalnessFactor = vS0.w; roughnessFactor = vS1.x;
-  if (uSkin > 0.5) {   // booster: frost below the line, bare steel above
-    float px = length(vec2(dFdx(vWp.z), dFdy(vWp.z))) + 0.05;
-    float frost = 1.0 - smoothstep(-px, px, vWp.z - ${f1(SK.line)} + ${f1(SK.edge)} * noise4(vWp / 1.2));
-    diffuseColor.rgb = mix(${v3(SK.stainless.color)}, ${v3(SK.frost.color)}, frost);
-    metalnessFactor = mix(${f1(SK.stainless.metal)}, ${f1(SK.frost.metal)}, frost);
-    roughnessFactor = mix(${f1(SK.stainless.rough)}, ${f1(SK.frost.rough)}, frost);
-  }
   if (uOn > 0.5) {
     float n = noise4(vWp / uSize); roughN = n;
     diffuseColor.rgb *= 1.0 + uVary * n;
@@ -433,7 +425,7 @@ const WEATHER = `
   }`;
 const surfaceValues = (m, s = M.surfaces[m.name]) => [
   ...m.color.toArray(), m.metalness, m.roughness, s.size, s.rough_vary, s.streak,
-  s.ring_vary, m.name in SK ? 1 : 0, ...s.part, ...s.vary, 0];
+  s.ring_vary, ...s.part, 0, ...s.vary, 0];
 const allMats = new Set();
 function prepare(m) {
   m.side = THREE.DoubleSide;
