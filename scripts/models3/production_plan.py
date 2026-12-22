@@ -40,7 +40,7 @@ COLOURS = {
     "layby": (0.69, 0.68, 0.655),
     "verge": (0.33, 0.36, 0.22),  # satellite
     "dry": (0.40, 0.395, 0.26),  # September and October
-    "lawn": (0.17, 0.27, 0.14),  # J
+    "lawn": (0.27, 0.34, 0.19),  # between March and the darker June picture
     "palm": (0.20, 0.29, 0.13),  # guess
     "skin": (0.80, 0.81, 0.82),  # tent
     "cream": (0.95, 0.90, 0.83),  # its ridge
@@ -56,6 +56,16 @@ COLOURS = {
     "tile": (0.57, 0.31, 0.24),  # J
     "darkRoof": (0.30, 0.25, 0.27),  # J
     "carport": (0.37, 0.38, 0.43),  # J
+    "yard": (0.50, 0.47, 0.46),  # stained concrete of the plots, October
+    "yardSoil": (0.56, 0.48, 0.40),  # unpaved corner of the lot, J
+    "patio": (0.66, 0.58, 0.52),  # March
+    "roofWorn": (0.80, 0.79, 0.77),  # weathered part of the hall roof, J
+    "scrubLot": (0.36, 0.35, 0.22),  # empty plot: between brown in March and green in June and October
+    "shoreGrass": (0.30, 0.35, 0.18),  # J
+    "shoreSand": (0.58, 0.49, 0.42),  # J
+    "lagoon": (0.40, 0.39, 0.33),  # shallow water, J without the glare
+    "flat": (0.43, 0.36, 0.28),  # dry mudflat, October
+    "flatWet": (0.375, 0.315, 0.25),  # J
 }
 
 # Paved area, west side from the street in the north to the south end of the inventory yard
@@ -88,6 +98,17 @@ def highway():
 def terrain_z(x, y):
     """Level safely below the flat land that ground.py puts around the production site."""
     return -1.4 - (x * x + y * y) / (2 * 6.371e6)
+
+
+LOT_ORIGIN = (-2235.2, -2467.6)  # north-west corner of the inventory tent
+LOT_YAW = -19.4  # the lot's grid: e runs to the highway, n to the Starfactory
+
+
+def site(e, n):
+    """Point of the lot's grid in the model frame."""
+    a = math.radians(LOT_YAW)
+    c, s = math.cos(a), math.sin(a)
+    return LOT_ORIGIN[0] + e * c - n * s, LOT_ORIGIN[1] + e * s + n * c
 
 
 def yaw(a, b):
