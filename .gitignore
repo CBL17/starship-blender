@@ -20,5 +20,8 @@ __pycache__/
 !/work/w3/sat.json
 !/work/sat/
 /work/sat/*
+!/work/sat/highway4.json
+!/work/sat/build_yard.json
 !/work/sat/terrain.npz
+!/work/sat/village.json
 /.venv/

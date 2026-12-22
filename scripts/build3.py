@@ -13,7 +13,26 @@ sys.path.insert(0, R + "/scripts/models3")
 a = sys.argv[sys.argv.index("--") + 1 :]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
-for m in a[1:] or ["tower", "mount", "booster", "farm", "rackfield", "leftside", "tower1", "ground", "pad1"]:
+for m in a[1:] or [
+    "tower",
+    "mount",
+    "booster",
+    "farm",
+    "rackfield",
+    "leftside",
+    "tower1",
+    "apron",
+    "ground",
+    "pad1",
+    "asu",
+    "production",
+    "buildyard",
+    "starfactory",
+    "gigabay",
+    "megabays",
+    "highway",
+    "village",
+]:
     importlib.import_module(m).build()
 C = json.load(open(R + "/work/w3/cams.json"))
 cd = bpy.data.cameras.new("PlateCam")
