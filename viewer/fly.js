@@ -7,12 +7,14 @@ const KEYS = {
   KeyE: [0, 1, 0], KeyQ: [0, -1, 0], Space: [0, 1, 0], ShiftLeft: [0, -1, 0], ShiftRight: [0, -1, 0],
 };
 const FOV = 60, LOOK = 0.0022;
+const RETRY = 250, GIVE_UP = 3000;   // ms: how often, and for how long, to ask again for a mouse the browser refused
 
 // lens: { get, set } the vertical angle of a 16:9 picture, in degrees. floor(): the lowest camera height.
 // pick(raycaster): the nearest visible hit. onChange(): called after flying starts or stops.
 export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) {
   const held = new Set(), velocity = new THREE.Vector3(), wish = new THREE.Vector3(), euler = new THREE.Euler(0, 0, 0, "YXZ");
   let active = false, dragging = false, speed = 30, last = 0;
+  let releasing = false, retryUntil = 0, retry = 0;
   const forward = () => new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
 
   // Distance to whatever is in the middle of the view
@@ -26,6 +28,23 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
     controls.enableDamping = false;
     controls.update();
     controls.enableDamping = true;
+  }
+
+  const locked = () => document.pointerLockElement === dom;
+
+  // Hide the cursor and capture the mouse, so looking needs no dragging. If the browser refuses, dragging still works.
+  function capture() {
+    clearTimeout(retry);
+    if (!active || locked() || releasing) return;   // a release still under way captures again when it is done
+    dom.requestPointerLock?.()?.catch?.(() => {});   // a refusal also fires pointerlockerror
+  }
+
+  // The browser lets go a moment later, and reports it with pointerlockchange
+  function release() {
+    clearTimeout(retry);
+    if (!locked() || releasing) return;
+    releasing = true;
+    document.exitPointerLock();
   }
 
   function start() {
@@ -44,8 +63,9 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
     euler.z = 0;
     velocity.set(0, 0, 0);
     last = performance.now();
-    // Capture the mouse, so looking needs no dragging. If the browser refuses, dragging still works.
-    dom.requestPointerLock?.()?.catch?.(() => {});
+    document.activeElement?.blur();   // the keys now fly, so the clicked button must not keep the focus
+    retryUntil = last + GIVE_UP;
+    capture();
     onChange();
   }
 
@@ -53,14 +73,14 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
     if (!active) return;
     active = dragging = false;
     held.clear();
-    if (document.pointerLockElement === dom) document.exitPointerLock();
+    release();
     controls.target.copy(camera.position).addScaledVector(forward(), viewDistance());   // orbit what you are looking at
     controls.enabled = true;
     onChange();
   }
 
   function look(e) {
-    if (!active || !(dragging || document.pointerLockElement === dom)) return;
+    if (!active || !(dragging || locked())) return;
     euler.y -= e.movementX * LOOK;
     euler.x = THREE.MathUtils.clamp(euler.x - e.movementY * LOOK, -1.55, 1.55);
   }
@@ -76,13 +96,27 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
   });
   // The browser keeps Esc for itself while it holds the mouse, so releasing the mouse is what ends the flight
   document.addEventListener("pointerlockchange", () => {
-    const locked = document.pointerLockElement === dom;
-    if (!locked) stop();
-    else if (!active) document.exitPointerLock();
-    else onChange();
+    if (locked()) {
+      if (active) onChange();
+      else release();
+    } else if (releasing) {
+      // Our own release, perhaps of an earlier flight: it must not end one that has started since
+      releasing = false;
+      capture();
+    } else stop();
+  });
+  // Browsers refuse the mouse for about a second after Esc, so keep asking for a moment
+  document.addEventListener("pointerlockerror", () => {
+    clearTimeout(retry);
+    if (active && performance.now() < retryUntil) retry = setTimeout(capture, RETRY);
   });
   addEventListener("blur", () => { held.clear(); dragging = false; });
-  dom.addEventListener("pointerdown", e => { if (active) { dragging = true; dom.setPointerCapture(e.pointerId); } });
+  dom.addEventListener("pointerdown", e => {
+    if (!active || locked()) return;
+    dragging = true;
+    dom.setPointerCapture(e.pointerId);
+    capture();
+  });
   dom.addEventListener("pointerup", () => { dragging = false; });
   dom.addEventListener("pointercancel", () => { dragging = false; });
   dom.addEventListener("pointermove", look);
@@ -100,7 +134,7 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
     // The page stops calling update() when nothing happens. Call this first when it starts again, or the pause counts as flying time.
     resume() { last = performance.now(); },
     get active() { return active; },
-    get locked() { return document.pointerLockElement === dom; },
+    get locked() { return locked(); },
     get speed() { return speed; },
     // Call once per frame. Returns true while flying.
     update() {
