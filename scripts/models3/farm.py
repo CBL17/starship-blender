@@ -257,8 +257,8 @@ def valve_skid(K, start, yaw, branches, pitch, end, stack=2.45, first=1.6, valve
 
 
 def bottle(K, x, y, h, r=0.38):
-    """Grey upright gas bottle on a skirt, with a dark top ring, its small valve and tubing."""
-    K.mat("grey").tank((x, y, GRADE + 0.25), (x, y, GRADE + h), r, 0.7, 20)
+    """Slate grey upright gas bottle on a skirt, with a dark top ring, its small valve and tubing."""
+    K.mat("steelD").tank((x, y, GRADE + 0.25), (x, y, GRADE + h), r, 0.7, 20)
     K.mat("black").tube((x, y, GRADE + h - 0.3), (x, y, GRADE + h - 0.25), r * 1.01, 20)
     K.mat("steelD").tube((x, y, GRADE), (x, y, GRADE + 0.45), r * 0.8, 14)
     K.tube((x, y, GRADE), (x, y, GRADE + 0.04), r * 1.05, 14)
@@ -396,10 +396,10 @@ def pit(K):
     head_vent(K, (26.87, 102.1), (29.0, 102.5), 9.3, GRADE)
     white_returns(K)
     # vent skids: actuated valves in front of open stacks, on the ends of the three down pipes
-    colours = ("red", "steel", "yellow", "yellow")
+    colours = ("red", "steel", "orange", "orange")
     valve_skid(K, (30.99, 99.0), 9.6, colours, 0.82, 4.95, first=1.75, supply=((1.2, 1.1), (1.5, 0.6)))
     blind(K, (31.82, 94.1, RUN_Z), (0.166, -0.986, 0), 0.36)
-    valve_skid(K, (62.55, 101.74), 11.9, ("red", "steel", "red", "yellow"), 0.88, 4.3, first=1.05)
+    valve_skid(K, (62.55, 101.74), 11.9, ("red", "steel", "red", "orange"), 0.88, 4.3, first=1.05)
     # third skid lies east-west: two valves on its west end, three beyond the flange
     K.frame((38.1, 91.25, 0), 12.2)
     K.mat("pipeB").pipe([(-0.0, 4.9, RUN_Z), (0, 0, RUN_Z), (-6.7, 0, RUN_Z)], 0.36, 16)
@@ -414,7 +414,7 @@ def pit(K):
         (-5.75, "red", 0.75, 2.1),
         (-4.5, "red", 0.75, 2.1),
         (-3.0, "steel", 1.35, 2.75),
-        (-2.25, "yellow", 1.35, 2.75),
+        (-2.25, "orange", 1.35, 2.75),
         (-1.5, "red", 1.35, 2.75),
     ):
         K.T = T @ np.array([[0, -1, 0, x], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
