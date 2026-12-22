@@ -2,9 +2,11 @@
 
 Local frame: ring centre, yaw -7.5.
 South face, wing tips and both hooded housings are triangulated in video f1 + f700. Aerial photos (Nov 2025,
-Apr 2026, Nov 2026) give the deck plan, clamp ring, slab layout, north legs and deflector pipes. The trench
-plan is from the satellite.
-Open issue: measured from the ring, the photos put the south deck edge at y = -11, the video at -12.9 (kept).
+Apr, Nov and Dec 2026) give the deck plan and hole rows, clamps, lip pipes, copings, kerbs, the deflector
+profile, the north wall pipes and the underside of the east housing.
+Open issues, both left alone here: measured from the ring, the photos put the south deck edge at y = -11, the
+video at -12.9 (kept); and photos and video agree that mount and trench are turned about 2 degrees further
+clockwise than -7.5 (SKEW below is part of it). ground.py cuts the trench at -7.5, so fix both together.
 """
 
 import math
@@ -52,8 +54,9 @@ def clip(poly, tri):
 
 
 def deck(K):
-    """flat border, then four shallow facets meeting on hips that rise to the round opening"""
-    x0, x1, y0, y1 = XW + 1.3, XE - 0.5, YS + 2.1, YN - 0.7
+    """flat border, then four shallow facets meeting on hips that rise to the round opening; steel plate with
+    rows of water holes parallel to the edges (April 2026 photo: 0.295 m apart, rows 0.78 m apart)"""
+    x0, x1, y0, y1 = XW + 0.8, XE - 0.5, YS + 2.1, YN - 0.4
     rise = 0.15
 
     def out(a):
@@ -63,111 +66,258 @@ def deck(K):
             (y1 if s > 0 else y0) / s if abs(s) > 1e-6 else 1e9,
         )
 
+    def top(p):
+        """point of the facets above plan point p"""
+        r = math.hypot(*p)
+        k = (out(math.atan2(p[1], p[0])) - r) / (out(math.atan2(p[1], p[0])) - RH)
+        return V(*p, Z + rise * k)
+
     hips = [math.atan2(y, x) % (2 * math.pi) for x in (x0, x1) for y in (y0, y1)]
-    an = sorted({2 * math.pi * i / 48 for i in range(48)} | set(hips))
+    an = sorted({2 * math.pi * i / 64 for i in range(64)} | set(hips))
     m = len(an)
     inn = [(RH * math.cos(a), RH * math.sin(a)) for a in an]
     ou = [(out(a) * math.cos(a), out(a) * math.sin(a)) for a in an]
     v = [(*p, Z + rise) for p in inn] + [(*p, Z) for p in ou]
-    K.mat("conc").add(v, [(i, i + m, (i + 1) % m + m, (i + 1) % m) for i in range(m)])
+    K.mat("concD").add(v, [(i, i + m, (i + 1) % m + m, (i + 1) % m) for i in range(m)])
     A, B = [(XW, YS), (XE, YS), (ex(XE, YN), YN), (ex(XW, YN), YN)], [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-    f = [(i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4)]
-    K.mat("concL").add([(*p, Z) for p in A + B], f)
+    K.add([(*p, Z) for p in A + B], [(i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4)])
     K.mat("steelD").add(
         [(*p, z) for z in (Z, Z - 2.2) for p in A],
         [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)],
     )
-    # plate seams: hips, facet centre lines
-    K.mat("concD")
+    # weld seams: hips, facet centre lines and the square ring of joints half way
+    K.mat("steelD")
     for a in [*hips, 0, math.pi / 2, math.pi]:
         e, r = V(math.cos(a), math.sin(a), 0), out(a)
-        K.beam(e * RH + V(0, 0, Z + rise), e * r + V(0, 0, Z), 0.12, 0.05)
-    # rolled lips over the two trench portals
-    K.mat("concL")
-    for x in (XW - 0.1, XE + 0.1):
-        K.tube((ex(x, YS + 0.4), YS + 0.4, Z - 0.15), (ex(x, YN - 0.4), YN - 0.4, Z - 0.15), 0.35, 10)
+        K.beam(e * RH + V(0, 0, Z + rise), e * r + V(0, 0, Z), 0.1, 0.05)
+    q = [(-6.4, -7.6), (6.5, -7.6), (6.5, 5.7), (-6.4, 5.7)]
+    for a, b in zip(q, q[1:] + q[:1]):
+        K.beam(top(a), top(b), 0.07, 0.03)
+    K.beam((x0, y0, Z), (x1, y0, Z), 0.1, 0.05)
+    # water holes
+    K.mat("conc")
+    for ax, edge, lo, hi in ((0, x0, y0, y1), (0, x1, y0, y1), (1, y0, x0, x1), (1, y1, x0, x1)):
+        for d in (0.75, 1.5, 2.3, 3.1):
+            c = edge - math.copysign(d, edge)
+            for t in np.arange(lo + d, hi - d + 0.01, 0.295):
+                p = (c, t) if ax == 0 else (t, c)
+                if math.hypot(*p) < RH + 0.25:
+                    continue
+                h = top(p)
+                K.tube(h - V(0, 0, 0.02), h + V(0, 0, 0.012), 0.055, 5)
+    lips(K)
+
+
+def lips(K):
+    """segmented round nosings along the east, west and north deck edges, corner brackets"""
+
+    def nosing(a, b, r, seg, stud=None):
+        a, b = V(*a), V(*b)
+        d, L = unit(b - a), np.linalg.norm(b - a)
+        K.mat("concL").tube(a, b, r, 14)
+        K.mat("steelD")
+        for t in np.arange(seg, L - 0.3, seg):
+            K.tube(a + d * (t - 0.02), a + d * (t + 0.02), r * 1.03, 14)
+        for t in np.arange(0.5, L - 0.2, stud or 1e9):
+            K.beam(a + d * t - V(0, 0, r + 0.12), a + d * t - V(0, 0, r - 0.05), 0.12)
+
+    for x, sx in ((XW, -1), (XE, 1)):
+        p, q = [(ex(x, y) + sx * 0.3, y, Z - 0.36) for y in (TS + 0.1, TN - 0.1)]
+        nosing(p, q, 0.33, 2.5, 0.89)
+        K.mat("conc").beam((ex(x, TS), TS, Z - 0.06), (ex(x, TN), TN, Z - 0.06), 0.35, 0.1)
+    xw, xe = ex(XW, YN), ex(XE, YN)
+    nosing((xw - 0.6, YN + 0.72, Z - 0.42), (xe - 2.3, YN + 0.72, Z - 0.42), 0.36, 1.0)
+    K.mat("steelD")
+    for x in np.arange(xw + 0.3, xe - 2.3, 2.0):
+        K.beam((x, YN - 0.1, Z - 0.3), (x, YN + 0.5, Z - 0.42), 0.14)
+    for x, sx in ((xe, 1), (xw, -1)):
+        d = unit(V(sx, 0.9, 0))
+        c, n = V(x - sx * 0.1, YN - 0.1, Z - 0.1), V(-d[1], d[0], 0)
+        K.mat("concL").hexa(
+            [
+                c + d * s + n * w + V(0, 0, z)
+                for z in (-0.35, 0)
+                for s, w in ((0, -0.2), (1, -0.32), (1, 0.32), (0, 0.2))
+            ]
+        )
+        K.tube(c + d * 0.95 - n * 0.5 - V(0, 0, 0.3), c + d * 0.95 + n * 0.5 - V(0, 0, 0.3), 0.3, 12)
+        K.pipe(
+            [
+                c + d * 0.8 - V(0, 0, 0.3),
+                c + d * 0.8 - V(0, 0, 1.0),
+                (x - sx * 1.5, YN + 0.5, Z - 1.1),
+                (x - sx * 2.6, YN + 0.55, Z - 0.6),
+            ],
+            0.1,
+        )
 
 
 def ring(K):
-    """20 hold-down clamps standing inside the deck opening; the two service housings cover two of them"""
+    """20 hold-down clamps inside the deck opening, open as for a stacked booster (25 Nov 2026 photo);
+    the two service housings cover two of them"""
     up = V(0, 0, 1)
     K.mat("steelD")
-    K.lathe((0, 0, Z - 4), (0, 0, Z + 0.16), [(0, RH), (1, RH)], 64, False)
-    K.lathe((0, 0, Z - 2), (0, 0, Z - 1.99), [(0, 4.3), (0, RH), (1, RH)], 64, False)
-    K.lathe((0, 0, Z - 4), (0, 0, Z - 2), [(0, 4.3), (1, 4.3)], 64, False)
+    K.lathe((0, 0, Z - 4.8), (0, 0, Z + 0.16), [(0, RH), (1, RH)], 64, False)
+    K.lathe((0, 0, Z - 3.7), (0, 0, Z - 3.69), [(0, 4.5), (0, RH), (1, RH)], 64, False)
+    K.lathe((0, 0, Z - 4.8), (0, 0, Z - 3.7), [(0, 4.5), (1, 4.5)], 64, False)
+    K.mat("rust")
+    K.lathe((0, 0, Z + 0.1), (0, 0, Z + 0.19), [(0, RH), (0, RH + 0.09), (1, RH + 0.09), (1, RH)], 64, False)
     for i in range(20):
         a = math.radians(15 + 18 * i)
-        e = V(math.cos(a), math.sin(a), 0)
-        t = V(-e[1], e[0], 0)
 
-        def at(r, w, z, e=e, t=t):
-            return e * r + t * w + up * z
+        def frame(a):
+            e = V(math.cos(a), math.sin(a), 0)
+            t = V(-e[1], e[0], 0)
+            return lambda r, w, z: e * r + t * w + up * (Z + z)
 
-        K.mat("steelD").beam(at(5.35, 0, Z - 2), at(5.35, 0, Z - 0.2), 0.8, 0.9)
-        K.mat("steel").beam(at(5.0, 0, Z - 0.25), at(4.3, 0, Z - 0.15), 0.5, 0.3)
-        K.beam(at(4.85, 0, Z - 0.2), at(4.72, 0, Z + 0.75), 0.42, 0.3)
-        K.mat("dark").beam(at(5.0, 0, Z + 0.3), at(4.7, 0, Z + 0.55), 0.6, 0.35)
+        at = frame(a)
+        K.mat("steelD").beam(at(5.42, 0, -3.7), at(5.42, 0, -0.35), 0.8, 0.7)
+        K.mat("grey").beam(at(5.02, 0, -3.3), at(5.02, 0, -1.25), 0.72, 0.1)
+        K.mat("rust")
+        for w in (-0.2, 0.2):
+            K.beam(at(4.75, w, -3.72), at(5.0, w * 0.4, -3.15), 0.08)
+        # jaw: two cheeks on a pin, gripping block and the cylinder that drives it
+        K.mat("steel")
+        for w in (-0.2, 0.2):
+            K.slab([at(5.35, w, -1.1), at(4.7, w, -0.7), at(4.55, w, 0.18), at(5.05, w, 0.22)], 0.07)
+        K.beam(at(4.98, 0, -0.18), at(4.35, 0, -0.1), 0.34, 0.26)
+        K.beam(at(4.66, 0, 0), at(4.62, 0, 0.3), 0.46, 0.16)
+        for r, z in ((5.0, -0.02), (5.05, -0.75)):
+            K.tube(at(r, -0.31, z), at(r, 0.31, z), 0.07, 8)
+        K.tube(at(5.05, 0, -1.15), at(4.85, 0, -0.45), 0.09, 8)
+        # armour between the clamps
+        bt = frame(a + math.radians(9))
+        K.mat("concL").beam(bt(5.76, 0, -3.5), bt(5.76, 0, -0.12), 0.5, 0.16)
+        K.mat("dark")
+        for z in (-1.0, -1.45):
+            K.beam(bt(5.67, 0, z), bt(5.67, 0, z + 0.1), 0.24, 0.04)
         if i in (14, 18):
             continue  # under the south and east housings
-        # hood: closed back and sides, sloped roof with clipped inner corners
-        lo = [(5.87, -0.64), (5.87, 0.64), (5.0, 0.64), (4.72, 0.4), (4.72, -0.4), (5.0, -0.64)]
-        hi = [Z + 0.95, Z + 0.95, Z + 1.2, Z + 1.25, Z + 1.25, Z + 1.2]
-        K.mat("white" if i % 5 in (0, 2, 3) else "grey")
-        K.add(
-            [at(r, w, Z + 0.75) for r, w in lo] + [at(*p, z) for p, z in zip(lo, hi)],
+        # hood swung up and out: thick cap with clipped inner corners on two arms, 0.43 m above the deck
+        lo = [(5.95, -0.64), (5.95, 0.64), (5.05, 0.64), (4.78, 0.4), (4.78, -0.4), (5.05, -0.64)]
+        hi = [0.24, 0.24, 0.4, 0.43, 0.43, 0.4]
+        K.mat("white" if i % 5 in (0, 2, 3) else "grey").add(
+            [at(r, w, z - 0.14) for (r, w), z in zip(lo, hi)] + [at(*p, z) for p, z in zip(lo, hi)],
             [(0, 1, 2, 3, 4, 5), (6, 11, 10, 9, 8, 7)]
             + [(k, k + 6, (k + 1) % 6 + 6, (k + 1) % 6) for k in range(6)],
         )
-        K.beam(at(5.84, 0, Z - 0.6), at(5.84, 0, Z + 0.8), 0.06, 1.28)
-        for w in (-0.61, 0.61):
-            K.slab(
-                [at(5.87, w, Z - 0.4), at(5.05, w, Z + 0.1), at(5.0, w, Z + 0.8), at(5.87, w, Z + 0.8)], 0.06
-            )
+        for w in (-0.58, 0.58):
+            K.slab([at(5.86, w, -0.6), at(5.6, w, -0.6), at(5.15, w, 0.24), at(5.86, w, 0.12)], 0.06)
 
 
-def housing(K, o, ang, back, roof, w, hood, wh, small):
+def housing(K, o, ang, back, roof, w, hood, wh, small, belly=None):
     """tan service box on the deck and its white hood over the edge, along an axis from o at angle ang.
     roof: (end of the box, height); hood: side profile (s, z) from the ridge; wh: half widths per hood point;
-    small: outer end and half width of the low box that reaches the clamp ring"""
+    small: inner end and half width of the quick-disconnect cover between box and booster;
+    belly: closed lower part of the hood as sections (s, z, c0, c1)"""
     d = V(math.cos(math.radians(ang)), math.sin(math.radians(ang)), 0)
     t = V(-d[1], d[0], 0)
 
     def at(s, c, z):
         return V(*o, 0) + d * s + t * c + V(0, 0, z)
 
-    def block(s0, s1, c, z0, z1, z2=None):
-        q = [(s0, -c), (s1, -c), (s1, c), (s0, c)]
-        top = [z1, z2 or z1, z2 or z1, z1]
-        K.hexa([at(*p, z0) for p in q] + [at(*p, z) for p, z in zip(q, top)])
+    def prof(q, c0, c1):
+        """side profile q (s, z) closed between c0 and c1"""
+        n = len(q)
+        K.add(
+            [at(s, c0, z) for s, z in q] + [at(s, c1, z) for s, z in q],
+            [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+            + [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)],
+        )
 
     s1, zr = roof
+    # box; its inner end leans towards the ring (Dec 2026 photo)
     K.mat("concL")
-    block(back, s1, w, Z - 0.1, zr - 0.18)
+    prof(
+        [(back - 1.05, Z - 0.1), (s1, Z - 0.1), (s1, zr - 0.12), (back, zr - 0.12), (back - 0.7, zr - 2.3)],
+        -w,
+        w,
+    )
     K.mat("tan")
-    block(back - 0.1, (back + s1) / 2 - 0.02, w + 0.08, zr - 0.18, zr)
-    block((back + s1) / 2 + 0.02, s1 + 0.02, w + 0.08, zr - 0.18, zr)
-    K.mat("concD")
-    for c in (-w * 0.5, w * 0.5):
-        K.beam(at(back + 0.5, c, zr), at(back + 0.5, c, zr + 0.22), 0.22)
+    mid = (back + s1) / 2
+    for a, b in ((back - 0.06, mid - 0.02), (mid + 0.02, s1 + 0.02)):
+        prof([(a, zr - 0.12), (b, zr - 0.12), (b, zr), (a, zr)], -w - 0.06, w + 0.06)
+        K.mat("steelD")
+        for c in (-w * 0.55, w * 0.55):
+            K.beam(at((a + b) / 2, c - 0.12, zr + 0.06), at((a + b) / 2, c + 0.12, zr + 0.06), 0.1, 0.16)
+        K.mat("tan")
+    K.mat("steelD")
+    for c in (-w - 0.02, w + 0.02):
+        K.beam(at(mid, c, Z), at(mid, c, zr - 0.15), 0.05, 0.04)
+        K.beam(at(back - 0.35, c, Z + 2.1), at(s1, c, Z + 2.1), 0.04, 0.05)
+    # access doors on both sides near the inner end
+    for sg in (-1, 1):
+        c = sg * (w + 0.03)
+        a, b = back + 0.25, back + 1.2
+        K.mat("concD").beam(at((a + b) / 2, c, Z + 0.05), at((a + b) / 2, c, Z + 2.2), 0.08, 1.12, d)
+        K.mat("concL").beam(
+            at((a + b) / 2, c + sg * 0.05, Z + 0.12), at((a + b) / 2, c + sg * 0.05, Z + 2.12), 0.06, 0.94, d
+        )
+        K.mat("dark").beam(at(b - 0.15, c + sg * 0.11, Z + 1.0), at(b - 0.15, c + sg * 0.11, Z + 1.25), 0.06)
     n = len(hood)
     v = [at(s, -c, z) for (s, z), c in zip(hood, wh)] + [at(s, c, z) for (s, z), c in zip(hood, wh)]
+    k = 1 if belly else 2
     K.mat("white").add(
         v,
         [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
-        + [(i, i + n, i + n + 1, i + 1) for i in range(2)],
+        + [(i, i + n, i + n + 1, i + 1) for i in range(k)],
     )
-    K.mat("black").add([v[i] for i in (2, 3, 3 + n, 2 + n)], [(0, 1, 2, 3)])
+    if belly:
+        m = len(belly)
+        v = [at(s, c, z) for s, z, c, _ in belly] + [at(s, c, z) for s, z, _, c in belly]
+        K.mat("grey").add(
+            v,
+            [tuple(range(m)), tuple(range(2 * m - 1, m - 1, -1))]
+            + [(i, i + m, (i + 1) % m + m, (i + 1) % m) for i in range(m)],
+        )
+        K.mat("steelD").beam(v[2], v[2 + m], 0.12, 0.2)
+    else:
+        K.mat("grey").add([v[i] for i in (2, 3, 3 + n, 2 + n)], [(0, 1, 2, 3)])
+        K.mat("concL").beam(at(hood[2][0], -wh[2], hood[2][1]), at(hood[2][0], wh[2], hood[2][1]), 0.1, 0.12)
     K.mat("concL").beam(
         at(hood[0][0], 0, hood[0][1] + 0.02), at(hood[1][0], 0, hood[1][1] + 0.02), 0.06, 0.05
     )
+    # quick-disconnect cover: roof, cheeks above the hoses, open below; hoses run to the booster skirt
     sm, ws = small
-    K.mat("concD")
-    block(sm, back, ws, Z + 0.1, Z + 1.9)
-    K.mat("white")
-    block(sm + 0.1, back, ws + 0.12, Z + 1.9, Z + 1.98, Z + 2.25)
-    K.mat("dark")
-    for c in (-ws * 0.6, 0, ws * 0.6):
-        K.tube(at(sm - 0.25, c, Z + 1.1), at(sm + 0.1, c, Z + 1.1), 0.17, 8)
+    K.mat("steel").hexa(
+        [
+            at(s, c, z)
+            for z in (0, 0.1)
+            for s, c, z in (
+                (sm, -ws - 0.1, Z + 2.0 + z),
+                (back, -ws - 0.1, Z + 2.35 + z),
+                (back, ws + 0.1, Z + 2.35 + z),
+                (sm, ws + 0.1, Z + 2.0 + z),
+            )
+        ]
+    )
+    for c in (-ws, ws):
+        K.slab(
+            [
+                at(sm, c, Z + 1.35),
+                at(back - 0.6, c, Z + 0.2),
+                at(back - 0.3, c, Z + 2.33),
+                at(sm, c, Z + 2.0),
+            ],
+            0.08,
+        )
+        K.mat("steelD").beam(at(sm + 0.1, c, Z + 0.1), at(sm + 0.1, c, Z + 1.4), 0.12)
+        K.mat("steel")
+    K.mat("dark").beam(at(back - 0.8, 0, Z + 0.1), at(back - 0.8, 0, Z + 2.2), 2 * ws - 0.2, 0.2, d)
+    for j, c in enumerate(np.linspace(-ws + 0.3, ws - 0.3, 5)):
+        K.mat("white" if j % 2 else "steelD")
+        z = Z + 0.75 + 0.35 * (j % 3)
+        K.pipe(
+            [
+                at(back - 0.7, c, z - 0.35),
+                at(back - 1.1, c, z - 0.3),
+                at(sm + 0.15, c, z),
+                at(sm - 0.3, c, z),
+            ],
+            0.1,
+            8,
+        )
+        K.mat("steel").tube(at(sm - 0.12, c, z), at(sm - 0.02, c, z), 0.17, 10)
     return at
 
 
@@ -200,27 +350,167 @@ def wing(K, A, B, C, blocks, rg):
     return N
 
 
-def leg(K, xc, xf, yo0, yo1, yi, split):
+# strips of a sloped coping: (from, to) across the width, height, joints down the slope, material
+SOUTH = (
+    (0.0, 0.31, 0.22, (0, 0.23, 0.37, 0.57, 0.79, 1), "concL"),
+    (0.33, 0.66, 0.1, (0, 0.18, 0.36, 0.71, 1), "concL"),
+    (0.68, 1.0, 0.1, (0, 0.1, 0.26, 0.35, 0.52, 0.69, 1), "conc"),
+)
+NORTH = ((0.0, 1.0, 0.12, tuple(i / 7 for i in range(8)), "concL"),)
+
+
+def leg(K, xc, xf, yo0, yo1, yi, strips, hatch=False):
     """sloped coping from the deck corner (xc) to the ground (xf), outer edge yo0 -> yo1, inner edge yi"""
     sx = 1 if xf > xc else -1
     q = [(xc, yo0, Z - 0.1), (xf, yo1, 0), (xf + sx * 0.2, yo1, 0), (xc + sx * 0.2, yo0, Z - 0.1)]
     v = q + [(x, yi, z) for x, _, z in q]
-    K.mat("conc").add(v, [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2)])
+    K.mat("concD").add(
+        v, [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2)]
+    )
+    n = unit(V(sx * Z, 0, abs(xf - xc)))
 
-    def Q(t, k):
-        return V(
-            xc + (xf - xc) * t,
-            (yo0 + (yo1 - yo0) * t) * (1 - k) + yi * k,
-            (Z - 0.1) * (1 - t),
+    def Q(t, k, h=0):
+        return (
+            V(
+                xc + (xf - xc) * t + sx * 0.2,
+                (yo0 + (yo1 - yo0) * t) * (1 - k) + yi * k,
+                (Z - 0.1) * (1 - t),
+            )
+            + n * h
         )
 
-    w = V(sx * 0.12, 0, 0.12)
-    for i in range(9):
-        t0, t1 = (i + 0.02) / 9, (i + 0.98) / 9
-        for j, (k0, k1) in enumerate(((0.03, split - 0.01), (split + 0.01, 0.98))):
-            K.mat("concL" if (i + j) % 2 else "conc")
-            q = [Q(t0, k0), Q(t0, k1), Q(t1, k1), Q(t1, k0)]
-            K.hexa([p - w for p in q] + [p + w for p in q])
+    def slab(t0, t1, k0, k1, h0, h1):
+        q = [(t0, k0), (t0, k1), (t1, k1), (t1, k0)]
+        K.hexa([Q(*p, h0) for p in q] + [Q(*p, h1) for p in q])
+
+    for k0, k1, h, joints, m in strips:
+        for a, b in zip(joints, joints[1:]):
+            if hatch and k0 == 0.33 and b == 1:
+                b = 0.86
+            K.mat(m)
+            slab(a + 0.0015, b - 0.0015, k0, k1, -0.2, h)
+    if len(strips) > 1:
+        K.mat("steelD").beam(Q(0, 0.32, 0.2), Q(1, 0.32, 0.2), 0.05, 0.3)
+        K.mat("grey").hexa(
+            [
+                Q(t, k, h)
+                for h in (0.2, 0.45)
+                for t, k in ((0.63, 0.12), (0.63, 0.2), (0.645, 0.2), (0.645, 0.12))
+            ]
+        )
+    if hatch:  # access hatch at the foot of the middle strip
+        K.mat("steelD")
+        slab(0.863, 0.985, 0.34, 0.65, -0.1, 0.06)
+        K.mat("white")
+        slab(0.87, 0.978, 0.36, 0.63, 0.06, 0.13)
+        K.mat("dark").beam(Q(0.95, 0.45, 0.17), Q(0.95, 0.54, 0.17), 0.05)
+
+
+def kerb(K, x0, x1, yi, s, h, band=None):
+    """low battered wall along the trench; yi = trench face, s = outward direction, h = height (video f1);
+    band = heights of the dark strip that every video frame shows on the south face"""
+
+    def out(z):
+        return yi + s * (1.45 - 0.25 * z / h)
+
+    K.mat("conc").extr([(yi, 0), (yi, h), (out(h), h), (out(0), 0)], x0, x1, "x")
+    K.mat("concD")
+    for x in np.arange(x0 + 3, x1 - 1, 3.05):
+        K.beam((x, yi, h), (x, out(h), h), 0.04, 0.03)
+        K.beam((x, out(h) + s * 0.01, h), (x, out(0) + s * 0.01, 0.02), 0.04, 0.03)
+    if band:
+        a, b = band
+        q = [(x0, out(a), a), (x1, out(a), a), (x1, out(b), b), (x0, out(b), b)]
+        K.mat("black").slab([(x, y + s * 0.02, z) for x, y, z in q], 0.03)
+
+
+def north_wall(K):
+    """pipes on the shaded north wall (Dec 2026 photo, brightened)"""
+    K.mat("grey").tube((-8.0, NLY + 0.5, 0), (-8.0, NLY + 0.5, Z - 1.3), 0.42, 16)
+    K.pipe([(-8.0, NLY + 0.5, Z - 1.5), (-8.0, NLY + 0.5, Z - 0.6), (-8.0, YN - 0.2, Z - 0.6)], 0.4, 16, 1.2)
+    K.mat("steelD")
+    for z in (0.1, 6.4, Z - 1.6):
+        K.tube((-8.0, NLY + 0.5, z), (-8.0, NLY + 0.5, z + 0.12), 0.54, 16)
+    for z in (3.2, 9.6):
+        K.beam((-8.0, YN - 0.1, z), (-8.0, NLY + 0.5, z), 0.25)
+    K.tube((-6.9, YN + 0.12, 0), (-6.9, YN + 0.12, Z - 1.2), 0.07, 8)
+    K.mat("grey").pipe([(-4.4, YN + 0.55, 0.05), (-4.4, YN + 0.55, 9.3), (-4.4, YN - 0.1, 9.3)], 0.14, 10)
+    K.mat("steelD")
+    for z in (0.8, 3.5, 6.2, 8.6):
+        K.beam((-4.4, YN - 0.1, z), (-4.4, YN + 0.5, z), 0.1)
+    K.mat("grey").box((-5.9, YN + 0.05, 0.55), (-5.4, YN + 0.45, 1.35))
+    K.mat("steelD").tube((-5.65, YN + 0.25, 0), (-5.65, YN + 0.25, 0.6), 0.09, 8)
+    K.pipe(
+        [(9.4, YN + 0.12, 0.1), (9.4, YN + 0.12, 9), (9.7, YN + 0.12, 10), (9.7, YN + 0.12, Z - 0.9)], 0.06, 6
+    )
+
+
+# half of the flame deflector in section (x, z): steep, then a bend and a flat run-out (Nov 2025 photo)
+BANK = [
+    (0, 6.7),
+    (0.45, 6.45),
+    (0.9, 5.8),
+    (2.0, 3.6),
+    (3.07, 1.0),
+    (3.95, -1.25),
+    (4.94, -3.66),
+    (5.4, -4.5),
+]
+BANK += [(5.95, -5.15), (6.8, -5.75), (7.9, -6.33), (9.6, -7.25), (11.0, -7.9), (12.4, -8.55)]
+BS, BN = TS + 1.3, TN - 1.3  # edges of the pipe bank, concrete cheeks outside
+
+
+def deflector(K):
+    """two-sided ridge of close-packed water pipes between concrete cheeks"""
+    full = [(-x, z) for x, z in BANK[:0:-1]] + BANK
+    m = len(full)
+    K.mat("steelD").extr([*[(x * 0.98, z - 0.2) for x, z in full], (12.2, -9.2), (-12.2, -9.2)], BS, BN, "y")
+    nrm = []
+    for i in range(m):
+        a, b = full[max(i - 1, 0)], full[min(i + 1, m - 1)]
+        nrm.append(unit(V(a[1] - b[1], b[0] - a[0])))
+    K.mat("tan")
+    f = [
+        (j * 5 + i, j * 5 + (i + 1) % 5, (j + 1) * 5 + (i + 1) % 5, (j + 1) * 5 + i)
+        for j in range(m - 1)
+        for i in range(5)
+    ]
+    for y in np.arange(BS + 0.1, BN, 0.215):
+        v = []
+        for (x, z), k in zip(full, nrm):
+            for i in range(5):
+                c, s = 0.1 * math.cos(math.radians(90 + 72 * i)), 0.1 * math.sin(math.radians(90 + 72 * i))
+                v.append((x + k[0] * s, y + c, z + k[1] * s))
+        K.add(v, f)
+    for y0, y1 in ((TS, BS), (BN, TN)):
+        up = [(x + k[0] * 0.45, z + k[1] * 0.45) for (x, z), k in zip(full, nrm)]
+        K.mat("conc").extr([*up, (12.6, -9.3), (-12.6, -9.3)], y0, y1, "y")
+    K.mat("concD")
+    for sx in (-1, 1):
+        K.box((min(sx * 12.4, sx * 12.9), BS, -9.2), (max(sx * 12.4, sx * 12.9), BN, -8.45))
+
+
+def portal(K, sx, x):
+    """plain steel lintel under the deck edge, stiffened along its foot"""
+    xs, xn = ex(x, TS), ex(x, TN)
+    z0, z1 = 9.6, Z - 0.7
+    q = [(xn, TN, z0), (xs, TS, z0), (xs, TS, z1), (xn, TN, z1)]
+    K.mat("grey").panels(q if sx < 0 else [q[1], q[0], q[3], q[2]], 1, 5, 0.45, 0.02, 0.0, 4)
+    K.mat("steelD").beam((xs, TS, z0 - 0.02), (xn, TN, z0 - 0.02), 0.5, 0.12)
+
+
+def trench_joints(K, y, s):
+    """panel joints on a trench wall: verticals 3.05 m apart, one line half way down"""
+    K.mat("steelD")
+
+    def floor(x):
+        return max(-9.0, -9.0 * min((x + 42.3) / (FW + 42.3), (38.6 - x) / (38.6 - FE)))
+
+    for x in np.arange(-40, 38, 3.05):
+        if abs(x) > 12.6 and floor(x) < -1:
+            K.beam((x, y - s * 0.01, floor(x)), (x, y - s * 0.01, 0), 0.05, 0.04)
+    for a, b in ((-34.5, -11), (11, 30.3)):
+        K.beam((a, y - s * 0.01, -3), (b, y - s * 0.01, -3), 0.05, 0.04)
 
 
 def build():
@@ -239,19 +529,15 @@ def build():
             q = [P(x0, z0, o), P(x1, z0, o), P(x1, z1, o), P(x0, z1, o)]
             K.mat(mat).panels(q if s < 0 else [q[1], q[0], q[3], q[2]], r, c, 0.4, 0.05, 0.09, seed)
 
-        K.mat("concD").add(
-            [
-                P(XW, 0, -0.6),
-                P(XE, 0, -0.6),
-                P(XE, Z - 0.3, -0.6),
-                P(XW, Z - 0.3, -0.6),
-                P(XW, 0, -1.6),
-                P(XE, 0, -1.6),
-                P(XE, Z - 0.3, -1.6),
-                P(XW, Z - 0.3, -1.6),
-            ],
-            [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2)],
-        )
+        def back(x0, x1, z0, z1, o0, o1):
+            q = [P(x0, z0, o0), P(x1, z0, o0), P(x1, z1, o0), P(x0, z1, o0)]
+            K.hexa([P(x0, z0, o1), P(x1, z0, o1), P(x1, z1, o1), P(x0, z1, o1)] + q)
+
+        # solid behind the slabs, open at the two door bays
+        K.mat("concD")
+        back(XW, XE, 4.2, Z - 0.3, -0.05, -1.6)
+        for x0, x1 in ((XW, -6.45), (-2.25, 1.5), (5.45, XE)):
+            back(x0, x1, 0, 4.2, -0.05, -3.2)
         zs = 13.2
         pan(XW, XE, zs, Z - 0.1, 1, 3, 0.15, 1)
         pan(-9.35, -6.5, 0, zs, 11, 1, 0.35, 2)
@@ -259,32 +545,31 @@ def build():
         pan(-2.2, 1.45, 0, zs, 11, 1, 0.35, 4)  # piers
         pan(-6.45, -2.25, 4.2, zs, 8, 1, 0, 5)
         pan(1.5, 5.45, 4.2, zs, 8, 1, 0, 6)  # recessed bays above doors
-        pan(XW, -9.4, 0, zs, 20, 1, 0.5, 7, "concL")
-        pan(8.45, XE, 0, zs, 20, 1, 0.5, 8, "concL")  # corner quoins
+        pan(XW, -9.4, 0, zs, 6, 1, 0.5, 7, "concL")
+        pan(8.45, XE, 0, zs, 6, 1, 0.5, 8, "concL")  # corner quoins
         K.mat("rust")
         for x in (-6.47, -2.22, 1.47, 5.47):
             K.beam(P(x, 0.1, 0.1), P(x, zs, 0.1), 0.09)
         return P
 
     P = sface(-1, YS, FS)
-    # doors in deep reveals with dark cheeks, hoods
-    for x0, x1 in ((-6.45, -2.25), (1.5, 5.45)):
-        K.mat("dark").add(
-            [(x0, -15.7, 0), (x1, -15.7, 0), (x1, -15.7, 4.3), (x0, -15.7, 4.3)], [(0, 1, 2, 3)]
-        )
-        K.box((x0 - 0.05, -18.2, 0), (x0 + 0.03, -15.6, 4.3))
-        K.mat("white").slab(
-            [
-                (x0 + 0.35, -17.6, 0.1),
-                (x1 - 0.55, -17.6, 0.1),
-                (x1 - 0.55, -16.2, 4.05),
-                (x0 + 0.35, -16.2, 4.05),
-            ],
-            0.15,
-        )
-        K.mat("steelD").beam((x0 + 0.55, -17.3, 1.6), (x0 + 0.55, -17.2, 1.95), 0.22)
-        K.beam((x0, -16.1, 4.2), (x1, -16.1, 4.2), 0.3)
-        K.mat("conc").box((x0, -16.8, 4.15), (x1, -15.2, 4.35))
+    # doors in deep reveals with dark cheeks, handles on the outer sides, a lamp over each
+    for x0, x1, sg in ((-6.45, -2.25, -1), (1.5, 5.45, 1)):
+        K.mat("dark").box((x0, -16.3, 0), (x1, -16.1, 4.3))
+        K.box((x0 - 0.05, -18.6, 0), (x0 + 0.03, -16.1, 4.2))
+        a, b = (x0 + 0.3, x1 - 0.7) if sg < 0 else (x0 + 0.36, x1 - 0.28)
+        K.mat("grey").box((x0 + 0.22, -16.78, 0), (x1 - 0.1, -16.3, 4.15))
+        K.mat("white").box((a, -16.9, 0.15), (b, -16.75, 4.05))
+        K.mat("grey")
+        for z in (1.35, 2.7):
+            K.box((a + 0.05, -16.93, z), (b - 0.05, -16.9, z + 0.05))
+        K.mat("steelD")
+        xh, xg = (a + 0.1, b) if sg < 0 else (b - 0.1, a)
+        K.box((xh - 0.11, -17.05, 1.78), (xh + 0.11, -16.9, 2.04))
+        for z in (0.6, 2.0, 3.4):
+            K.box((xg - 0.08, -16.96, z), (xg + 0.08, -16.88, z + 0.3))
+        K.mat("concD").box((x0, -17.5, 4.12), (x1, -16.1, 4.3))
+        K.mat("dark").cbox(((x0 + x1) / 2, -17.55, 4.22), (0.42, 0.3, 0.2))
 
     def hood(x0, x1, z0, z1, o, flare=0):
         a, b, c, d = P(x0 - flare, z0, o), P(x1 + flare, z0, o), P(x1, z1, 0.35), P(x0, z1, 0.35)
@@ -294,8 +579,21 @@ def build():
 
     hood(-9.2, -6.5, 4.4, 6.5, 1.25)
     hood(5.65, 8.35, 4.4, 6.5, 1.25)
-    hood(-4.0, -3.0, 12.9, 15.0, 1.1, 0.4)
-    hood(2.55, 3.5, 12.9, 15.0, 1.1, 0.3)
+
+    def beak(xc):
+        """small folded hood at the top of the wall: flat front between two splayed cheeks"""
+        a, b, c, d = (
+            P(xc - 0.36, 14.9, 0.3),
+            P(xc + 0.36, 14.9, 0.3),
+            P(xc + 0.36, 12.95, 1.15),
+            P(xc - 0.36, 12.95, 1.15),
+        )
+        e, g = P(xc - 0.97, 13.25, 0.12), P(xc + 0.97, 13.25, 0.12)
+        K.mat("white").add([a, b, c, d, e, g], [(0, 3, 2, 1), (0, 4, 3), (1, 2, 5)])
+        K.mat("black").add([e, d, c, g], [(0, 1, 2, 3)])
+
+    beak(-3.5)
+    beak(3.02)
     # south wings: slab layout read off the rectified April 2026 photo
     A, B, C = V(XE, YS, Z), V(XE, FS, 0), V(*TIPE, 0)
     N = wing(
@@ -341,19 +639,20 @@ def build():
         q.append(V(x, A[1] - ((x - A[0]) * N[0] + (z - Z) * N[2]) / N[1], z) + N * 0.2)
     K.mat("white").slab(q, 0.2)
     # sloped legs beside the tunnel; the north side has no wings, only these legs and a plain wall
-    leg(K, XE, TIPE[0], YS, TIPE[1], TS, 0.4)
-    leg(K, XW, TIPW[0], YS, TIPW[1], TS, 0.3)
+    leg(K, XE, TIPE[0], YS, TIPE[1], TS, SOUTH, True)
+    leg(K, XW, TIPW[0], YS, TIPW[1], TS, SOUTH, True)
     K.mat("rust")
     for x, (xf, yf), sx in ((XE, TIPE, 1), (XW, TIPW, -1)):
-        K.beam((x + sx * 0.1, YS, Z), (xf + sx * 0.1, yf, 0.1), 0.35)
+        K.beam((x + sx * 0.1, YS, Z), (xf + sx * 0.1, yf, 0.1), 0.2)
     for x, xf in ((ex(XE, YN), NLE), (ex(XW, YN), NLW)):
-        leg(K, x, xf, NLY, NLY, TN, 0.3)
+        leg(K, x, xf, NLY, NLY, TN, NORTH)
         K.mat("conc").extr([(x, 0), (xf, 0), (x, Z - 0.1)], TN + 0.9, NLY - 0.02, "y")
     xw, xe = ex(XW, YN), ex(XE, YN)
     K.mat("concD").box((xw, YN - 0.9, 0), (xe, YN - 0.1, Z - 0.05))
     K.mat("conc").panels([(xe, YN, 0), (xw, YN, 0), (xw, YN, Z), (xe, YN, Z)], 6, 5, 0.3, 0.05, 0.03, 9)
     K.mat("concL").box((xw, YN, Z - 1.4), (xe, NLY, Z - 1.1))
-    # tunnel walls following the slope, header walls, trench walls with black parapets
+    north_wall(K)
+    # tunnel walls following the slope, header walls, trench walls with low kerbs
     for y, s in ((TS, -1), (TN, 1)):
         y0, y1 = (y - 1, y) if s < 0 else (y, y + 1)
         xw, xe = (TIPW[0], TIPE[0]) if s < 0 else (NLW, NLE)
@@ -370,16 +669,17 @@ def build():
             (XE + 0.5, Z - 2),
         ]
         K.mat("concD").extr(w, y0, y1, "y")
-        for a, b in ((-42.3, xw - 0.2), (xe + 0.2, 38.6)):
-            K.mat("conc").box((a, y0 - 0.1, 0), (b, y1 + 0.1, 1.15))
-            K.mat("black").box((a - 0.1, y0 - 0.25, 1.15), (b + 0.1, y1 + 0.25, 1.5))
-            yo = y0 - 0.3 if s < 0 else y1 + 0.02
-            K.box((a, yo, 0.25), (b, yo + 0.28, 1.15))
-        K.mat("concL")
-        for x in np.arange(-9, 9.5, 3):
-            K.box(
-                (x - 0.3, (y1 if s < 0 else y0 - 0.35), -9), (x + 0.3, (y1 + 0.35 if s < 0 else y0), Z - 2.2)
-            )
+        kerb(K, -42.3, xw + 0.3, y1 if s < 0 else y0, s, 1.5, (0.82, 1.24) if s < 0 else None)
+        kerb(K, xe - 0.3, 39.6, y1 if s < 0 else y0, s, 1.33, (0.25, 1.0) if s < 0 else None)
+        # white sloped plate closing the east end of the kerb
+        yi = y1 if s < 0 else y0
+        a, b = [(39.62, yi, 1.33), (39.62, yi + s * 1.2, 1.33)], [(40.5, yi + s * 1.45, 0), (40.5, yi, 0)]
+        q = [*b, *a] if s > 0 else [b[1], b[0], a[1], a[0]]
+        K.mat("white").slab(q, 0.06)
+        K.mat("conc").extr(
+            [(39.6, 0), (40.4, 0), (39.6, 1.26)], min(yi, yi + s * 1.2), max(yi, yi + s * 1.2), "y"
+        )
+        trench_joints(K, yi, s)
     # floor and slabbed ramps, kerb across each end
     y = [(-42.3, -0.3), (FW, -9), (FE, -9), (38.6, -0.3)]
     K.mat("concD").add(
@@ -392,51 +692,12 @@ def build():
     K.panels(
         [(38.6, TS, -0.25), (38.6, TN, -0.25), (FE, TN, -8.95), (FE, TS, -8.95)], 7, 5, 0.1, 0.05, 0.02, 6
     )
-    for x0, x1 in ((-43.4, -42.3), (38.6, 39.7)):
-        K.mat("conc").box((x0, TS - 1.1, 0), (x1, TN + 1.1, 1.15))
-        K.mat("black").box((x0 - 0.1, TS - 1.25, 1.15), (x1 + 0.1, TN + 1.25, 1.5))
+    # west end kerb; the east ramp runs out level with the pad (Dec 2026 photo)
+    K.mat("conc").box((-43.5, TS - 1.2, 0), (-42.3, TN + 1.2, 1.5))
+    K.mat("concL").box((38.6, TS, -0.3), (40.6, TN, 0.03))
     for sx, x in ((-1, XW - 0.6), (1, XE + 0.6)):
-        xs, xn = ex(x, TS), ex(x, TN)
-        K.mat("white").panels(
-            [(xn, TN, 8.0), (xs, TS, 8.0), (xs, TS, Z - 1.7), (xn, TN, Z - 1.7)]
-            if sx < 0
-            else [(xs, TS, 8.0), (xn, TN, 8.0), (xn, TN, Z - 1.7), (xs, TS, Z - 1.7)],
-            1,
-            4,
-            0.5,
-            0.03,
-            0.02,
-            4,
-        )
-        K.beam((xs, TS, 7.87), (xn, TN, 7.87), 0.6, 0.35)
-        K.mat("rust").beam((xs, TS, Z - 1.5), (xn, TN, Z - 1.5), 0.6, 0.4)
-        K.mat("steelD")
-        for y in np.arange(TS + 0.5, TN, 0.95):
-            K.beam((ex(x, y) - sx * 0.2, y, Z - 1.6), (ex(x, y) + sx * 0.5, y, Z - 1.1), 0.25)
-        for y in (TS + 0.35, TN - 0.35):
-            K.mat("white").box((ex(x, y) - 0.25, y - 0.3, -6), (ex(x, y) + 0.25, y + 0.3, 8))
-    # water-cooled flame deflector: two-sided ridge of close-packed pipes over a steel frame
-    ap, ft, zb = 2.6, 11.6, -8.6
-    K.mat("steelD").extr([(-ft, zb), (ft, zb), (0.8, ap - 0.3), (-0.8, ap - 0.3)], TS + 0.4, TN - 0.4, "y")
-    K.mat("tan")
-    for y in np.arange(TS + 0.5, TN - 0.4, 0.215):
-        K.pipe(
-            [
-                (-ft - 0.8, y, zb + 0.1),
-                (-ft * 0.55, y, -2.95),
-                (-1.4, y, ap - 0.4),
-                (0, y, ap + 0.1),
-                (1.4, y, ap - 0.4),
-                (ft * 0.55, y, -2.95),
-                (ft + 0.8, y, zb + 0.1),
-            ],
-            0.1,
-            5,
-            4,
-        )
-    K.mat("rust").tube((0, TS + 0.3, ap + 0.4), (0, TN - 0.3, ap + 0.4), 0.4, 12)
-    for sx in (-1, 1):
-        K.tube((sx * (ft + 0.9), TS + 0.3, zb + 0.2), (sx * (ft + 0.9), TN - 0.3, zb + 0.2), 0.5, 12)
+        portal(K, sx, x)
+    deflector(K)
     # hooded service housings, 72 deg apart on the ring: one over the south face, one over the east portal
     housing(
         K,
@@ -456,8 +717,15 @@ def build():
         6.7,
         (9.87, 19.05),
         1.45,
-        [(9.87, 19.0), (14.45, 15.0), (14.1, 12.1), (10.4, 14.7), (9.87, 14.9)],
-        [1.5, 1.7, 1.68, 1.55, 1.5],
+        [(9.87, 19.0), (14.45, 15.0), (10.4, 14.9), (9.87, 14.9)],
+        [1.5, 1.7, 1.6, 1.5],
         (5.2, 1.15),
+        [
+            (14.42, 14.98, -1.68, 1.68),
+            (14.55, 11.8, -2.97, 1.2),
+            (10.85, 7.8, -2.3, 1.7),
+            (9.6, 7.9, -2.0, 1.65),
+            (9.6, 14.92, -1.5, 1.5),
+        ],
     )
     return K.done()
