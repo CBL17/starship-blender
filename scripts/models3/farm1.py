@@ -13,7 +13,7 @@ import math
 
 import numpy as np
 
-from kit import COL, Kit, V, unit
+from kit import Kit, V, unit
 from rackfield import (
     AXIS,
     FLOOR,
@@ -28,7 +28,6 @@ from rackfield import (
     swept,
 )
 
-COL.update({"faded": (0.17, 0.235, 0.33)})  # weathered blue of the containers
 LANE = 0.02  # top of the concrete lane between the rack and the road wall
 WIDE = ((264.1, -1), (272.6, 1))  # wide tanks: middle, side on which the vent pipe comes down
 WIDE_R, WIDE_Z = 3.9, AXIS + 1.8  # radius and height of their middle line
@@ -92,7 +91,7 @@ def station(K, x, y, east=False):
     Outline and heights from both photos; the piping on the panel is a guess."""
     z = FLOOR
 
-    def at(u, v, h):  # u along the frame, v towards the trailers
+    def at(u, v, h):  # u along the frame, v towards the yard
         return (x + v, y + u, z + h) if east else (x + u, y - v, z + h)
 
     K.mat("black")
@@ -117,58 +116,10 @@ def station(K, x, y, east=False):
         K.mat("steel").tube(at(u - 0.18, -0.02, 1.62), at(u - 0.18, 0.05, 1.62), 0.06, 14)  # gauge
 
 
-def tube_trailer(K, x0, x1, y, rows=3):
-    """Gas trailer: a bundle of long cylinders between two white end frames on a chassis."""
-    z, w = FLOOR, 1.22
-    K.mat("steelD")
-    for v in (-0.55, 0.55):
-        K.ibeam((x0 + 0.2, y + v, z + 1.12), (x1 - 0.2, y + v, z + 1.12), 0.16, 0.3)
-    for x in np.linspace(x0 + 0.6, x1 - 0.6, 7):
-        K.beam((x, y - w, z + 1.3), (x, y + w, z + 1.3), 0.12)
-    K.mat("black")
-    for x in (x0 + 1.5, x0 + 2.8):  # axles at the station end
-        K.tube((x, y - 1.0, z + 0.5), (x, y + 1.0, z + 0.5), 0.09, 12)
-        for v in (-1.0, 1.0):
-            for e in (-0.16, 0.16):
-                K.mat("black").lathe(
-                    (x, y + v + e - 0.13, z + 0.5),
-                    (x, y + v + e + 0.13, z + 0.5),
-                    [(0, 0.42), (0.15, 0.5), (0.85, 0.5), (1, 0.42)],
-                    20,
-                )
-                K.mat("alu").tube((x, y + v + e - 0.14, z + 0.5), (x, y + v + e + 0.14, z + 0.5), 0.27, 16)
-    K.mat("steelD")
-    for v in (-0.8, 0.8):  # landing legs
-        K.beam((x1 - 2.6, y + v, z + 0.06), (x1 - 2.6, y + v, z + 1.1), 0.13)
-        K.cbox((x1 - 2.6, y + v, z + 0.04), (0.35, 0.3, 0.05))
-    K.mat("white")
-    r = 0.285
-    for i in range(4):
-        for j in range(rows):
-            c = (y - 0.9 + 0.6 * i, z + 1.7 + 0.6 * j)
-            K.tank((x0 + 0.55, *c), (x1 - 0.2, *c), r, 0.8, 16)
-    top = z + 1.7 + 0.6 * (rows - 1) + 0.36
-    for x in (x0 + 0.75, x1 - 0.45):
-        for v in (-w, w):
-            K.beam((x, y + v, z + 1.3), (x, y + v, top), 0.12, 0.2)
-        for h in (z + 1.33, top):
-            K.beam((x, y - w, h), (x, y + w, h), 0.2, 0.1)
-        for h in np.arange(z + 2.0, top - 0.1, 0.6):
-            K.beam((x, y - w, h), (x, y + w, h), 0.14, 0.05)
-    K.box((x0, y - w, z + 1.25), (x0 + 0.06, y + w, top))  # open valve cabinet towards the stations
-    for v in (-w, w - 0.05):
-        K.box((x0, y + v, z + 1.25), (x0 + 0.7, y + v + 0.05, top))
-    K.mat("steel")
-    for i in range(4):
-        v = y - 0.9 + 0.6 * i
-        K.tube((x0 + 0.35, v, z + 1.6), (x0 + 0.35, v, top - 0.3), 0.03, 10)
-    K.tube((x0 + 0.35, y - 1.0, z + 1.6), (x0 + 0.35, y + 1.0, z + 1.6), 0.04, 12)
-
-
 def loading_yard(K):
-    """Concrete yard for gas trailers with a row of filling stations along its west edge.
+    """Concrete yard with a row of filling stations along its west edge; the trailers there are left out.
 
-    Edges, painted lines, posts, trench covers and trailers are measured. The far north edge, north of
+    Edges, painted lines, posts and trench covers are measured. The far north edge, north of
     y = 33, and the number of thin pipes behind the posts (four to six) are a guess."""
     edge = [(289, -18.6), (302.3, -18.4), (311.4, -18.4), (323.5, -16.0), (330.9, -11.7), (334.7, -3.9)]
     edge += [(339.6, 15.4), (341.2, 32.8), (340.5, 46), (330, 56), (314, 58.5), (289, 58.9)]
@@ -255,13 +206,6 @@ def loading_yard(K):
     for x in (288.7, 294.0, 300.3):
         station(K, x, 31.9, True)
     K.mat("concL").box((289.6, 29.65, FLOOR), (299.2, 29.98, FLOOR + 0.95))
-    K.mat("steelD").beam((299.4, 29.9, FLOOR + 0.15), (302.0, 30.1, FLOOR + 0.15), 0.3)
-    # small booth: only in the photo of 13 December
-    K.mat("steelD").box((288.95, 34.4, FLOOR), (290.95, 37.2, FLOOR + 2.3))
-    K.mat("dark").box((290.93, 35.0, FLOOR + 0.1), (290.97, 35.9, FLOOR + 2.0))
-    K.mat("white").box((288.65, 34.15, FLOOR + 2.3), (291.2, 37.45, FLOOR + 2.38))
-    for y in (-16.7, -12.75, -8.95):
-        tube_trailer(K, 290.4, 302.7, y)
 
 
 def precast(K):
@@ -289,33 +233,6 @@ def precast(K):
                 K.beam((m + e * 0.5, (f + s * t), z + h / 2), (m + e * 0.14, b - s * t, z + h / 2), t, h)
     K.mat("concL")
     barrier(K, (288.9, 42.95), (300.0, 42.95))
-
-
-def container(K, x0, x1, y0, y1, h, colour, base=0.05):
-    """Plain shipping container with corrugated sides, no lettering."""
-    K.mat(colour).box((x0 + 0.05, y0 + 0.05, base + 0.1), (x1 - 0.05, y1 - 0.05, base + h - 0.06))
-    for x in (x0 + 0.08, x1 - 0.08):
-        for y in (y0 + 0.08, y1 - 0.08):
-            K.cbox((x, y, base + h / 2), (0.16, 0.16, h))
-    for z in (base + 0.08, base + h - 0.08):
-        for a, b in (((x0, y0), (x1, y0)), ((x0, y1), (x1, y1)), ((x0, y0), (x0, y1)), ((x1, y0), (x1, y1))):
-            K.beam((*a, z), (*b, z), 0.12)
-    for x in np.arange(x0 + 0.35, x1 - 0.2, 0.28):
-        for y in (y0 + 0.03, y1 - 0.03):
-            K.cbox((x, y, base + h / 2), (0.13, 0.05, h - 0.3))
-        K.cbox((x, (y0 + y1) / 2, base + h - 0.05), (0.13, y1 - y0 - 0.2, 0.03))
-    for y in np.arange(y0 + 0.35, y1 - 0.2, 0.28):
-        for x in (x0 + 0.03, x1 - 0.03):
-            K.cbox((x, y, base + h / 2), (0.05, 0.13, h - 0.3))
-
-
-def store(K):
-    """Containers on the bare ground south of the wide tanks; heights are the usual ones."""
-    container(K, 254.1, 256.9, -8.4, 6.3, 3.9, "faded")
-    container(K, 257.4, 269.4, 1.5, 3.95, 2.6, "dark")
-    container(K, 257.4, 269.5, -1.6, 0.6, 2.6, "grey")
-    container(K, 257.3, 263.1, -5.1, -2.5, 2.6, "white")
-    container(K, 269.9, 272.6, -3.3, 1.4, 2.6, "faded")
 
 
 # ---- wide tanks, low rack and risers -------------------------------------------------------------
@@ -553,9 +470,9 @@ def rack_end(K):
 
 
 def gap_skids(K):
-    """Two valve skids in the gap between the long tanks, each with two silencers and two bright cabinets.
+    """Two valve skids in the gap between the long tanks, each with two silencers.
 
-    Frames, silencers and cabinets are measured, the piping between them is a guess."""
+    Frames and silencers are measured, the piping between them is a guess. Cabinets are left out."""
     x0, x1 = 162.0, 164.55
     for y0, y1 in ((3.1, 7.85), (9.2, 13.75)):
         L = y1 - y0
@@ -574,9 +491,6 @@ def gap_skids(K):
             for a in np.linspace(0, 2 * math.pi, 16, False):
                 o = V(math.cos(a), math.sin(a), 0)
                 K.beam(V(x, y, 2.36) + o * 0.28, V(x, y, 2.86) + o * 0.28, 0.025, 0.09, up=o)
-        for x in (x0 + 0.65, x1 - 0.65):  # cabinets at the north end
-            K.mat("alu").box((x - 0.42, y1 - 0.62, 1.05), (x + 0.42, y1 - 0.2, 1.95))
-            K.mat("steelD").box((x - 0.36, y1 - 0.2, 1.12), (x + 0.36, y1 - 0.185, 1.88))
         # two process lines along the skid, with drives and valves
         for x, z, r in ((x0 + 0.75, 1.05, 0.16), (x1 - 0.7, 1.0, 0.13)):
             K.mat("steel").tube((x, y0 - 0.25, z), (x, y1 - 0.85, z), r, 16)
@@ -603,8 +517,6 @@ def gap_skids(K):
                 10,
                 4,
             )
-        for x, y in ((x1 + 0.0, y0 + 0.9), (x0, y0 + 2.7)):
-            K.mat("steelD").cbox((x, y, 1.6), (0.18, 0.42, 0.55))
     # pipes along the kerb wall in the north, on short brackets
     K.mat("steel")
     for z in (1.32, 1.42):
@@ -723,19 +635,6 @@ def road_bay(K):
     for x in (111.9, 113.1):
         K.mat("steelD").cbox((x, 46.65, 7.4), (0.36, 0.62, 0.1))
         K.mat("white").cbox((x, 46.65, 7.345), (0.28, 0.5, 0.02))
-    # switchgear and transformer in the yard west of the lay-by
-    for x0, x1, y0, y1, h in (
-        (94.7, 97.9, 53.9, 56.3, 2.5),
-        (94.8, 98.4, 57.4, 59.6, 2.5),
-        (90.8, 93.9, 56.8, 59.2, 2.5),
-        (91.1, 92.3, 53.7, 55.6, 1.9),
-    ):
-        K.mat("steelD" if h > 2 else "grey").box((x0, y0, LANE), (x1, y1, h))
-        K.mat("roof").box((x0 - 0.08, y0 - 0.08, h), (x1 + 0.08, y1 + 0.08, h + 0.07))
-        K.mat("dark")
-        for x in np.arange(x0 + 0.5, x1 - 0.2, 0.8):
-            K.box((x - 0.01, y1, LANE + 0.1), (x + 0.01, y1 + 0.012, h - 0.1))
-            K.box((x + 0.2, y1, h - 0.75), (x + 0.5, y1 + 0.015, h - 0.4))
     K.mat("steelD").stair((89.3, 56.8, LANE), (87.2, 56.8, 1.6), 1.0)
     K.box((86.6, 52.2, 1.52), (87.6, 57.4, 1.6))
     posts(K, ((87.5, 52.3), (87.5, 54.6), (87.5, 56.2)), LANE, 1.55, 0.09, 0.25)
@@ -775,7 +674,6 @@ def build():
     K.frame((*SOUTH, 0), YAW)
     loading_yard(K)
     precast(K)
-    store(K)
     wide_fittings(K)
     low_rack(K)
     risers(K)
