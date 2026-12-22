@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from kit import COL, Kit, V, unit
-from production_plan import COLOURS, GROUND
+from production_plan import COLOURS, GROUND, site
 
 COL.update(COLOURS)
 LOW, STRIP, HIGH, ANNEX = 14.7, 22.5, 26.3, 14.3  # roof heights above the ground
@@ -59,6 +59,7 @@ GREY_ROOF = [
     (-2236.0, -2199.0),
     (-2150.0, -1944.0),
 ]  # bare metal part
+WORN = [(-82, 408), (-7, 408), (-7, 532), (-82, 532)]  # weathered field of the hall roof, June; lot's grid
 # rooftop units: x, y, 1 = large
 # fmt: off
 CREASES = [  # drainage folds of the hall roof, from the October picture
@@ -114,6 +115,7 @@ def hall(K):
     K.mat("panelW").prism(HALL, 0, LOW - 0.4)
     roof(K, HALL, LOW, "roofW")
     roof(K, GREY_ROOF, LOW + 0.25, "roofG")
+    K.mat("roofWorn").prism([site(*p) for p in WORN], LOW - 0.1, LOW + 0.06)
     K.mat("panelW")
     parapet(K, HALL[:8], LOW)
     parapet(K, HALL[7:11], LOW, 1.4)

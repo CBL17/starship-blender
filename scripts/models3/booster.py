@@ -1,13 +1,15 @@
 """Super Heavy V3 (Booster 23), 9.0 m diameter, on the ring. Heights read from f1 at the axis (+-0.1 m).
 
 What the video cannot show comes from photos of Booster 19 (hot stage, aft end) and a flyover of Booster 22
-(fin outline, dome plates, chines), two other V3 boosters."""
+(fin outline, dome plates, chines). The engine bay is from NASA's photo of Booster 24 without engines and a
+photo of a V3 booster with them."""
 
 import math
 
 import numpy as np
 
 from kit import Kit, V, unit
+from raptor import METHANE_LINE, OXYGEN_LINE, actuators, markings, place, turned
 
 Z0, ZT, ZR = 15.4, 79.75, 82.7
 FIN_AZ = -64.2  # middle fin; the hull is symmetric about this axis. The 20 truss nodes line up with the fins
@@ -147,19 +149,20 @@ def fin(K, az, z):
 
 
 def chine(K, az, top):
-    """Triangular strake: 1 m wide on the hull, ridge 1.15 m out, sloped top and bottom, beaded panels."""
+    """Triangular strake: 1 m wide on the hull, ridge 1.15 m out, sloped top, blunt foot, beaded panels."""
     e = AZ(az)
     t = V(-e[1], e[0], 0) * 0.5
     up = V(0, 0, 1)
     root, ridge = e * 4.46, e * 5.65
     low, slope = Z0 + 1.9, 2.6
-    v = [root - t + up * low, root + t + up * low, ridge + up * (low + 0.7)]
+    v = [root - t + up * low, root + t + up * low, ridge + up * (low + 0.85)]
     v += [root - t + up * top, root + t + up * top, ridge + up * (top - slope)]
-    K.mat("steelD").add(v, [(0, 1, 2), (3, 5, 4), (0, 2, 5, 3), (1, 4, 5, 2)])
+    v.append(e * 5.05 + up * low)  # the foot is cut off flat
+    K.mat("steelD").add(v, [(0, 1, 6), (1, 2, 6), (2, 0, 6), (3, 5, 4), (0, 2, 5, 3), (1, 4, 5, 2)])
     for side in (-t, t):
         n = V(-(ridge - root - side)[1], (ridge - root - side)[0], 0)
         n = n / np.linalg.norm(n) * (0.015 if n @ side > 0 else -0.015)
-        for z in np.arange(low + 0.9, top - slope, 0.37):
+        for z in np.arange(low + 1.0, top - slope, 0.37):
             K.beam(root + side + n + up * z, ridge + n + up * z, 0.05, 0.07)
     # framed opening at the head of the sloped top
     a = root * 0.86 + ridge * 0.14 + up * (top - slope * 0.14)
@@ -174,6 +177,129 @@ def port(K, az, z, collar, hole):
     e, c = AZ(az), V(0, 0, z)
     K.mat("steelD").tube(e * 4.4 + c, e * 4.53 + c, collar, 24)
     K.mat("black").tube(e * 4.4 + c, e * 4.55 + c, hole, 16)
+
+
+# engines: how many, ring radius, azimuth of the first from the middle fin, height of the nozzle exit.
+# Fitted to 26 nozzle rims in a photo of a V3 booster with its engines (rms 5 px at 147 px/m); the layout
+# matches the photo of Booster 24. Every methane pump faces the axis. The mount hides all this in the video
+ENGINES = ((3, 0.94, 0, Z0 - 3.26), (10, 2.57, 18, Z0 - 2.97), (20, 4.34, 9, Z0 - 2.72))
+BULKHEAD_Z = Z0 + 0.04
+# serial numbers in the order of ENGINES: 141, 47, 92, 72, 50 and 125 can be read in that photo, the rest are
+# made up, with the digits that show where only part of a number does
+SERIALS = (138, 109, 117, 83, 104, 96, 131, 88, 141, 122, 77, 135, 101)
+SERIALS += (119, 58, 86, 107, 41, 129, 68, 115, 79, 112, 47, 92, 98, 63, 72, 50, 125, 32, 54, 94)
+# black below, up to the top of the fairings; above it the video shows white, taken to be frost over black
+AFT_TOP = Z0 + 0.56
+SHIELD_R = 2.68  # edge of the dark middle of the bulkhead
+# round covers in the bulkhead: ring radius, azimuths from the middle fin
+COVERS = ((3.08, [9 + 18 * i for i in range(20)]), (1.53, [-126, -90, -18, 18, 90, 126]))
+
+
+def engine_frames():
+    return [
+        (n, AZ(FIN_AZ + first + 360 * i / n) * r + V(0, 0, z), FIN_AZ + first + 360 * i / n)
+        for n, r, first, z in ENGINES
+        for i in range(n)
+    ]
+
+
+def fairing(K, az):
+    """Half-round cover on the hull over the inlet of an outer engine, on a bolted plate."""
+    e = AZ(az)
+    t = V(-e[1], e[0], 0)
+    out = [(4.48 + 0.16 * math.cos(a), 0.28 * math.sin(a)) for a in np.linspace(-1.75, 1.75, 17)]
+    K.mat("engine").prism([tuple((e * r + t * w)[:2]) for r, w in out], Z0 - 0.01, Z0 + 0.52)
+    for s in (-1, 1):
+        a = AZ(az + s * 4.5) * 4.51
+        K.mat("black").beam(a + V(0, 0, Z0 + 0.02), a + V(0, 0, Z0 + 0.51), 0.13, 0.03, up=e)
+        K.mat("dark")
+        for z in (0.07, 0.2, 0.33, 0.46):
+            c = AZ(az + s * 4.8) * 4.52 + V(0, 0, Z0 + z)
+            K.tube(c, c + e * 0.016, 0.012, 6)
+
+
+def disc(K, c, r, drop, n=24):
+    """Flat round plate that hangs a little below the bulkhead."""
+    K.lathe((*c[:2], BULKHEAD_Z - drop), (*c[:2], BULKHEAD_Z), [(1, r), (0, r), (0, 0.001)], n, False)
+
+
+def bulkhead(K):
+    """Underside of the booster round the engines: covers, wells, rivets, sockets and pipes."""
+    low = BULKHEAD_Z
+    K.mat("steelD").lathe((0, 0, low), (0, 0, low + 0.02), [(0, SHIELD_R), (0, 4.45), (1, 4.45)], 80, False)
+    K.mat("black").lathe((0, 0, low), (0, 0, low + 0.02), [(1, 0.02), (0, SHIELD_R)], 80, False)
+    taken = []  # discs that rivets keep clear of
+    for r, azimuths in COVERS:
+        for az in azimuths:
+            c = AZ(FIN_AZ + az) * r
+            taken.append((c, 0.3))
+            K.mat("rust")
+            disc(K, c, 0.292, 0.006)
+            K.mat("steel")
+            disc(K, c, 0.278, 0.014)
+    for n, o, az in engine_frames():
+        main, pump = (o + AZ(az) * x for x, _ in (OXYGEN_LINE, METHANE_LINE))
+        well = 0.27 if n == 20 else 0.35
+        taken += [(main, well + 0.03), (pump, 0.17)]
+        K.mat("steel" if n == 20 else "rust")
+        disc(K, main, well + 0.02, 0.012, 32)
+        K.mat("black")
+        disc(K, main, well, 0.016, 32)
+        disc(K, pump, 0.15, 0.014)
+        K.mat("alu")
+        disc(K, main, 0.16, 0.03)
+        disc(K, pump, 0.1, 0.03, 16)
+    K.mat("alu")
+    disc(K, V(0, 0, 0), 0.24, 0.05, 32)
+    disc(K, V(0, 0, 0), 0.15, 0.1, 6)
+
+    # hold-down sockets half way between the outer engines
+    for i in range(20):
+        e = AZ(FIN_AZ + 18 * i)
+        K.mat("taupe").beam(e * 4.2 + V(0, 0, low - 0.03), e * 4.2 + V(0, 0, low), 0.17, 0.17, up=e)
+        K.mat("alu")
+        disc(K, e * 4.2, 0.062, 0.045, 14)
+
+    # rivets on rings 0.23 m apart, and the rows of dark holes near the edge
+    for k in range(18):
+        r = 0.42 + 0.23 * k
+        n = 20 * max(1, round(2 * math.pi * r / 20 / 0.24))
+        hole = r > 3.95
+        K.mat("black" if hole else "alu")
+        for i in range(n):
+            c = AZ(FIN_AZ + 360 * (i + 0.5 * (k % 2)) / n) * r
+            if any(math.hypot(*(c - t)[:2]) < clear for t, clear in taken) or (hole and r > 4.3):
+                continue
+            ring = [c + 0.022 * AZ(60 * q) for q in range(6)]
+            drop = 0.004 if hole else 0.016
+            K.add(
+                [(*p[:2], low - 0.001) for p in ring] + [(c[0], c[1], low - drop)],
+                [(q, (q + 1) % 6, 6) for q in range(6)],
+            )
+
+    # pipes that meander past the engines: photo of Booster 24, simplified to regular loops
+    K.mat("steel")
+    z = low - 0.05
+
+    def loop(n, first, near, between, tube):
+        """Closed pipe at radius near by each of the n engines and radius between half way."""
+        half = 180 / n
+        path = []
+        for i in range(n):
+            a = FIN_AZ + first + 2 * half * i
+            corners = ((-0.45, near), (0.45, near), (0.65, between), (1.35, between))
+            path += [AZ(a + half * u) * r for u, r in corners]
+        K.pipe([p + V(0, 0, z) for p in [*path, path[0]]], tube, 6, 3)
+
+    loop(20, 9, 3.58, 3.42, 0.018)
+    loop(10, 18, 1.86, 1.72, 0.018)
+    for i in range(20):  # jumpers from engine to engine
+        a = FIN_AZ + 9 + 18 * i
+        path = [(2.6, 3.95), (6, 3.95), (7.5, 3.8), (10.5, 3.8), (12, 3.95), (15.4, 3.95)]
+        K.pipe([AZ(a + u) * r + V(0, 0, z) for u, r in path], 0.016, 6, 3)
+    for az in (36, 180, -36):  # runs from the middle to the outer loop
+        path = [(az, 0.3), (az, 1.5), (az + 4, 1.72), (az, 2.0), (az, 2.9), (az - 1.5, 3.3)]
+        K.pipe([AZ(FIN_AZ + a) * r + V(0, 0, z - 0.03) for a, r in path], 0.02, 6, 3)
 
 
 def build():
@@ -197,7 +323,8 @@ def build():
             )
         K.mat(m).lathe((0, 0, z0), (0, 0, z1), pr, 96, False)
 
-    shell(Z0, 56.2, "frost")
+    shell(Z0, AFT_TOP, "black")
+    shell(AFT_TOP, 56.2, "frost")
     shell(56.2, 58.2, "steelD", False)
     shell(58.2, 60.5, "frost")
     shell(60.5, ZT, "stainless")
@@ -214,30 +341,36 @@ def build():
         e = AZ(az)
         K.beam(e * (R + 0.02) + up * 59.15, e * (R + 0.02) + up * 59.45, 0.34, 0.08)
 
-    # aft end (Booster 19 photo): ports, ring pipes and box row; then 33 engines
+    # aft end (Booster 19 photo): ports, ring pipes and box row; then the engine bay
     for i in range(20):
-        e = AZ(i * 18 + 5.3)
-        K.mat("black").beam(e * R + up * (Z0 + 0.12), e * R + up * (Z0 + 0.4), 0.2, 0.04)
-    K.mat("steelD")
+        e = AZ(FIN_AZ + i * 18)
+        K.mat("black").beam(e * R + up * (Z0 + 0.16), e * R + up * (Z0 + 0.42), 0.16, 0.04)
+    K.mat("frost")
     for z, r, reach in ((0.7, 0.08, 0.2), (1.0, 0.08, 0.16), (1.65, 0.055, 0.12), (1.93, 0.055, 0.12)):
         hoop(K, R + reach, Z0 + z, r)
     for z in (1.12, 1.2, 1.28):
         hoop(K, R + 0.12, Z0 + z, 0.025, 72, 4)
     for i in range(40):
         e = AZ(i * 9 + 5.5)
-        K.mat("steel").beam(e * (R + 0.14) + up * (Z0 + 0.95), e * (R + 0.14) + up * (Z0 + 1.4), 0.24, 0.2)
-        K.mat("steelD").beam(e * R + up * (Z0 + 1.65), e * (R + 0.12) + up * (Z0 + 1.65), 0.05)
-    K.lathe((0, 0, Z0 + 0.6), (0, 0, Z0 + 0.62), [(0, 0.02), (1, R - 0.05)], 64)
-    for n, r, o in ((3, 0.95, 0), (10, 2.45, 9), (20, 3.85, 0)):
-        for i in range(n):
-            e = AZ(360 * i / n + o) * r
-            K.mat("dark").lathe(
-                e + up * (Z0 - 2.1),
-                e + up * (Z0 + 0.6),
-                [(0, 0.62), (0.25, 0.57), (0.5, 0.43), (0.66, 0.2), (0.72, 0.16), (0.78, 0.33), (1, 0.33)],
-                16,
-                False,
-            )
+        K.mat("frost").beam(e * (R + 0.14) + up * (Z0 + 0.95), e * (R + 0.14) + up * (Z0 + 1.4), 0.24, 0.2)
+        K.mat("frost").beam(e * R + up * (Z0 + 1.65), e * (R + 0.12) + up * (Z0 + 1.65), 0.05)
+    bulkhead(K)
+    for (n, o, az), number in zip(engine_frames(), SERIALS):
+        top = BULKHEAD_Z - o[2]
+        K.frame(o, az)
+        markings(K, number)
+        if n == 20:  # fixed, with a boot below the fairing
+            K.mat("dark")
+            turned(K, [(2.59, 0.25), (2.6, 0.285), (2.7, 0.29), (2.74, 0.28)], 28)
+        else:  # the inner 13 steer, and hang on longer feed lines
+            actuators(K, top)
+            K.mat("dark")
+            turned(K, [(2.7, 0.15), (2.74, 0.16), (top, 0.16)], 24)
+            K.mat("taupe")
+            turned(K, [(2.74, METHANE_LINE[1]), (top, METHANE_LINE[1])], 16, METHANE_LINE[0])
+        K.frame()
+        if n == 20:
+            fairing(K, az)
     # four chines, symmetric about the middle fin: short pair in front, tall pair on the tower side
     for off, top in ((58.5, 38.3), (156, 46.0)):
         for sign in (-1, 1):
@@ -299,4 +432,6 @@ def build():
         K.mat("dark").beam(AZ(az) * 4.45 + up * ZR, AZ(az) * 4.45 + up * (ZR + 0.16), 0.24, 0.16)
     for turn in (0, 90, -90):
         fin(K, FIN_AZ + turn, 75.85)
-    return K.done()
+    root = K.done()
+    place(root, [(o, az) for _, o, az in engine_frames()])
+    return root
