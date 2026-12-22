@@ -97,6 +97,8 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
     start,
     stop,
     settle,
+    // The page stops calling update() when nothing happens. Call this first when it starts again, or the pause counts as flying time.
+    resume() { last = performance.now(); },
     get active() { return active; },
     get locked() { return document.pointerLockElement === dom; },
     get speed() { return speed; },
