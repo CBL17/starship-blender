@@ -384,7 +384,7 @@ const noiseMap = { value: noiseVolume() };
 const NOISE = `
   uniform highp sampler3D uNoise;
   uniform float uOn;
-  uniform highp sampler2D uTable; flat varying int vRow;
+  uniform highp sampler2D uTable; varying float vRow;
   #define uSize vS1.y
   #define uRoughVary vS1.z
   #define uStreak vS1.w
@@ -404,8 +404,9 @@ const NOISE = `
     return clamp(3.2 * (texture(uNoise, p).r + 0.25 * texture(uNoise, p * 4.13 + 0.37).r - 0.625), -1.0, 1.0);
   }`;
 const WEATHER = `
-  vec4 vS0 = texelFetch(uTable, ivec2(0, vRow), 0), vS1 = texelFetch(uTable, ivec2(1, vRow), 0),   // laid out by surfaceValues()
-       vS2 = texelFetch(uTable, ivec2(2, vRow), 0), vS3 = texelFetch(uTable, ivec2(3, vRow), 0);
+  int row = int(vRow + 0.5);
+  vec4 vS0 = texelFetch(uTable, ivec2(0, row), 0), vS1 = texelFetch(uTable, ivec2(1, row), 0),   // laid out by surfaceValues()
+       vS2 = texelFetch(uTable, ivec2(2, row), 0), vS3 = texelFetch(uTable, ivec2(3, row), 0);
   float roughN = 0.0;
   diffuseColor.rgb = vS0.rgb; metalnessFactor = vS0.w; roughnessFactor = vS1.x;
   if (uOn > 0.5) {
@@ -443,10 +444,12 @@ function weathered(meshes) {
   const m = prepare(new THREE.MeshStandardMaterial());
   m.onBeforeCompile = sh => {
     sh.uniforms.uQuick = quick; sh.uniforms.uOn = varyOn; sh.uniforms.uNoise = noiseMap; sh.uniforms.uTable = { value: table };
-    sh.vertexShader = "attribute float _tone; varying vec3 vWp; varying float vTone; flat varying int vRow;\n"
+    // vRow is the same for a whole mesh, but not "flat": for that, browsers on Apple devices copy the index buffer for every
+    // mesh drawn: 8 GB in all, more than a phone has.
+    sh.vertexShader = "attribute float _tone; varying vec3 vWp; varying float vTone; varying float vRow;\n"
       + sh.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
       vec4 wp = modelMatrix * batchingMatrix * vec4(transformed, 1.0); vWp = vec3(wp.x, -wp.z, wp.y); vTone = _tone;
-      vRow = int(getIndirectIndex(gl_DrawID));`);
+      vRow = float(getIndirectIndex(gl_DrawID));`);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + NOISE)
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + WEATHER);
   };
