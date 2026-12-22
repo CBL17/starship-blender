@@ -119,21 +119,8 @@ def web(names, col):
     }
 
 
-def build(name, col):
-    """The Blender material `name`, made on first use. col: kit.COL"""
-    ma = bpy.data.materials.get(name)
-    if ma:
-        return ma
-    s = SURF.get(name, DEFAULT)
-    base = linear(col[name])
-    ma = bpy.data.materials.new(name)
-    ma.diffuse_color = (*col[name], 1)
-    ma.use_nodes = True
-    nt = ma.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
-    bsdf.inputs["Base Color"].default_value = (*base, 1)
-    bsdf.inputs["Metallic"].default_value = s["metal"]
-    bsdf.inputs["Roughness"].default_value = s["rough"]
+def nodes(nt):
+    """Shorthands to write a node tree as formulas: node(kind, inputs...), math(operation, inputs...)"""
 
     def node(kind, *inputs, **props):
         """Add a node; each input is a constant or another node's output. Returns its first output."""
@@ -149,6 +136,26 @@ def build(name, col):
 
     def math(op, *inputs, clamp=False):
         return node("Math", *inputs, operation=op, use_clamp=clamp)
+
+    return node, math
+
+
+def build(name, col):
+    """The Blender material `name`, made on first use. col: kit.COL"""
+    ma = bpy.data.materials.get(name)
+    if ma:
+        return ma
+    s = SURF.get(name, DEFAULT)
+    base = linear(col[name])
+    ma = bpy.data.materials.new(name)
+    ma.diffuse_color = (*col[name], 1)
+    ma.use_nodes = True
+    nt = ma.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*base, 1)
+    bsdf.inputs["Metallic"].default_value = s["metal"]
+    bsdf.inputs["Roughness"].default_value = s["rough"]
+    node, math = nodes(nt)
 
     def mix(a, b, f):
         """a + (b - a) f for numbers a, b"""

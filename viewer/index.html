@@ -102,15 +102,55 @@ scene.add(sun);
 const f1 = x => Number(x).toFixed(5), v3 = a => `vec3(${a.map(f1).join(", ")})`;   // numbers as GLSL
 
 // sky dome; the same gradient, plus a plain ground below the horizon, lights the shadows and shows in reflections
+// The clouds follow clouds() in scripts/models3/sky.py, with Blender's Perlin noise, so both programs draw the same ones.
+const K = meta.clouds, cosT = Math.cos(K.thin.turn * Math.PI / 180), sinT = Math.sin(K.thin.turn * Math.PI / 180);
+const CLOUDS = `
+  uint rot(uint x, int k) { return (x << k) | (x >> (32 - k)); }
+  float corner(ivec3 i, vec3 f) {   // Perlin gradient at a cell corner; the hash is the final mix of Bob Jenkins' lookup3
+    uvec3 h = uvec3(i) + 0xdeadbf08u; uint a = h.x, b = h.y, c = h.z;
+    c ^= b; c -= rot(b, 14); a ^= c; a -= rot(c, 11); b ^= a; b -= rot(a, 25); c ^= b; c -= rot(b, 16);
+    a ^= c; a -= rot(c, 4); b ^= a; b -= rot(a, 14); c ^= b; c -= rot(b, 24);
+    c &= 15u;
+    float u = c < 8u ? f.x : f.y, v = c < 4u ? f.y : c == 12u || c == 14u ? f.x : f.z;
+    return ((c & 1u) != 0u ? -u : u) + ((c & 2u) != 0u ? -v : v);
+  }
+  float perlin(vec3 p) {
+    ivec3 i = ivec3(floor(p)); vec3 f = fract(p), w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); ivec2 e = ivec2(0, 1);
+    vec4 z = mix(vec4(corner(i, f), corner(i + e.yxx, f - vec3(1, 0, 0)), corner(i + e.xyx, f - vec3(0, 1, 0)), corner(i + e.yyx, f - vec3(1, 1, 0))),
+                 vec4(corner(i + e.xxy, f - vec3(0, 0, 1)), corner(i + e.yxy, f - vec3(1, 0, 1)), corner(i + e.xyy, f - vec3(0, 1, 1)), corner(i + 1, f - 1.0)), w.z);
+    vec2 y = mix(z.xy, z.zw, w.y);
+    return 0.982 * mix(y.x, y.y, w.x);
+  }
+  float noise(vec3 p, int octaves) {   // 4 (noise - 0.5); each octave has 0.6 of the one before
+    float sum = 0.0, amp = 1.0, all = 0.0;
+    for (int i = 0; i < octaves; i++) { sum += amp * perlin(p); all += amp; p *= 2.0; amp *= 0.6; }
+    return 2.0 * sum / all;
+  }
+  void row(inout vec3 col, vec2 level, float el, float base, float height, float cell, float cover, float seed, float alpha) {
+    float h = (el - base) / height, reach = cover - max(h, -7.0 * h);
+    if (reach < -1.5) return;   // too far above or below the row for any cloud: skip the noise
+    float m = noise(vec3(level * ${f1(180 / Math.PI)} / cell, 1.4 * el / cell + seed), 5);
+    col = mix(col, mix(${v3(K.shade)}, ${v3(K.lit)}, smoothstep(0.0, 0.9, h + 0.35 * m)), alpha * smoothstep(0.0, 0.35, m + reach));
+  }
+  vec3 clouds(vec3 col, vec3 d) {   // d: unit view direction, Blender axes
+    if (d.z <= 0.0) return col;
+    float el = degrees(asin(min(d.z, 1.0))); vec2 far = d.xy / (d.z + 0.05), level = normalize(d.xy + 1e-9);
+    float thin = noise(vec3(dot(far, vec2(${f1(cosT)}, ${f1(sinT)})) * ${f1(K.thin.scale[0])}, dot(far, vec2(${f1(-sinT)}, ${f1(cosT)})) * ${f1(K.thin.scale[1])}, ${f1(K.thin.seed)}), 3);
+    col = mix(col, ${v3(K.lit)}, ${f1(K.thin.alpha)} * smoothstep(0.1, 1.3, thin) * smoothstep(1.0, 5.0, el));
+    ${K.rows.map(r => `row(col, level, el, ${[r.base, r.height, r.cell, r.cover, r.seed, r.alpha].map(f1).join(", ")});`).join("\n    ")}
+    return col;
+  }`;
 const skyMat = ground => new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { ground: { value: ground } },
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
     uniform float ground; varying vec3 vDir;
+    ${CLOUDS}
     void main(){
-      float s = normalize(vDir).y;   // sine of the elevation
+      vec3 d = normalize(vDir); float s = d.y;   // sine of the elevation
       vec3 col = ${v3(L.sky[0][1])};
       ${L.sky.slice(1).map(([s, c], i) => `col = mix(col, ${v3(c)}, clamp((s - ${f1(L.sky[i][0])}) / ${f1(s - L.sky[i][0])}, 0., 1.));`).join("\n      ")}
+      col = clouds(col, vec3(d.x, -d.z, d.y));
       col = mix(col, ${v3(L.ground)}, ground * clamp(-s * 10., 0., 1.));
       gl_FragColor = vec4(col, 1.0);
       #include <colorspace_fragment>

@@ -1,7 +1,8 @@
 """Material renders in daylight (EEVEE, the viewer's sun and sky), to judge surfaces; clay.py is for geometry.
 uv run --no-sync python scripts/look.py -- work/scene_w3.blend out_dir view ...
 view = name:frame=N or name:x,y,z,tx,ty,tz,fov
-Frame views line up with the video. LOOK_SIZE=960x540 sets the image size."""
+Frame views line up with the video and have the effects of that frame (effects.py); LOOK_FX=0 leaves them out.
+LOOK_SIZE=960x540 sets the image size."""
 
 import math
 import os
@@ -11,7 +12,9 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "models3"))
-from materials import LIGHT  # noqa: E402 - needs the path above
+import effects  # noqa: E402 - needs the path above
+import sky  # noqa: E402
+from materials import LIGHT  # noqa: E402
 
 a = sys.argv[sys.argv.index("--") + 1 :]
 if a[0].endswith(".blend"):
@@ -31,42 +34,24 @@ to_sun = Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.
 sun.rotation_euler = to_sun.to_track_quat("Z", "Y").to_euler()
 sc.collection.objects.link(sun)
 
-# sky: a ramp over the sine of the elevation; dimmer for everything but the camera
-sc.world.use_nodes = True
-nt = sc.world.node_tree
-xyz = nt.nodes.new("ShaderNodeSeparateXYZ")
-half = nt.nodes.new("ShaderNodeMapRange")
-half.inputs["From Min"].default_value = -1
-ramp = nt.nodes.new("ShaderNodeValToRGB")
-fill = nt.nodes.new("ShaderNodeMapRange")
-fill.inputs["To Min"].default_value = LIGHT["fill"]
-background = nt.nodes["Background"]
-for output, socket in (
-    (nt.nodes.new("ShaderNodeTexCoord").outputs["Generated"], xyz.inputs[0]),
-    (xyz.outputs["Z"], half.inputs[0]),
-    (half.outputs[0], ramp.inputs[0]),
-    (ramp.outputs[0], background.inputs["Color"]),
-    (nt.nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"], fill.inputs[0]),
-    (fill.outputs[0], background.inputs["Strength"]),
-):
-    nt.links.new(output, socket)
-sky = [(-0.1, LIGHT["ground"]), *LIGHT["sky"]]
-stops = ramp.color_ramp.elements
-while len(stops) < len(sky):
-    stops.new(1)
-for stop, (sine, rgb) in zip(stops, sky):
-    stop.position = 0.5 + 0.5 * sine
-    stop.color = (*rgb, 1)
+sky.build(sc.world)
 
 video = sc.camera
+fx = None
+if os.environ.get("LOOK_FX", "1") != "0" and any("frame=" in view for view in a[1:]):
+    fx = bpy.data.objects.get("GRP_effects") or effects.build()
 free = bpy.data.objects.new("look", bpy.data.cameras.new("look"))
 free.data.clip_start, free.data.clip_end = 0.5, 80000
 sc.collection.objects.link(free)
 for view in a[1:]:
     name, spec = view.split(":")
+    for ob in fx.children if fx else ():
+        ob.hide_render = not spec.startswith("frame=")
     if spec.startswith("frame="):
         sc.camera = video
         sc.frame_set(int(spec[6:]))
+        if fx:
+            effects.eevee(sc, light, video.matrix_world.translation.length)
     else:
         v = [float(x) for x in spec.split(",")]
         sc.camera = free
