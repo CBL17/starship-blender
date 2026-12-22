@@ -10,6 +10,12 @@ Sources, in order of trust:
 - ground pictures of 5 November 2026: raised slab, heights along the road, shape of towers, racks and walls
 - RGV flyovers of 17, 18 and 25 Nov 2026 (wQ3-ZPiHuYA 1022 s, krYBoA7eAMc 777 s, 1vtpp_c4-l0 907 and 1020 s):
   storage tanks that still stand, their north ends, the rack along them
+- late 2026 aerial photos from the north, the east and the south-west, three cameras solved together:
+  exchanger groups, racks, pipe routes and heights, tall white tanks, vaporisers, discharge headers, shed.
+  Parts seen from two sides fit within about 0.1 m near the middle of the farm and 0.3 m at its east end.
+Guessed: pipe routes below about 2.5 m, rack levels under 6.2 m, where branches join hidden pipes, heights on
+the north rack more than 84 m east of the first pump, pipe supports, insides of the valve skids, the south
+ends of the vaporiser manifolds, and what the heater tower and the white cabinets are for.
 The camera of the 1230 s still was solved together with the other two; repeated parts agree within about
 3 px in a 2912 px wide frame.
 
@@ -42,6 +48,10 @@ COLOURS = {
     "cladding": (0.62, 0.59, 0.54),
     "buffpanel": (0.52, 0.45, 0.37),
     "shelltan": (0.57, 0.51, 0.44),  # brown exchanger shells
+    "bareline": (0.44, 0.41, 0.37),  # dull stainless of the pump stands and the lines beside them
+    "flangegrey": (0.53, 0.53, 0.52),
+    "shedgrey": (0.45, 0.44, 0.43),
+    "unitgrey": (0.56, 0.56, 0.55),
     "weathered": (0.62, 0.58, 0.53),  # bare stainless headers, paler than "taupe"
 }
 COL.update(COLOURS)
@@ -144,7 +154,7 @@ def actuated_valve(K, c, d, r, length=2.3, ra=0.2, side=0.42, up=0.5, back=False
     """Butterfly valve at c on a pipe along d; its red pneumatic drive lies beside or above the pipe."""
     c, d = V(*c), unit(V(*d))
     s = V(d[1], -d[0], 0)
-    K.mat("steel").tube(c - d * 0.2, c + d * 0.2, r * 1.3, 18)
+    K.mat("flangegrey").tube(c - d * 0.2, c + d * 0.2, r * 1.3, 18)
     for t in (-0.27, 0.27):
         K.tube(c + d * (t - 0.05), c + d * (t + 0.05), r * 1.6, 20)
         K.bolts(c + d * t, d, r * 1.42, max(8, 2 * round(r * 24)), 0.07)
@@ -267,13 +277,13 @@ def big_motor(K, x, z0, z1, light):
 def slim_motor(K, x, z0, z1):
     """Thin black motor of the south row."""
     r = 0.4
-    K.mat("steel")
+    K.mat("flangegrey")
     for z in (Z_HIGH + 0.85, z0 - 0.14):
         K.tube((x, 0, z - 0.07), (x, 0, z + 0.07), 0.49, 20)
         K.bolts((x, 0, z), (0, 0, 1), 0.44, 12, 0.08)
     prof = [(0, 0.86), (0.03, 1), (0.7, 1), (0.7, 1.04), (0.73, 1.04), (0.73, 1), (0.95, 0.99), (1, 0.93)]
     K.mat("black").lathe((x, 0, z0), (x, 0, z1), [(u, r * v) for u, v in prof], 24)
-    K.mat("steel").tube((x, 0, z1), (x, 0, z1 + 0.05), r * 0.88, 20)
+    K.mat("flangegrey").tube((x, 0, z1), (x, 0, z1 + 0.05), r * 0.88, 20)
     K.tube((x, 0, z1 + 0.05), (x, 0, z1 + 0.13), 0.07, 10)
     K.mat("dark").cbox((x + 0.25, -r - 0.14, z0 + 0.95), (0.5, 0.34, 0.9))
     K.pipe([(x + 0.25, -r - 0.14, z0 + 0.6), (x + 0.25, -r - 0.14, Z_HIGH)], 0.05, 10)
@@ -296,17 +306,17 @@ def pump_unit(K, x, big, cold, light=False):
     big: wide grey motors (north row); the south row has thin black ones. cold: frosted in the video.
     Places along y and heights were read off three units of the 30 November still and, for the strainer, also
     off the April 2026 aerial; the pipe is taken as 20 inch."""
-    line = "frost" if cold else "steel"
+    line = "frost" if cold else "bareline"
     zs, zd = Z_SUCTION, Z_DISCHARGE
     # suction: long elbow standing on the low deck, actuated valve, strainer, S-bend up to the pump
     K.mat("concL").box((x - 0.6, 7.95, Z_LOW), (x + 0.6, 9.1, Z_LOW + 0.03))
     K.mat("taupe")
     swept(K, [(x, 8.5, Z_LOW), (x, 8.5, zs), (x, 5.5, zs)], 0.254, 0.8, 16, 8)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (x, 8.5, Z_LOW + 0.04), (x, 8.5, Z_LOW + 0.2), 0.254, 20)
     actuated_valve(K, (x, 6.95, zs), (0, -1, 0), 0.254, 2.4, 0.21, 0, 1.28)
     flange(K, (x, 6.22, zs), (x, 6.06, zs), 0.254, 20)
-    K.mat("steel").lathe(
+    K.mat("flangegrey").lathe(
         (x, 5.45, Z_LOW + 0.06), (x, 5.45, zs + 0.36), [(0, 0.3), (0.06, 0.44), (1, 0.44)], 24
     )
     for z in (zs + 0.36, zs + 0.48):
@@ -320,11 +330,11 @@ def pump_unit(K, x, big, cold, light=False):
         K.tube((x, y, Z_LOW), (x, y, zs - 0.24), 0.045, 10)
     K.mat("taupe")
     swept(K, [(x, 5.1, zs), (x, 3.65, zs), (x, 3.65, zd), (x, 0.4, zd)], 0.254, 0.78, 16, 8)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (x, 4.72, zs), (x, 4.52, zs), 0.254, 20)
     flange(K, (x, 1.05, zd), (x, 0.85, zd), 0.254, 20)
     K.mat("black").tube((x, 3.65, 5.98), (x, 3.65, 6.24), 0.3, 18)
-    K.mat("steel").ibeam((x - 0.55, 2.42, zd + 0.36), (x + 0.55, 2.42, zd + 0.36), 0.16, 0.18)
+    K.mat("flangegrey").ibeam((x - 0.55, 2.42, zd + 0.36), (x + 0.55, 2.42, zd + 0.36), 0.16, 0.18)
     K.mat("black")
     for a in (-0.42, 0.42):
         K.beam((x + a, 2.3, Z_HIGH), (x + a, 2.42, zd + 0.3), 0.09)
@@ -335,11 +345,11 @@ def pump_unit(K, x, big, cold, light=False):
     if big:
         K.mat(line).tube((x, 0, Z_HIGH + 0.12), (x, 0, 7.36), 0.54, 24)
         K.tube((x, 0, Z_HIGH + 0.12), (x, 0, Z_HIGH + 0.24), 0.74, 24)
-        K.mat("steel").bolts((x, 0, Z_HIGH + 0.2), (0, 0, 1), 0.66, 16, 0.07, 0.06)
+        K.mat("flangegrey").bolts((x, 0, Z_HIGH + 0.2), (0, 0, 1), 0.66, 16, 0.07, 0.06)
         big_motor(K, x, 8.55, 11.3, light)
     else:
         K.mat(line).tube((x, 0, Z_HIGH + 0.12), (x, 0, 8.4), 0.36, 20)
-        K.mat("steel").tube((x, 0, Z_HIGH + 0.12), (x, 0, Z_HIGH + 0.24), 0.5, 20)
+        K.mat("flangegrey").tube((x, 0, Z_HIGH + 0.12), (x, 0, Z_HIGH + 0.24), 0.5, 20)
         K.bolts((x, 0, Z_HIGH + 0.2), (0, 0, 1), 0.44, 12, 0.07)
         slim_motor(K, x, 8.5, 11.12)
     # discharge: actuated valve, spool, check valve with a bolted cover, tee into the header
@@ -347,7 +357,7 @@ def pump_unit(K, x, big, cold, light=False):
     K.tube((x, -3.4, zd), (x, -5.0, zd), 0.31, 18)
     flange(K, (x, -0.68, zd), (x, -0.86, zd), 0.24, 18)
     actuated_valve(K, (x, -1.75, zd), (0, 1, 0), 0.24, 1.6, 0.16, 0, 0.82)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (x, -3.08, zd), (x, -3.28, zd), 0.25, 18)
     flange(K, (x, -5.08, zd), (x, -5.26, zd), 0.25, 18)
     K.tube((x, -5.74, zd - 0.42), (x, -5.74, zd + 0.3), 0.36, 20)
@@ -355,7 +365,7 @@ def pump_unit(K, x, big, cold, light=False):
     K.bolts((x, -5.74, zd + 0.4), (0, 0, 1), 0.4, 20, 0.05, 0.06)
     K.beam((x - 0.16, -5.74, zd + 0.46), (x + 0.16, -5.74, zd + 0.46), 0.05, 0.08)
     flange(K, (x, -6.16, zd), (x, -6.32, zd), 0.24, 18)
-    K.mat("black").tube((x, -6.3, zd), (x, -6.9, zd), 0.25, 18)
+    K.mat("black").tube((x, -6.3, zd), (x, -6.9 if x > 14 else -7.6, zd), 0.25, 18)
     K.mat(line).pipe(
         [(x + 0.5, -0.9, zd), (x + 0.62, -1.3, zd), (x + 0.62, -5.0, zd), (x + 0.2, -5.4, zd)], 0.09, 10
     )
@@ -405,8 +415,7 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
         K.mat("black").rail([(a, d, Z_LOW), (a, c, Z_LOW), (b, c, Z_LOW), (b, d, Z_LOW)], 1.1, 0.03, 1.3)
         K.mat("steelD").stair(((a + b) / 2, c + 0.1, PAD), ((a + b) / 2, d - 0.05, Z_LOW), b - a - 0.1)
     deck(K, -1.4, xe, -2.1, 2.3, Z_HIGH)
-    deck(K, -2.1, mid, -7.75, -2.1, Z_HIGH)
-    deck(K, mid, xe, -8.5, -2.1, Z_HIGH)
+    deck(K, -2.1, xe, -8.5, -2.1, Z_HIGH, holes=[(13.8, 14.6, -8.15, -7.25), (17.85, 18.65, -8.4, -7.55)])
     K.mat("black")
     K.rail([(-1.7, 2.6, Z_LOW), (-1.7, 10.15, Z_LOW), (xe, 10.15, Z_LOW), (xe, 2.6, Z_LOW)], 1.1, 0.03, 2)
     K.rail(
@@ -416,21 +425,49 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
         2,
     )
     K.rail(
-        [(-2.05, -2.1, Z_HIGH), (-2.05, -7.7, Z_HIGH), (mid, -7.7, Z_HIGH), (mid, -8.45, Z_HIGH)],
+        [(-2.05, -2.1, Z_HIGH), (-2.05, -8.45, Z_HIGH), (xe, -8.45, Z_HIGH), (xe, 2.25, Z_HIGH)],
         1.1,
-        0.03,
+        0.025,
         2,
     )
-    K.rail([(mid, -8.45, Z_HIGH), (xe, -8.45, Z_HIGH), (xe, 2.25, Z_HIGH)], 1.1, 0.03, 2)
-    # discharge headers: the west one steps outside the east one, which starts with a blind flange
-    zh = Z_DISCHARGE
-    west = [(-1.3, -7.2, zh), (13.7, -7.2, zh), (16.6, -8.0, zh), (stop, -8.0, zh)]
-    tees = [i * pitch for i in range(n)]
-    header(K, west, 0.3, [x for x in tees if x < mid])
-    header(K, [(14.75, -6.9, zh), (stop, -6.9, zh)], 0.3, [x for x in tees if x > mid])
-    K.mat("steel")
-    blind(K, (-1.36, -7.2, zh), (-1, 0, 0), 0.3)
-    blind(K, (14.7, -6.9, zh), (-1, 0, 0), 0.3)
+    # discharge headers: the outer one dips through the deck in the middle of the row, passes under the blind
+    # end of the inner one and comes up again; aerial photos of late 2026 from the south-west and the east
+    zh, low = Z_DISCHARGE, 3.3
+    down, rise = 14.2, 18.25
+    tees = [i * pitch + 0.6 for i in range(n)]
+    header(K, [(-1.3, -7.7, zh), (down - 0.75, -7.7, zh)], 0.3, [x for x in tees if x < down - 1])
+    header(K, [(rise + 1.35, -8.0, zh), (stop, -8.0, zh)], 0.3)
+    header(K, [(15.0, -6.9, zh), (stop, -6.9, zh)], 0.3, [x for x in tees if x > mid])
+    K.mat("weathered")
+    swept(K, [(down - 0.85, -7.7, zh), (down, -7.7, zh), (down, -7.7, 6.05)], 0.31, 0.75, 22, 10)
+    swept(K, [(rise, -8.0, 6.05), (rise, -8.0, zh), (rise + 1.0, -8.0, zh)], 0.31, 0.75, 22, 10)
+    swept(K, [(down, -7.7, 4.3), (down, -7.7, low), (down + 1.0, -7.77, low)], 0.31, 0.75, 22, 10)
+    swept(K, [(rise - 1.0, -7.93, low), (rise, -8.0, low), (rise, -8.0, 4.7)], 0.31, 0.75, 22, 10)
+    K.mat("black")
+    K.tube((down, -7.7, 6.1), (down, -7.7, 4.25), 0.3, 22)
+    K.tube((rise, -8.0, 6.1), (rise, -8.0, 4.65), 0.3, 22)
+    K.tube((down + 0.9, -7.76, low), (rise - 0.9, -7.94, low), 0.3, 22)
+    K.mat("weathered").tube((16.1, -7.81, low), (17.0, -7.88, low), 0.32, 22)
+    K.mat("flangegrey")
+    flange(K, (rise + 1.1, -8.0, zh), (rise + 1.3, -8.0, zh), 0.3, 22)
+    # pipe stands under the headers, one beside every collar
+    for x in np.arange(-0.5, stop - 0.5, pitch / 2):
+        for y in (-7.7 if x < down - 0.8 else -8.0, -6.9):
+            if (y == -6.9 and x < 15.2) or (y != -6.9 and down - 0.8 < x < rise + 0.7):
+                continue
+            K.mat("flangegrey").tube((x, y, Z_HIGH), (x, y, zh - 0.36), 0.055, 12)
+            K.cbox((x, y, Z_HIGH + 0.015), (0.3, 0.26, 0.03))
+            K.cbox((x, y, zh - 0.34), (0.2, 0.42, 0.04))
+            K.pipe(
+                [(x, y - 0.32, zh - 0.32)]
+                + [(x, y - 0.32 * math.cos(a), zh + 0.32 * math.sin(a)) for a in np.linspace(0, math.pi, 9)]
+                + [(x, y + 0.32, zh - 0.32)],
+                0.014,
+                6,
+            )
+    K.mat("flangegrey")
+    blind(K, (-1.36, -7.7, zh), (-1, 0, 0), 0.3)
+    blind(K, (14.95, -6.9, zh), (-1, 0, 0), 0.3)
     for y in (-8.0, -6.9):
         flange(K, (stop - 0.02, y, zh), (stop + 0.16, y, zh), 0.3, 20)
     K.mat("black")
@@ -440,20 +477,26 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
         # trestle under the discharge deck: pairs of legs with X bracing, straight from the 1230 s still
         a, b = x - 1.37, x + 0.75
         K.mat("black")
-        ys = (1.35, -0.75, -2.5, -7.5)
+        ys = (1.35, -0.75, -2.5, -8.2)
         top = Z_HIGH - 0.45
         for u in (a, b):
             for y in ys:
-                K.beam((u, y, PAD), (u, y, top), 0.26 if y < 0 else 0.32)
-                K.cbox((u, y, PAD + 0.04), (0.5, 0.5, 0.08))
-        for y in (1.35, -7.5):
-            cross(K, (a, y), (b, y), PAD + 0.3, top - 0.2, 0.13)
+                K.beam((u, y, PAD), (u, y, top), 0.2 if y < 0 else 0.32)
+                K.cbox(
+                    (u, y, PAD + (0.52 if y == ys[-1] else 0.04)),
+                    (0.34, 0.34, 0.06) if y == ys[-1] else (0.42, 0.42, 0.06),
+                )
+        for y in (1.35, -8.2):
+            cross(K, (a, y), (b, y), PAD + 0.55, top - 0.2, 0.09)
             K.beam((a, y, 3.75), (b, y, 3.75), 0.13)
-        cross(K, (a, -2.5), (a, -7.5), PAD + 0.3, top - 0.2, 0.13)
+        cross(K, (a, -2.5), (a, -8.2), PAD + 0.3, top - 0.2, 0.13)
         cross(K, (a, 1.35), (a, -0.75), PAD + 0.3, top - 0.2, 0.14)
-        K.beam((a, -2.5, 3.75), (a, -7.5, 3.75), 0.13)
+        K.beam((a, -2.5, 3.75), (a, -8.2, 3.75), 0.13)
         if i < n - 1:
-            cross(K, (b, -7.5), (b + pitch - 2.12, -7.5), PAD + 0.3, top - 0.2, 0.1)
+            K.beam((b + 0.1, ys[-1], top - 0.2), (b + pitch - 2.25, ys[-1], PAD + 0.6), 0.12)
+        K.mat("concL")
+        for u in (a, b):
+            K.box((u - 0.22, ys[-1] - 0.22, PAD), (u + 0.22, ys[-1] + 0.22, PAD + 0.49))
         # low deck: a braced steel frame under each pump, seen before the pipes went in (delivery picture of
         # 2025): posts 1.8 m apart, one diagonal in each frame and one the other way between two frames
         K.mat("black")
@@ -468,11 +511,11 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
         for u in (x - 0.9, x + 0.9):
             K.ibeam((u, 9.9, PAD + 0.32), (u, 5.6, PAD + 0.32), 0.16, 0.2)
         # suction branch: long elbow under the deck, flanges, straight to the header
-        K.mat("steel")
+        K.mat("flangegrey")
         swept(K, [(x, 8.5, Z_LOW), (x, 8.5, 2.4), (x, 2.6, 2.4)], 0.254, 1.15, 16, 8)
         flange(K, (x, 8.5, Z_LOW - 0.3), (x, 8.5, Z_LOW - 0.12), 0.254, 18)
         flange(K, (x, 7.0, 2.4), (x, 6.82, 2.4), 0.254, 18)
-    K.mat("steel")
+    K.mat("flangegrey")
     # suction headers, blind ends seen at the west end
     for i, (y, z, r) in enumerate(((2.1, 2.2, 0.36), (3.4, 3.1, 0.3))):
         end = xe + (0 if i < joined else 1.2)
@@ -483,6 +526,32 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
         else:
             blind(K, (end + 0.05, y, z), (1, 0, 0), r)
     K.frame(*PLAN)
+
+
+def cabinet_stand(K, x, y):
+    """Five white cabinets side by side on a low stand south of the south row, with a grey panel beside them.
+
+    Place, number and size: late 2026 aerial photo from the south-west. Their purpose is not known."""
+    K.mat("steelD")
+    for u in np.linspace(0, 1.95, 5):
+        for v in (0, 0.42):
+            K.beam((x + u, y + v, PAD), (x + u, y + v, 1.95), 0.05)
+    for v in (0, 0.42):
+        for z in (1.4, 1.95):
+            K.beam((x - 0.06, y + v, z), (x + 2.01, y + v, z), 0.05)
+    for i in range(5):
+        a = x + 0.01 + 0.39 * i
+        K.mat("white").box((a, y - 0.02, 1.98), (a + 0.37, y + 0.44, 2.82))
+        K.box((a - 0.01, y - 0.05, 2.82), (a + 0.38, y + 0.47, 2.85))
+        K.box((a + 0.02, y - 0.04, 2.01), (a + 0.35, y - 0.02, 2.79))
+        K.mat("steelD").cbox((a + 0.32, y - 0.055, 2.4), (0.025, 0.03, 0.12))
+        for u in (0.1, 0.25):
+            K.pipe([(a + u, y + 0.2, 1.98), (a + u, y + 0.2, 1.5), (a + u, y + 0.34, 1.42)], 0.022, 8)
+    K.pipe([(x, y + 0.34, 1.42), (x + 1.95, y + 0.34, 1.42), (x + 1.95, y + 0.34, PAD)], 0.04, 8)
+    c = x + 2.45
+    for u in (-0.2, 0.2):
+        K.beam((c + u, y + 0.1, PAD), (c + u, y + 0.1, 2.6), 0.05)
+    K.mat("grey").box((c - 0.3, y - 0.02, 1.95), (c + 0.3, y + 0.07, 2.65))
 
 
 def saddle(K, c, r, wide=0.3):
@@ -522,7 +591,7 @@ def clad_vessel(K, x, y0, y1, z, r, seams, nozzles, top, mat="cladding"):
     for y in nozzles:
         K.mat(mat).lathe((x, y, z + r - 0.08), (x, y, z + r + 0.09), [(0, 0.36), (0.6, 0.34), (1, 0.27)], 20)
         K.mat("weathered").lathe((x, y, z + r), (x, y, top), [(0, 0.22), (0.5, 0.22), (1, 0.27)], 18)
-        K.mat("steel")
+        K.mat("flangegrey")
         flange(K, (x, y, z + r + 0.13), (x, y, z + r + 0.31), 0.22, 18)
 
 
@@ -620,13 +689,13 @@ def tube_bank(K, first, y0, y1, nozzles, ends):
             K.mat("weathered").lathe(
                 (x, y, z + r - 0.05), (x, y, zh - 0.1), [(0, 0.13), (0.4, 0.13), (1, 0.17)], 14
             )
-            K.mat("steel")
+            K.mat("flangegrey")
             flange(K, (x, y, z + r + 0.1), (x, y, z + r + 0.24), 0.14, 16)
         blind_y, open_y = ends
         s = 1 if blind_y > open_y else -1
         K.mat("weathered").tube((x, blind_y, zh), (x, open_y, zh), 0.23, 20)
         blind(K, (x, blind_y + s * 0.08, zh), (0, s, 0), 0.23)
-        K.mat("steel")
+        K.mat("flangegrey")
         flange(K, (x, open_y - s * 0.09, zh), (x, open_y + s * 0.09, zh), 0.23, 20)
 
 
@@ -658,7 +727,7 @@ def exchanger_banks(K):
     K.mat("weathered")
     swept(K, [(55.75, y, z), (46.9, y, z), (46.9, y, 4.4), (46.9, 6.5, 4.4)], 0.2, 0.62, 20, 8)
     blind(K, (55.85, y, z), (1, 0, 0), 0.2)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (48.2, y, z), (48.36, y, z), 0.2, 18)
     flange(K, (46.9, 1.4, 4.4), (46.9, 1.56, 4.4), 0.2, 18)
     for x in (47.7, 51.9, 55.4):
@@ -715,7 +784,7 @@ def north_vessels(K):
     K.mat("weathered")
     blind(K, (XA, 25.2, z), (0, 1, 0), r)
     blind(K, (XB, 25.3, z), (0, 1, 0), r)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (41.15, 16.2, z), (40.95, 16.2, z), r, 24)
     flange(K, (39.75, 14.9, z), (39.55, 14.9, z), r, 24)
     flange(K, (55.65, 14.9, z), (55.45, 14.9, z), r, 24)
@@ -756,7 +825,7 @@ def north_vessels(K):
         ((0, 1.9), (0, 3.1), (0, 11.2)),
     )
     open_stack(K, (39.08, 20.55), 0.35, z - 0.35, 9.75)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (39.08, 26.2, z), (39.08, 26.4, z), 0.35, 22)
     flange(K, (39.08, 34.0, z), (39.08, 34.2, z), 0.35, 22)
     flange(K, (44.4, 35.5, 7.65), (44.6, 35.5, 7.65), 0.35, 22)
@@ -783,7 +852,7 @@ def north_vessels(K):
     K.mat("weathered")
     swept(K, small, 0.09, 0.25, 12, 6)
     swept(K, [(40.95, 31.6, 8.32), (41.9, 31.6, 8.32), (41.9, 31.6, PAD)], 0.08, 0.22, 12, 6)
-    K.mat("steel")
+    K.mat("flangegrey")
     for y in (18.7, 19.3, 20.3, 20.9):
         flange(K, (40.95, y - 0.05, 7.3), (40.95, y + 0.05, 7.3), 0.09, 12)
     flange(K, (40.95, 26.7, 8.32), (40.95, 26.8, 8.32), 0.09, 12)
@@ -895,7 +964,7 @@ def exchanger_lines(K):
             # bright clad bends from the heads, black jackets on the straight run between them
             for y, tip, e in ((south, 16.6, -1), (north, 25.8, 1)):
                 clad_run(K, [(x, tip, z), (x, y, z), (run, y, z), (run, y - e * 1.5, z)], 0.25, 0.72)
-                K.mat("steel")
+                K.mat("flangegrey")
                 f = tip + e * 0.75
                 flange(K, (x, f, z), (x, f + e * 0.16, z), 0.22, 18)
                 flange(K, (run, y - e * 1.4, z), (run, y - e * 1.56, z), 0.25, 18)
@@ -912,7 +981,7 @@ def exchanger_lines(K):
         a = x + s * 2.9
         clad_run(K, [(x + s * 1.3, 21.2, 4.95), (a, 21.2, 4.95), (a, 19.9, 4.95)], 0.25, 0.75)
         black_run(K, [(a, 20.0, 4.95), (a, 17.7, 4.95), (a, 17.7, PAD)], 0.23, 0.5, first=0.5)
-        K.mat("steel")
+        K.mat("flangegrey")
         flange(K, (x + s * 1.55, 21.2, 4.95), (x + s * 1.71, 21.2, 4.95), 0.25, 18)
     # tees on the upper runs and their branches, which cross above the valve lines and dive to the ground
     for x, y, s, pts in (
@@ -922,10 +991,10 @@ def exchanger_lines(K):
         z = 5.12
         r = 0.25
         K.mat("weathered").tube((x, y - 0.45, z), (x, y + 0.45, z), 0.31, 20)
-        K.mat("steel")
+        K.mat("flangegrey")
         flange(K, (x, y - 0.62, z), (x, y - 0.45, z), 0.3, 20)
         clad_run(K, [(x + s * 0.2, y, z), *pts], r, 0.85)
-        K.mat("steel")
+        K.mat("flangegrey")
         flange(K, (x + s * 0.5, y, z), (x + s * 0.66, y, z), r, 18)
         q = V(*pts[0]) + (V(*pts[1]) - V(*pts[0])) * 0.86
         d = unit(V(*pts[1]) - V(*pts[0]))
@@ -934,13 +1003,13 @@ def exchanger_lines(K):
     for x, y, s, lane, zl in ((XA + 3.7, 20.3, 1, 48.45, 4.2), (XB - 3.7, 20.6, -1, 52.0, 4.1)):
         K.mat("weathered").tube((x, y - 0.4, 4.12), (x, y + 0.4, 4.12), 0.31, 20)
         clad_run(K, [(x + s * 0.2, y, 4.12), (lane, y, zl), (lane, 24.3, zl)], 0.23, 0.7)
-        K.mat("steel")
+        K.mat("flangegrey")
         flange(K, (x + s * 0.5, y, 4.13), (x + s * 0.66, y, 4.14), 0.23, 18)
         actuated_valve(K, (lane, 25.0, zl), (0, 1, 0), 0.2, 1.2, 0.16, 0.1, 0.6)
         clad_run(
             K, [(lane, 24.2, zl), (lane, 26.8, zl), (lane, 27.3, zl - 0.6), (lane, 27.3, PAD)], 0.19, 0.4
         )
-        K.mat("steel")
+        K.mat("flangegrey")
         for v in (24.2, 25.95):
             flange(K, (lane, v - 0.08, zl), (lane, v + 0.08, zl), 0.2, 16)
         t_post(K, lane, 22.6, zl - 0.23, 0.6)
@@ -955,7 +1024,7 @@ def exchanger_lines(K):
     K.mat("weathered").tube((49.3, 24.2, z), (49.3, 28.2, z), 0.25, 20)
     K.tube((49.3, 26.9, z), (48.6, 27.3, z), 0.19, 16)
     blind(K, (49.3, 24.05, z), (0, -1, 0), 0.25)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (49.3, 27.75, z), (49.3, 27.93, z), 0.25, 18)
     clad_run(K, [(49.3, 28.1, z), (49.3, 29.1, z), (48.6, 29.1, z), (48.6, 29.1, 4.3)], 0.25, 0.4)
     for y in (24.9, 27.2):
@@ -982,11 +1051,11 @@ def booster_exchanger(K, o, yaw):
     clad_vessel(
         K, x, -2.9, 6.1, z, 1.35, (-0.45, 1.84, 3.95), (-1.13, 0.09, 1.34, 3.85), Z_HEAD - 0.25, "shelltan"
     )
-    K.mat("shelltan").tube(
-        (x + 0.75, 2.35, 4.2), (x + 1.75, 2.35, 3.75), 0.3, 20
-    )  # manway, low on the east side
-    d = unit(V(1.0, 0, -0.45))
-    blind(K, V(x + 1.75, 2.35, 3.75) + d * 0.1, d, 0.3)
+    # manway: level, at half height of the east side
+    K.mat("shelltan").tube((x + 1.2, 2.25, z), (x + 1.66, 2.25, z), 0.25, 20)
+    K.mat("flangegrey")
+    blind(K, (x + 1.7, 2.25, z), (1, 0, 0), 0.245)
+    K.beam((x + 1.86, 2.1, z + 0.18), (x + 1.86, 2.4, z - 0.18), 0.03)
     # header: north over the vessel, west, straight down to the manifold
     r = 0.29
     big_header(
@@ -998,7 +1067,7 @@ def booster_exchanger(K, o, yaw):
     )
     K.mat("weathered")
     blind(K, (x, -2.05, Z_HEAD), (0, -1, 0), r)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (41.25, 5.45, Z_HEAD), (41.05, 5.45, Z_HEAD), r, 22)
     K.tube((41.15, 5.45, Z_HEAD + r), (41.15, 5.45, Z_HEAD + r + 0.35), 0.05, 10)
     # manifold: two lines side by side; the header feeds one, an open riser stands at the end of the other
@@ -1020,7 +1089,7 @@ def booster_exchanger(K, o, yaw):
     open_stack(K, (37.8, yn), 0.36, 5.4, 7.1)
     K.mat("weathered").lathe((37.8, yn, 5.1), (37.8, yn, 5.42), [(0, 0.3), (1, 0.36)], 24)
     for y in (ys, yn):
-        K.mat("steel")
+        K.mat("flangegrey")
         for u in (36.55, 32.5):
             flange(K, (u, y, zm), (u + 0.2, y, zm), 0.3, 22)
         for u in (36.0, 33.4):
@@ -1031,7 +1100,7 @@ def booster_exchanger(K, o, yaw):
             K.mat("weathered").tube((u, y, zm + 0.2), (u, y, zm + 0.62), 0.16, 16)
             blind(K, (u, y, zm + 0.7), (0, 0, 1), 0.16)
     K.mat("weathered").tube((33.0, ys, zm), (33.0, yn, zm), 0.24, 20)  # crossover
-    K.mat("steel")
+    K.mat("flangegrey")
     for y in (ys + 0.55, yn - 0.55):
         flange(K, (33.0, y - 0.08, zm), (33.0, y + 0.08, zm), 0.24, 20)
     for u in (34.7, 35.8):  # small control valves with their tubing between the lines
@@ -1054,13 +1123,13 @@ def booster_exchanger(K, o, yaw):
         for y, tip, e in ((south, -2.5, -1), (north, 5.7, 1)):
             K.mat("weathered")
             swept(K, [(x, tip, zl), (x, y, zl), (run, y, zl), (run, y - e * 1.4, zl)], 0.22, 0.62, 20, 8)
-            K.mat("steel")
+            K.mat("flangegrey")
             f = tip + e * 0.62
             flange(K, (x, f, zl), (x, f + e * 0.15, zl), 0.21, 18)
         K.mat("weathered").tube((run, south + 1.3, zl), (run, north - 1.3, zl), 0.25, 20)
         for y in (-1.95, 2.5, 3.6):
             weld(K, (run, y, zl), (0, 1, 0), 0.25)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (run, 4.45, 5.25), (run, 4.6, 5.25), 0.25, 20)
     for y in (-2.3, 1.6, 4.9):
         K.mat("black")
@@ -1076,7 +1145,7 @@ def booster_exchanger(K, o, yaw):
         0.26,
         0.7,
     )
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (38.75, 3.03, 5.45), (38.6, 3.04, 5.52), 0.26, 18)
     # small two-valve skid north of the shell
     valve_pair(K, (42.35, 8.9))
@@ -1090,7 +1159,7 @@ def booster_exchanger(K, o, yaw):
         20,
         8,
     )
-    K.mat("steel")
+    K.mat("flangegrey")
     for y in (-4.6, 5.9):
         flange(K, (45.03, y, 3.93), (45.03, y + 0.15, 3.93), 0.18, 18)
     for y in (-3.6, 1.0, 5.2):
@@ -1102,7 +1171,7 @@ def valve_pair(K, o):
     x, y = o
     K.mat("black").box((x - 2.2, y - 1.3, PAD + 0.1), (x + 2.2, y + 1.3, PAD + 0.35))
     for k in (-0.55, 0.55):
-        K.mat("steel").pipe(
+        K.mat("weathered").pipe(
             [
                 (x - 1.8, y + k, PAD + 0.4),
                 (x - 1.8, y + k, 2.9),
@@ -1119,7 +1188,7 @@ def hand_valve(K, c, d, r):
     """Gate valve with bolted bonnet, yoke and handwheel at c on a pipe along d."""
     c, d = V(*c), unit(V(*d))
     up = V(0, 0, 1)
-    K.mat("steel").tube(c - d * r * 1.1, c + d * r * 1.1, r * 1.25, 12)
+    K.mat("flangegrey").tube(c - d * r * 1.1, c + d * r * 1.1, r * 1.25, 12)
     for s in (-1, 1):
         K.tube(c + d * s * r * 1.1, c + d * s * (r * 1.1 + 0.1), r * 1.7, 12)
     K.tube(c, c + up * r * 2.4, r * 0.8, 10)
@@ -1154,7 +1223,7 @@ def skid_base(K, x0, x1, y0, y1):
 
 def basket_strainer(K, x, y, z0, z1):
     """Upright strainer with a wide bolted lid, on three legs."""
-    K.mat("steel").lathe(
+    K.mat("flangegrey").lathe(
         (x, y, z0), (x, y, z1), [(0, 0.2), (0.12, 0.5), (0.86, 0.5), (0.86, 0.72), (1, 0.72)], 20
     )
     K.tube((x, y, z1), (x, y, z1 + 0.22), 0.14, 10)
@@ -1188,7 +1257,7 @@ def valve_train(K, x0, west, y_supply):
     swept(
         K, [(xr + 1.4, y_supply, z), (xr, y_supply, z), (xr, -17.9, z), (xr, -17.9, 5.2)], 0.33, 0.95, 18, 8
     )
-    K.mat("steel")
+    K.mat("weathered")
     K.lathe((xr, -17.9, 5.2), (xr, -17.9, 4.6), [(0, 0.33), (1, 0.27)], 16, False)
     K.pipe([(xr, -17.9, 4.6), (xr, -17.9, 3.4), (x0, -17.9, 3.4), (x0, -15.5, 3.4)], 0.27, 12, 1.6)
     flange(K, (xr, -17.9, 4.3), (xr, -17.9, 4.08), 0.27)
@@ -1197,24 +1266,24 @@ def valve_train(K, x0, west, y_supply):
     # valve B, then the outer line round the north side
     xb = x0 - 0.55
     turn = [(west, -12.4, zm), (west, -13.6, zm), (west, -13.6, PAD)]
-    K.mat("steel").pipe([(x0 - 0.3, -16.0, zm), (xb, -16.0, zm), (xb, -12.4, zm), *turn], 0.27, 12, 1.8)
+    K.mat("weathered").pipe([(x0 - 0.3, -16.0, zm), (xb, -16.0, zm), (xb, -12.4, zm), *turn], 0.27, 12, 1.8)
     for y in (-15.7, -13.3):
         flange(K, (xb, y, zm), (xb, y + 0.22, zm), 0.27)
     actuated_valve(K, (xb, -14.5, zm), (0, -1, 0), 0.27, 2.1, 0.2, 0.4, 0.6)
     for x in np.arange(x0 - 3.2, west + 0.8, -3.1):
-        K.mat("steel")
+        K.mat("weathered")
         flange(K, (x - 0.8, -12.4, zm), (x - 1.02, -12.4, zm), 0.27)
         K.mat("black").beam((x, -12.4, PAD), (x, -12.4, zm - 0.27), 0.14)
         K.cbox((x, -12.4, PAD + 0.05), (0.42, 0.42, 0.1))
     # orange ball valve on the outer line, with its tubing
-    K.mat("steel").tube((x0 - 5.7, -12.4, zm), (x0 - 6.3, -12.4, zm), 0.36, 14)
+    K.mat("weathered").tube((x0 - 5.7, -12.4, zm), (x0 - 6.3, -12.4, zm), 0.36, 14)
     K.mat("steelD").tube((x0 - 6.0, -12.4, zm + 0.3), (x0 - 6.0, -12.4, zm + 0.6), 0.1, 8)
     K.mat("orange").tube((x0 - 6.28, -12.5, zm + 0.75), (x0 - 5.72, -12.5, zm + 0.75), 0.24, 12)
     K.lathe((x0 - 6.0, -12.5, zm + 0.85), (x0 - 6.0, -12.5, zm + 1.2), [(0, 0.22), (0.6, 0.2), (1, 0.05)], 12)
     # black supply line: drop, low header with two hand valves
     x1 = x0 - 2.05
     jacketed(K, [(x0 + 0.5, -21.0, 6.22), (x0 + 0.5, -18.5, 6.22), (x0 + 0.5, -18.5, zl + 0.3)], 0.27, 1.6)
-    K.mat("steel").pipe(
+    K.mat("weathered").pipe(
         [(x0 + 0.5, -18.5, zl + 0.3), (x0 + 0.5, -18.5, zl), (x1, -18.5, zl), (x1, -14.4, zl)], 0.24, 12
     )
     for y in (-17.4, -15.9):
@@ -1225,7 +1294,7 @@ def valve_train(K, x0, west, y_supply):
         (-16.1, -5.6, 2.45, 0.2, -11.0),
         (-14.6, -5.2, 1.4, 0.18, -10.4),
     ):
-        K.mat("steel").pipe([(x1, y, zl), (x0 + xe, y, zl), (x0 + xe, y, PAD)], 0.2, 12)
+        K.mat("weathered").pipe([(x1, y, zl), (x0 + xe, y, zl), (x0 + xe, y, PAD)], 0.2, 12)
         for x in (x0 - 2.9, x0 + xa - 0.75, x0 + xe + 0.7):
             flange(K, (x, y, zl), (x - 0.2, y, zl), 0.2, 12)
         actuated_valve(K, (x0 + xa + 0.2, y, zl), (-1, 0, 0), 0.2, length, ra, 0.05, 0.55, True)
@@ -1241,7 +1310,7 @@ def tank_skid(K):
     of bare pipe, a small platform with steps, and a manifold of hand valves behind it (1230 s still)."""
     skid_base(K, 32.0, 37.0, -15.7, -13.0)
     z = 2.7
-    K.mat("steel")
+    K.mat("weathered")
     K.pipe([(36.4, -15.1, z), (36.4, -13.4, z), (32.2, -13.4, z), (32.2, -14.4, z)], 0.27, 12, 1.6)
     K.pipe([(36.4, -15.1, z), (32.2, -15.1, z), (31.9, -15.1, 3.4), (28.5, -15.1, 3.4)], 0.27, 12, 1.6)
     K.pipe([(36.4, -14.2, z), (32.2, -14.2, z), (32.2, -15.1, z)], 0.24, 12)
@@ -1251,7 +1320,7 @@ def tank_skid(K):
         for x in (35.9, 32.9):
             flange(K, (x, y, z), (x - 0.2, y, z), 0.25)
         c = V(34.6, y, z)
-        K.mat("steel").tube(c - V(0.2, 0, 0), c + V(0.2, 0, 0), 0.36, 14)
+        K.mat("weathered").tube(c - V(0.2, 0, 0), c + V(0.2, 0, 0), 0.36, 14)
         K.mat("steelD").beam(c + V(0, 0, 0.25), c + V(0, 0, 0.55), 0.14)
         K.mat("orange").tube((35.45, y, z + 0.72), (33.75, y, z + 0.72), 0.23, 12)
         K.tube((33.75, y, z + 0.72), (33.6, y, z + 0.72), 0.27, 12)
@@ -1271,14 +1340,14 @@ def tank_skid(K):
     # manifold with hand valves, in the shade south of the skid
     z = 2.3
     for y, xs in ((-17.3, (33.3, 35.2)), (-19.4, (34.6, 36.2, 37.4))):
-        K.mat("steel").pipe([(31.8, y, PAD), (31.8, y, z), (38.6, y, z), (38.6, y, PAD)], 0.17, 10)
+        K.mat("weathered").pipe([(31.8, y, PAD), (31.8, y, z), (38.6, y, z), (38.6, y, PAD)], 0.17, 10)
         for x in xs:
             hand_valve(K, (x, y, z), (1, 0, 0), 0.17)
         K.mat("black")
         for x in (32.5, 38.0):
             K.beam((x, y, PAD), (x, y, z - 0.17), 0.1)
     for x in (32.4, 38.1):
-        K.mat("steel").pipe([(x, -17.3, z), (x, -19.4, z)], 0.14, 10)
+        K.mat("weathered").pipe([(x, -17.3, z), (x, -19.4, z)], 0.14, 10)
 
 
 def tall_tank(K, x, y, r, base, top, colour="white", dome=0.45):
@@ -1366,7 +1435,7 @@ def twin_tank(K, x, y):
         20,
         8,
     )
-    K.mat("steel")
+    K.mat("flangegrey")
     for z in (20.2, 9.65, 4.2):
         flange(K, (e, s, z - 0.08), (e, s, z + 0.08), 0.19, 18)
     # black clamps that hold it off the shell, and the two posts through the loop
@@ -1438,7 +1507,7 @@ def twin_tank(K, x, y):
     )
     # skirt: opening on the north-east side, outlet elbow on the north-west, manhole towards the lay-by
     K.mat("dark").tube(at(42, r - 0.12, 1.95), at(42, r + 0.03, 1.95), 0.3, 24)
-    K.mat("steel").tube(at(151, r - 0.1, PAD + 1.3), at(151, r + 0.05, PAD + 1.3), 0.62, 24)
+    K.mat("flangegrey").tube(at(151, r - 0.1, PAD + 1.3), at(151, r + 0.05, PAD + 1.3), 0.62, 24)
     K.mat("dark").tube(at(151, r - 0.1, PAD + 1.3), at(151, r + 0.07, PAD + 1.3), 0.5, 24)
     K.mat("taupe")
     swept(K, [at(115, r - 0.2, 2.9), at(115, r + 0.75, 2.9), at(115, r + 0.75, PAD)], 0.24, 0.6, 20, 8)
@@ -1450,7 +1519,7 @@ def twin_tanks(K):
     twin_tank(K, 48.36, -16.85)
     c = (51.35, -19.47)
     open_stack(K, c, 0.2, 10.5, 16.6)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (*c, 10.3), (*c, 10.5), 0.2, 18)
     black_run(K, [(*c, 10.3), (*c, PAD)], 0.22)
     K.mat("black")
@@ -1483,7 +1552,7 @@ def tank_lines(K):
     x, y, z, r = ends[1]
     K.mat("taupe")
     swept(K, [(*w, 4.15), (*w, z), (w[0], y, z), (x, y, z), (x, y, 2.3), (x, -16.6, 2.3)], r, 0.42, 20, 8)
-    K.mat("steel")
+    K.mat("flangegrey")
     for p, q in (
         ((e[0], -17.2, 3.79), (e[0], -17.05, 3.79)),
         ((w[0], -16.9, 3.72), (w[0], -16.75, 3.72)),
@@ -1525,7 +1594,7 @@ def tank_lines(K):
         8,
     )
     blind(K, (57.5, south, up), (1, 0, 0), 0.18)
-    K.mat("steel")
+    K.mat("flangegrey")
     for x1 in (52.7, 55.35):
         for y1 in (-18.3, -16.0):
             flange(K, (x1, y1, up), (x1, y1 + 0.14, up), 0.17, 18)
@@ -1552,7 +1621,7 @@ def tank_lines(K):
         skid_base(K, x - 1.15, x + 0.4, -18.4, -14.7)
         hand_valve(K, (x, -15.35, 2.3), (0, 1, 0), 0.19)
         for x1 in (x - 0.1, x - 0.85):
-            K.mat("steel").lathe(
+            K.mat("flangegrey").lathe(
                 (x1, -16.6, 1.62),
                 (x1, -16.6, 3.12),
                 [
@@ -1571,7 +1640,7 @@ def tank_lines(K):
             K.bolts((x1, -16.6, 2.8), (0, 0, 1), 0.295, 12, 0.1)
             K.mat("taupe")
             swept(K, [(x1, -16.6, 2.1), (x1, -17.5, 2.1)], 0.15, 0.3, 18)
-            K.mat("steel")
+            K.mat("flangegrey")
             flange(K, (x1, -17.1, 2.1), (x1, -16.97, 2.1), 0.15, 16)
             K.mat("black")
             for dx, dy in ((-0.2, -0.16), (0.2, -0.16), (0.2, 0.16), (-0.2, 0.16)):
@@ -1608,7 +1677,7 @@ def head_rack_arches(K):
     for x, top in ((55.75, 6.75), (56.6, 6.9)):
         K.mat("taupe")
         swept(K, [(x, -9.25, 4.9), (x, -9.25, top), (x, -7.82, top), (x, -7.82, 5.5)], 0.17, 0.62, 20, 10)
-        K.mat("steel")
+        K.mat("flangegrey")
         flange(K, (x, -7.82, 5.36), (x, -7.82, 5.5), 0.17, 18)
         flange(K, (x, -9.25, 4.76), (x, -9.25, 4.9), 0.17, 18)
         black_run(K, [(x, -7.82, 5.36), (x, -7.82, PAD)], 0.19)
@@ -1617,7 +1686,7 @@ def head_rack_arches(K):
     tee(K, (x, -6.1, z), (1, 0, 0), 0.33)
     K.mat("taupe")
     swept(K, [(x, -6.1, z), (x, -4.15, z), (x, -4.15, 7.7)], 0.24, 0.6, 20, 8)
-    K.mat("steel")
+    K.mat("flangegrey")
     flange(K, (x, -4.15, 7.56), (x, -4.15, 7.72), 0.24, 18)
     black_run(K, [(x, -4.15, 7.56), (x, -4.15, PAD)], 0.26)
 
@@ -1731,11 +1800,11 @@ def vaporisers(K):
             0.25,
             14,
         )
-        K.mat("steel")
+        K.mat("flangegrey")
         for y in (35.0, 41.3):
             flange(K, (turn, y - 0.08, z), (turn, y + 0.08, z), 0.21, 18)
         for u in units:
-            K.mat("steel")
+            K.mat("flangegrey")
             flange(K, (u - 1.0, v, z), (u - 0.8, v, z), 0.21, 18)
             K.mat("taupe")
             swept(K, [(u + 0.7, v, z), (u + 0.7, v, 1.75), (u + 0.7, v - 0.75, 1.75)], 0.12, 0.3, 14)
@@ -1765,51 +1834,177 @@ def vaporisers(K):
     K.mat("white").beam(at(48, r + 0.05, 2.6), at(48, r + 0.05, 18.3), 0.16, 0.1)
     for h in (5.5, 9.5, 13.5):
         K.cbox(at(48, r + 0.07, h), (0.2, 0.2, 0.3))
+    K.frame((*SOUTH, 0), YAW)  # heights of the shed are absolute, the eastern group stands down on the lane
     shed(K)
-    K.frame((*SOUTH, 0), YAW)  # the eastern group stands down on the lane
     for k in range(6):
         vaporiser(K, 171.5 - 3.95 * k, 39.6, 2.9, 2.5, 13.6)
     vaporiser(K, 174.9, 36.4, 2.6, 2.4, 9.6, 0, tubes=10)
     tall_tank(K, 180.6, 39.9, 1.95, 0.35, 16.2, "ivory")
 
 
-def shed(K):
-    """Long shed along the road wall with its stair and fan box.
+def wall_unit(K, x, y, d):
+    """Air-conditioning unit on an end wall of the shed: two fans in a sloping top, louvres, cabinet below.
 
-    Plan and slope of the roof (higher on the road side): aerial of 13 December 2026 and the early 2026 public
-    aerial together; door sill: ground picture of
-    5 November 2026, to about 0.4 m."""
-    x0, x1, s, n, zs, zn = 56.6, 85.8, 52.5, 60.6, 4.6, 6.4
-    K.mat("dark").add(
-        [
-            (x, y, z)
-            for x in (x0 + 0.3, x1 - 0.3)
-            for y, z in ((s + 0.3, 0), (n - 0.3, 0), (n - 0.3, zn), (s + 0.3, zs))
-        ],
-        [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (3, 0, 4, 7), (2, 3, 7, 6)],
+    x: wall face; d: 1 outwards to the east, -1 to the west. Late 2026 aerial photos from the east and the
+    south-west; what holds it on the wall is guessed."""
+    w, out, top, eave, low = 1.12, 1.7, 5.98, 5.42, 3.62
+    prof = [(0, low), (out, low), (out, eave), (0.8, top - 0.03), (0, top)]
+    prof = [(x + d * u, z) for u, z in prof]
+    K.mat("unitgrey").extr(prof if d > 0 else prof[::-1], y - w, y + w, "y")
+    slope = V(d * (out - 0.8), 0, eave - top + 0.03)
+    slope /= np.linalg.norm(slope)
+    up = V(-slope[2] * d, 0, slope[0] * d)
+    for e in (-0.6, 0.6):
+        c = V(x + d * 1.23, y + e, top - 0.03 + (eave - top + 0.03) * 0.43 / 0.9) + up * 0.005
+        K.mat("dark").tube(c, c + up * 0.012, 0.36, 24)
+        K.mat("unitgrey").pipe(
+            [
+                c + up * 0.03 + 0.37 * (slope * math.cos(a) + V(0, math.sin(a), 0))
+                for a in np.linspace(0, 2 * math.pi, 25)
+            ],
+            0.025,
+            6,
+        )
+        K.mat("grey").tube(c + up * 0.01, c + up * 0.06, 0.09, 14)
+        for k in range(5):
+            a = 2 * math.pi * k / 5
+            t = slope * math.cos(a) + V(0, math.sin(a), 0)
+            K.beam(c + up * 0.03 + t * 0.08, c + up * 0.03 + t * 0.33, 0.16, 0.012, up=up)
+        K.mat("steelD")
+        for r in (0.12, 0.2, 0.28):
+            K.pipe(
+                [
+                    c + up * 0.07 + r * (slope * math.cos(a) + V(0, math.sin(a), 0))
+                    for a in np.linspace(0, 2 * math.pi, 17)
+                ],
+                0.004,
+                4,
+            )
+    f = x + d * out
+    K.mat("dark").cbox((f + d * 0.004, y, 4.8), (0.008, 2 * w - 0.16, 1.16))
+    K.mat("unitgrey")
+    for z in np.arange(4.27, 5.36, 0.12):
+        K.beam(
+            (f + d * 0.03, y - w + 0.08, z), (f + d * 0.03, y + w - 0.08, z), 0.02, 0.1, up=(d * 0.6, 0, 1)
+        )
+    for e in (-w + 0.04, 0, w - 0.04):
+        K.cbox((f + d * 0.03, y + e, 4.8), (0.06, 0.07, 1.2))
+    for e in (-0.55, 0.55):
+        K.cbox((f + d * 0.012, y + e, 3.92), (0.024, 1.04, 0.5))
+        K.mat("steelD").cbox((f + d * 0.04, y + e * 0.2, 3.92), (0.03, 0.03, 0.16))
+        K.mat("unitgrey")
+    K.mat("steelD")
+    for e in (-w + 0.15, w - 0.15):
+        K.beam((x, y + e, low - 0.05), (f - d * 0.1, y + e, low - 0.05), 0.1)
+
+
+def steps(K, foot, head, wide):
+    """Steel stair with open treads about 16 cm apart in height; the rails are drawn by the caller."""
+    a, b = V(*foot), V(*head)
+    run = V(b[0] - a[0], b[1] - a[1], 0)
+    side = V(-run[1], run[0], 0) / np.linalg.norm(run) * wide / 2
+    K.mat("black")
+    for q in (-side, side):
+        K.beam(a + q + V(0, 0, 0.1), b + q - V(0, 0, 0.05), 0.05, 0.24)
+    K.mat("steelD")
+    m = max(2, round((b[2] - a[2]) / 0.16))
+    for i in range(1, m):
+        p = a + (b - a) * i / m
+        K.beam(p - side, p + side, 0.26, 0.03, up=(0, 0, 1))
+
+
+def double_door(K, x, y, along, out, w=1.95):
+    """Two door leaves with frame, rain bar, light and floor bar; (x, y): middle of the sill on the wall."""
+    a, n = V(*along, 0), V(*out, 0)
+    c = V(x, y, 3.0)
+    h = 2.3
+    for e in (-1, 1):
+        q = c + a * e * w / 4
+        K.mat("shedgrey").beam(q + n * 0.03, q + n * 0.03 + V(0, 0, h), w / 2 - 0.03, 0.05, up=n)
+        K.mat("black").beam(
+            q + n * 0.08 + V(0, 0, 1) - a * 0.3, q + n * 0.08 + V(0, 0, 1) + a * 0.3, 0.05, 0.05
+        )
+        K.mat("steelD")
+        for z in (0.25, 1.15, 2.05):
+            K.cbox(c + a * e * (w / 2 - 0.02) + n * 0.07 + V(0, 0, z), (0.05, 0.05, 0.14))
+        K.beam(c + a * e * w / 2 + n * 0.04, c + a * e * w / 2 + n * 0.04 + V(0, 0, h), 0.07)
+    K.mat("alu").beam(c + n * 0.065, c + n * 0.065 + V(0, 0, h), 0.05, 0.03, up=n)
+    K.beam(
+        c - a * (w / 2 + 0.12) + n * 0.07 + V(0, 0, h + 0.05),
+        c + a * (w / 2 + 0.12) + n * 0.07 + V(0, 0, h + 0.05),
+        0.1,
+        0.12,
     )
-    a = math.atan2(zn - zs, n - s)
-    up = V(0, -math.sin(a), math.cos(a))
-    K.mat("roof").beam(
-        (x0, (s + n) / 2, (zs + zn) / 2 + 0.1), (x1, (s + n) / 2, (zs + zn) / 2 + 0.1), 8.4, 0.12, up=up
-    )
-    for x in np.arange(x0 + 0.3, x1, 0.6):
-        K.beam(V(x, s, zs) + up * 0.18, V(x, n, zn) + up * 0.18, 0.08, 0.05, up=up)
-    # doors, duct boxes, platform and stair at the east end: ground picture of 5 November 2026
-    for y in (54.15, 55.3):
-        K.mat("steelD").box((x1 - 0.32, y, 2.2), (x1 - 0.25, y + 1.1, 4.25))
-        K.mat("black").box((x1 - 0.26, y + 0.25, 2.8), (x1 - 0.23, y + 0.85, 2.95))
-    K.mat("black").box((x1 - 0.35, 56.6, 2.15), (x1 + 0.6, 57.5, 4.1))
-    K.mat("white").cbox((x1 - 0.2, 55.4, 4.55), (0.12, 0.45, 0.22))
-    K.mat("black").box((x1, 53.9, 2.05), (89.4, 57.3, 2.15))
-    K.rail([(x1, 53.9, 2.15), (89.4, 53.9, 2.15), (89.4, 57.3, 2.15)], 1.1, 0.03, 1.2)
-    for q in ((89.3, 54.0), (89.3, 57.2), (86.1, 57.2)):
-        K.beam((*q, 0), (*q, 2.05), 0.15)
-    K.stair((88.6, 59.4, 0.05), (88.6, 57.3, 2.1), 1.0)
-    K.rail([(87.6, 57.3, 2.15), (86.0, 57.3, 2.15)], 1.1, 0.03, 1.2)
-    K.mat("alu").box((x1 + 0.05, 57.5, 1.4), (x1 + 1.5, 60.0, 2.3))
-    for y in (58.2, 59.3):
-        K.mat("dark").tube((x1 + 0.8, y, 2.3), (x1 + 0.8, y, 2.36), 0.42, 20)
+    K.beam(c - a * w / 2 + n * 0.07, c + a * w / 2 + n * 0.07, 0.08, 0.05)
+    p = c + n * 0.08 + V(0, 0, h + 0.36)
+    K.mat("white").beam(p - a * 0.2, p + a * 0.2, 0.14, 0.2)
+
+
+def shed(K):
+    """Long shed along the road wall: ribbed roof, doors, landings, stairs and three wall units.
+
+    Roof corners solved from the late 2026 aerial photos from the east and the north, to about 0.1 m at the
+    west end and 0.3 m at the east end. The north wall is hidden; posts and braces under the landings are
+    guessed."""
+    x0, x1, s, n, top = 56.0, 84.35, 51.3, 57.35, 6.7
+    K.mat("shedgrey").box((x0, s, PAD), (x1, n, top - 0.08))
+    for x in np.arange(x0 + 0.6, x1 - 0.3, 1.2):
+        K.box((x - 0.02, s - 0.025, PAD + 0.1), (x + 0.02, s, top - 0.1))
+        K.box((x - 0.02, n, PAD + 0.1), (x + 0.02, n + 0.025, top - 0.1))
+    K.mat("unitgrey").box((x0 - 0.1, s - 0.1, top - 0.08), (x1 + 0.05, n + 0.1, top))
+    ribs = round((x1 - x0) / 0.3)
+    for i in range(ribs):
+        x = x0 + (i + 0.5) * (x1 - x0) / ribs
+        K.box((x - 0.05, s - 0.08, top), (x + 0.05, n + 0.08, top + 0.025))
+    for y in (s - 0.1, n + 0.1):
+        K.box((x0 - 0.1, y - 0.03, top - 0.2), (x1 + 0.05, y + 0.03, top + 0.04))
+    wall_unit(K, x1, 56.05, 1)
+    wall_unit(K, x0, 55.95, -1)
+    wall_unit(K, x0, 52.9, -1)
+    double_door(K, x1, 52.47, (0, 1), (1, 0), 2.2)
+    double_door(K, 61.0, s, (1, 0), (0, -1))
+    # single door near the south-west corner with its light
+    K.mat("steelD").box((57.35, s - 0.05, 2.98), (58.4, s - 0.01, 5.3))
+    K.mat("shedgrey").box((57.42, s - 0.075, 3.02), (58.33, s - 0.05, 5.23))
+    K.mat("steelD").cbox((58.2, s - 0.1, 4.05), (0.14, 0.05, 0.05))
+    K.mat("white").cbox((57.8, s - 0.1, 5.68), (0.4, 0.16, 0.2))
+    # east landing, stair down to the north
+    e = 88.1
+    K.mat("steelD").box((x1, 51.2, 2.9), (e, 53.75, 2.95))
+    K.mat("black")
+    for y in (51.25, 53.7):
+        K.beam((x1, y, 2.82), (e, y, 2.82), 0.1, 0.16)
+    for x in (x1 + 0.1, (x1 + e) / 2, e - 0.05):
+        K.beam((x, 51.2, 2.82), (x, 53.75, 2.82), 0.1, 0.16)
+    for x in (86.0, e - 0.1):
+        for y in (51.3, 53.65):
+            K.beam((x, y, PAD), (x, y, 2.75), 0.12)
+            K.cbox((x, y, PAD + 0.02), (0.3, 0.3, 0.03))
+        K.beam((x, 51.3, PAD + 0.2), (x, 53.65, 2.65), 0.07)
+        K.beam((x, 53.65, PAD + 0.2), (x, 51.3, 2.65), 0.07)
+    K.rail([(x1 + 0.05, 51.25, 2.95), (e - 0.05, 51.25, 2.95), (e - 0.05, 53.7, 2.95)], 1.07, 0.025, 1.3)
+    K.rail([(x1 + 0.05, 53.7, 2.95), (e - 1.1, 53.7, 2.95)], 1.07, 0.025, 1.3)
+    steps(K, (e - 0.55, 56.9, PAD), (e - 0.55, 53.75, 2.93), 1.0)
+    K.mat("black")
+    for x in (e - 1.05, e - 0.05):
+        K.rail([(x, 53.75, 2.95), (x, 56.9, PAD + 0.1)], 1.0, 0.025, 1.1)
+    # south landing in front of both doors, stair down to the east
+    a, b, y0 = 56.9, 62.15, 49.8
+    K.mat("steelD")
+    for y in np.arange(y0 + 0.06, s - 0.02, 0.1):
+        K.box((a, y - 0.012, 2.86), (b, y + 0.012, 2.9))
+    K.mat("black")
+    for y in (y0, s - 0.08):
+        K.beam((a, y, 2.8), (b, y, 2.8), 0.08, 0.16)
+    for x in np.linspace(a, b, 5):
+        K.beam((x, y0, 2.8), (x, s - 0.05, 2.8), 0.08, 0.14)
+        K.beam((x, y0, PAD), (x, y0, 2.75), 0.1)
+        K.cbox((x, y0, PAD + 0.02), (0.25, 0.25, 0.03))
+    K.rail([(a, s - 0.05, 2.9), (a, y0, 2.9), (b, y0, 2.9)], 1.07, 0.025, 1.3)
+    steps(K, (66.0, 50.5, PAD), (b, 50.5, 2.88), 0.95)
+    K.mat("black")
+    for y in (y0 + 0.18, 51.0):
+        K.rail([(b, y, 2.9), (66.0, y, PAD + 0.1)], 1.0, 0.025, 1.3)
 
 
 def road_wall(K):
@@ -2086,7 +2281,7 @@ def rack_pipes(K):
         (0,),
     )
     tee(K, (38.7, -7.35, z), (1, 0, 0), r)
-    K.mat("steel")
+    K.mat("flangegrey")
     for p, q in (
         ((33.15, -0.8, top), (33.15, -0.55, top)),
         ((55.7, -6.1, top), (55.95, -6.1, top)),
@@ -2147,7 +2342,7 @@ def rack_pipes(K):
             *last,
         ]
         cold_line(K, pts, 0.22, (5,), first=3.6)
-        K.mat("steel")
+        K.mat("flangegrey")
         flange(K, (x + 1.1, y, thin), (x + 1.3, y, thin), 0.22, 18)
     K.mat("taupe").lathe((149.4, 42.37, 8.0), (149.9, 42.37, 8.0), [(0, 0.22), (0.9, 0.37), (1, 0.37)], 20)
     tee(K, (143.7, 31.55, z), (1, 0, 0), r)
@@ -2219,7 +2414,7 @@ def feed_pipes(K):
         (0, 2, 3),
     )
     tee(K, (61.95, 30.93, low), (0, 1, 0), 0.33)
-    K.mat("steel")
+    K.mat("flangegrey")
     for p, q in (
         ((41.1, 30.93, z), (41.3, 30.93, z)),
         ((48.6, 29.1, 6.3), (48.6, 29.1, 6.1)),
@@ -2657,6 +2852,7 @@ def build():
     exchangers(K)
     booster_exchanger(K, SOUTH, YAW)
     K.frame((*SOUTH, 0), YAW)
+    cabinet_stand(K, 10.45, -9.45)
     valve_train(K, 14.7, 0.2, -22.6)
     valve_train(K, 28.1, 19.2, -20.95)
     tank_skid(K)
