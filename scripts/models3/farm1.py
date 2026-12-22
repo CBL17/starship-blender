@@ -33,7 +33,7 @@ from rackfield import (
     swept,
 )
 
-COL.update({"maroon": (0.27, 0.05, 0.06)})  # valve drives
+COL.update({"driveRed": (0.27, 0.05, 0.06)})  # valve drives
 LANE = 0.02  # top of the concrete lane between the rack and the road wall
 SLAB = 0.32  # top of the raised yard in the frame that build() lifts by LIFT
 LIFT = FLOOR - SLAB
@@ -67,7 +67,7 @@ def frame_box(K, x0, x1, y0, y1, levels, w=0.14):
             K.beam((*a, z), (*b, z), w)
 
 
-def drive(K, c, d, r, colour="maroon"):
+def drive(K, c, d, r, colour="driveRed"):
     """Small dark valve drive on a stem above a pipe of radius r at c, lying along d."""
     c, d = V(*c), unit(V(*d))
     up = V(0, 0, 1)
@@ -108,7 +108,7 @@ def valve_frame(K, a0, a1, b0, b1, h, rng):
             if kind < 0.45:
                 hand_valve(K, (x, y, z), (0, 1, 0), q)
             elif kind < 0.65:
-                drive(K, (x, y, z), (0, 1, 0), q, "orange" if kind < 0.55 else "maroon")
+                drive(K, (x, y, z), (0, 1, 0), q, "orange" if kind < 0.55 else "driveRed")
             else:
                 flange(K, (x, y - 0.08, z), (x, y + 0.08, z), q, 12)
     for k, y in enumerate(np.linspace(b0 + 0.35, b1 - 0.35, 9)):  # bent tubes over the top
