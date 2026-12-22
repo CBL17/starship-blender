@@ -109,6 +109,10 @@ PANELS = [
     (433.8, 60.8, 2.4, 2.2, -10, 0.6),
     (421.4, 54.6, 2.3, 5.2, 33, 0.4),
     (452.6, 62.0, 2.6, 4.8, 18, 0.4),
+    (455.0, 44.0, 1.5, 5.9, -10, 0.9),
+    (457.4, 44.3, 1.5, 5.7, -15, 0.9),
+    (459.2, 43.9, 1.5, 5.7, -17, 0.9),
+    (461.6, 41.4, 2.0, 6.0, -27, 1.0),
 ]
 # shipping containers: x, y, length, turn in degrees (0 = along x), colour
 CONTAINERS = [
@@ -121,10 +125,6 @@ CONTAINERS = [
     (516.6, 34.8, 9.12, 26, "steelD"),
     (465.6, 199.6, 12.19, 90, "grey"),
     (308.4, 75.2, 6.06, 0, "tan"),
-    (455.8, 45.0, 6.06, 80, "white"),
-    (458.5, 45.4, 6.06, 79, "white"),
-    (460.1, 45.0, 6.06, 76, "white"),
-    (462.4, 42.6, 6.80, 59, "white"),
 ]
 # concrete vaults with one cut corner in the southern lot: x, y, length, width, turn, where the hatches are
 VAULTS = [
@@ -326,10 +326,11 @@ def stores(K):
     K.tank((361.0, -86.0, 1.5), (366.0, -84.4, 1.5), 1.0, n=16)
 
 
-def lattice(K, p, q, w, bays, colours, foot=0.06, head=0.05, deep=None, plates=0.0):
+def lattice(K, p, q, w, bays, colours, foot=0.06, head=0.05, deep=None, plates=0.0, end=1.0):
     """Crane boom of round tubes: four chords with zigzag bracing, flat at both ends.
 
-    colours: up to a fraction of the length, name. plates: fraction of the length with a walkway on top."""
+    colours: up to a fraction of the length, name. plates: fraction of the length with a walkway on
+    top. end: width at the far end as a part of w."""
     p, q = V(*p), V(*q)
     d = unit(q - p)
     side = unit(np.cross(d, V(0, 0, 1)))
@@ -339,7 +340,7 @@ def lattice(K, p, q, w, bays, colours, foot=0.06, head=0.05, deep=None, plates=0
 
     def ring(t):
         b = deep / 2 * min(1, 0.15 + 0.85 * t / foot, 0.5 + 0.5 * (1 - t) / head)
-        a = w / 2 * min(1, 0.8 + 0.2 * (1 - t) / head)
+        a = w / 2 * min(1, 0.8 + 0.2 * (1 - t) / head) * (1 + (end - 1) * t)
         return [p + (q - p) * t + side * a * i + up * b * j for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
     for k, (s, t) in enumerate(zip(stations, stations[1:])):
@@ -475,7 +476,7 @@ def cranes(K):
     lattice(K, foot, neck, 2.9, 32, paint, head=0.01, plates=0.62)
     lattice(K, neck, tip, 0.75, 5, ((1, "craneR"),), 0.02, 0.02)
     head = (396.6, 68.3, 36.3)
-    lattice(K, (398.4, 79.0, 4.2), head, 3.0, 15, ((1, "craneY"),), 0.05, 0.9, 1.7)
+    lattice(K, (398.4, 79.0, 4.2), head, 3.0, 22, ((1, "craneY"),), 0.05, 0.03, 1.7, end=0.6)
     ropes(K, head, (396.6, 68.8, 4.4), foot, tip, 0.97)
 
     # dark blue, west of the tower. On 7 December its boom was let down over the yard to the north-east
