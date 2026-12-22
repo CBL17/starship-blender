@@ -80,7 +80,7 @@ export function makeFly({ camera, controls, dom, pick, solids, lens, floor, onCh
     lens.widen(0);
     setNear(onFoot() ? CLOSE : FAR_NEAR);
     if (onFoot()) {
-      if (lens.get() < 40) lens.set(FOV);
+      if (lens.get() < (mode === "run" ? FOV : 40)) lens.set(FOV);
     } else if (lens.get() < 40) {
       // The video's lens is a long telephoto. Widen it and move closer, so the subject stays the same size.
       const far = viewDistance();
