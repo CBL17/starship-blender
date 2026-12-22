@@ -7,6 +7,8 @@ above the launch pad (GRADE). The state shown is 12 December 2026."""
 import math
 
 import numpy as np
+from mathutils import Vector
+from mathutils.geometry import delaunay_2d_cdt
 
 from kit import COL, Kit, V, unit
 
@@ -76,7 +78,8 @@ GRADE = 1.4  # ground level of the farm above the launch pad (z = 0)
 WALL_FOOT = 1.7  # ground level along the south face of the blast wall
 TANK_R, TANK_Z = 1.65, 5.55  # horizontal tanks: radius, axis height
 COL["bareF"] = (0.64, 0.61, 0.57)  # bare stainless pipe of the farm, bright under the weathering
-HEADER_Z = 9.05  # brown header pipes, straight above the tank crowns
+COL["ribF1"], COL["ribF2"] = (0.56, 0.54, 0.51), (0.63, 0.61, 0.57)  # strips of the ribbed slab
+HEADER_Z = 9.05  # weathered header pipes, straight above the tank crowns
 RUN_Z = 2.4  # axis of the big pipes that run just above the ground
 UP = V(0, 0, 1)
 
@@ -335,14 +338,14 @@ def horizontal_tank(K, cap, tee, south, north, stubs, saddles, clamps, wraps=(),
             K.beam(c + a * w + UP * plinth, c + a * w + UP * (low + 0.3), 0.06, 0.5)
     top = UP * HEADER_Z
     r = 0.34
-    K.mat("pipeB").tube(cap + top, tee + top, r, 16)
-    blind(K, cap + top, -d, r, m="pipeB")
+    K.mat("taupe").tube(cap + top, tee + top, r, 16)
+    blind(K, cap + top, -d, r, m="taupe")
     for t in clamps:
         flange(K, tee + top - d * t, d, r, 20)
     crown = TANK_Z + TANK_R
     for t in stubs:
         c = tee - d * t
-        K.mat("pipeB")
+        K.mat("taupe")
         K.lathe(c + top - d * 0.45, c + top + d * 0.45, [(0, r + 0.02), (1, r + 0.02)], 16)  # welded tee
         for s in (-0.46, 0.46):
             weld(K, c + top + d * s, d, r + 0.014)
@@ -351,7 +354,7 @@ def horizontal_tank(K, cap, tee, south, north, stubs, saddles, clamps, wraps=(),
             K.mat("steelD")
             for s, w in ((-0.41, 0.03), (-0.16, 0.012), (0.1, 0.012), (0.4, 0.03)):  # tape edges
                 K.tube(c + top + d * s, c + top + d * (s + w), r + 0.042, 16)
-            K.mat("pipeB")
+            K.mat("taupe")
         K.lathe(  # the branch narrows from the header to the tank nozzle
             c + UP * (crown + 0.05),
             c + top,
@@ -363,7 +366,7 @@ def horizontal_tank(K, cap, tee, south, north, stubs, saddles, clamps, wraps=(),
         K.mat("white").tube(c + UP * (crown - 0.06), c + UP * (crown + 0.08), 0.3, 12)
     if side:
         c = cap + top + d * 0.3
-        K.mat("pipeB").tube(c, c + a * 0.52, 0.2, 14)
+        K.mat("taupe").tube(c, c + a * 0.52, 0.2, 14)
         K.lathe(c + a * 0.5, c + a * 0.62, [(0, 0.225), (0.5, 0.215), (1, 0.1)], 14)
     # lifting lugs beside the header, each with its shackle, and a capped nozzle on the north head
     for t in (5.9, np.linalg.norm(tee - cap) - 1.25):
@@ -471,6 +474,11 @@ def pit(K):
     for c, t in zip(caps, tees):
         horizontal_tank(K, c, t, 5.3, 5.95, (1.0, 7.0, 13.3, 19.6, 25.9), (4.7, 4.7), (0.42, 8.3, 16.2))
     west = tees
+    # bottom outlet of the first tank with a blind flange to the west (25 November and 13 December)
+    c, d = V(15.55, 79.03, 0), unit(tees[0] - caps[0])
+    side = V(-d[1], d[0], 0)
+    K.mat("white").pipe([c + UP * 4.1, c + UP * 3.4, c + side * 1.75 + UP * 3.4], 0.4, 24, 1.3)
+    blind(K, c + side * 1.75 + UP * 3.4, side, 0.4, 24, "white")
     caps = [V(43.48 + 3.766 * k, 80.87 + 0.816 * k, 0) for k in range(6)]
     tees = [V(40.47 + 3.772 * k, 97.05 + 0.802 * k, 0) for k in range(6)]
     for k, (c, t) in enumerate(zip(caps, tees)):
@@ -488,7 +496,7 @@ def pit(K):
     ):
         e, g = V(*end, h), V(*drop, h)
         d = unit(g - e)
-        K.mat("pipeB").pipe([e, g, V(*drop, foot - 0.36)], 0.36, 16, 3)
+        K.mat("taupe").pipe([e, g, V(*drop, foot - 0.36)], 0.36, 16, 3)
         for c, n in ((g - d * 1.1, d), (g - d * 2.9, d), (g - UP * 1.1, UP), (g - UP * 3.1, UP)):
             weld(K, c, n, 0.36)
         blind(K, e, -d, 0.36)
@@ -497,7 +505,7 @@ def pit(K):
         flange(K, V(*drop, foot + 0.75), UP, 0.36, 20)
         K.mat("steelD").beam(V(*drop, GRADE), V(*drop, foot - 0.3), 0.4)
         for t in tap:
-            K.mat("pipeB").tube(t + UP * h - d * 0.5, t + UP * h + d * 0.5, 0.39, 14)
+            K.mat("taupe").tube(t + UP * h - d * 0.5, t + UP * h + d * 0.5, 0.39, 14)
     # thin vapour line across the crowns of bank A, and the vent lines on the tank heads
     for a, b in (((11.3, 98.5), (28.0, 101.9)),):
         a, b = V(*a, 8.0), V(*b, 8.0)
@@ -593,25 +601,30 @@ def pit(K):
 
 
 def sumps(K):
-    """Concrete containment slab between the banks, the sump west of the east vent skid, and the small lines
+    """Ribbed containment slab between the banks, the sump west of the east vent skid, and the small lines
     on the ground between them. Points on the ground of the 25 November oblique; the parts hidden by the
     tanks and white pipes are extrapolated."""
     g = GRADE
     K.mat("pad").prism([(30.0, 89.0), (30.9, 84.2), (39.3, 86.2), (38.6, 90.95)], g - 0.05, g + 0.03)
-    rg, top = np.random.default_rng(3), g + 0.032
-    for x, y, r, n in (
-        (33.4, 88.4, 1.0, 9),
-        (36.6, 89.0, 0.8, 7),
-        (31.5, 87.9, 0.7, 5),
-        (35.0, 88.9, 0.6, 3),
-    ):
-        for k in range(n):  # stains, each a small uneven patch
-            c = V(x, y, 0) + V(*rg.normal(0, 0.42 * r, 2), 0)
-            s = rg.uniform(0.12, 0.38) * r
-            turn = [math.pi * k / 5 for k in range(10)]
-            rim = [c + V(math.cos(w), math.sin(w), 0) * s * rg.uniform(0.88, 1.08) for w in turn]
-            top += 0.0012  # each lies a little above the last, so overlapping ones do not flicker
-            K.mat("conc").prism([(q[0], q[1]) for q in rim], g, top)
+    n0, n1, s0, s1 = V(30.0, 89.0, 0), V(38.6, 90.95, 0), V(30.9, 84.2, 0), V(39.3, 86.2, 0)
+    for i in range(9):  # dark ribbed plates in a row; their joints run north-south
+        p, q, r, t = (
+            a + (b - a) * w for w in (i / 9 + 0.003, (i + 1) / 9 - 0.003) for a, b in ((s0, s1), (n0, n1))
+        )
+        K.mat(("ribF1", "concD")[i % 2]).slab([v + UP * (g + 0.04) for v in (p, r, t, q)], 0.03)
+        for j in range(1, 5):  # ribs
+            w = j / 5
+            K.beam(p + (r - p) * w + UP * (g + 0.045), q + (t - q) * w + UP * (g + 0.045), 0.05, 0.02)
+    # a pale plate and a strip of grating that lie across its north edge (7 December)
+    K.mat("concL").slab(
+        [(*p, g + 0.09) for p in ((35.46, 87.68), (36.06, 87.86), (35.36, 91.39), (34.85, 91.26))], 0.05
+    )
+    K.mat("steel")
+    a, b, c, d = (V(*p, g + 0.075) for p in ((33.57, 87.43), (34.71, 87.51), (33.91, 89.95), (32.97, 89.75)))
+    for i in range(13):
+        K.beam(a + (b - a) * i / 12, d + (c - d) * i / 12, 0.025, 0.04)
+    for i in range(6):
+        K.beam(a + (d - a) * i / 5, b + (c - b) * i / 5, 0.025, 0.04)
     for a, b in (((29.95, 89.04), (38.6, 91.0)), ((30.9, 84.1), (39.3, 86.1))):  # steel edge channels
         a, b = V(*a, g + 0.05), V(*b, g + 0.05)
         n = V(0.22, -0.975, 0)
@@ -1728,53 +1741,6 @@ def gas_container(K):
     K.frame()
 
 
-def blast_wall(K):
-    """Concrete wall south of the pit; its west end is chamfered."""
-    top = 9.95
-    W = [(-9.5, 59.0), (-5.8, 55.3), (67.8, 70.0)]
-    for a, b in zip(W, W[1:]):
-        a, b = V(*a, 0), V(*b, 0)
-        d = unit(b - a)
-        o = V(d[1], -d[0], 0)
-        L = np.linalg.norm(b - a)
-        K.mat("conc").beam(a + UP * (top - 0.1) / 2, b + UP * (top - 0.1) / 2, 0.7, top - 0.1)
-        n = max(1, round(L / 3))
-        K.mat("concL").panels(
-            [
-                a + o * 0.36 + UP * WALL_FOOT,
-                b + o * 0.36 + UP * WALL_FOOT,
-                b + o * 0.36 + UP * top,
-                a + o * 0.36 + UP * top,
-            ],
-            2,
-            n,
-            0.1,
-            0.035,
-            0.02,
-            2,
-        )
-        K.mat("conc")
-        for i in range(n + 1):
-            c = a + (b - a) * i / n - o * 0.7
-            K.beam(c, c + UP * (top - 1.2), 0.35, 0.9)
-
-
-def grade(K):
-    """The farm's raised ground, level as far as the control building and sloping down on every side."""
-    top = [
-        (-6, 53.5, WALL_FOOT),
-        (69, 68.5, WALL_FOOT),
-        (74, 80, GRADE),
-        (77, 143, GRADE),
-        (3, 135.5, GRADE),
-        (-2, 80, GRADE),
-    ]
-    foot = [(-9, 41), (74, 56), (86, 78), (88, 153), (-6, 144), (-14, 80)]
-    n = len(top)
-    skirt = [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)]
-    K.mat("pad").add(top + [(*p, -0.03) for p in foot], [(0, 1, 2, 5), (5, 2, 3, 4)] + skirt)
-
-
 RACK_W, RACK_E = V(28.34, 108.0, 0), V(62.94, 115.25, 0)  # front chord of the pipe rack behind the canopies
 RACK_L = np.linalg.norm(RACK_E - RACK_W)
 RACK_D = unit(RACK_E - RACK_W)
@@ -2410,6 +2376,689 @@ def stair_tower(K):
     K.frame()
 
 
+HALL_O, HALL_YAW = (
+    V(-20.57, 62.8, 0),
+    12.75,
+)  # west post of the steel wall; u along the wall, v along the racks
+YARD = 2.1  # ground round the pipe hall, higher than at the tanks
+HALL_PIT = (6.9, 6.3, 15.6, 15.6)  # u, v, u, v of the open pit in the hall frame
+
+
+def in_hall(u, v):
+    """World x, y of a point of the hall frame."""
+    a = math.radians(HALL_YAW)
+    return HALL_O[0] + u * math.cos(a) - v * math.sin(a), HALL_O[1] + u * math.sin(a) + v * math.cos(a)
+
+
+def ground(x, y):
+    """Height of the farm's ground: level round the pipe hall and buildings, lower from the first tank on."""
+    t = min(1.0, max(0.0, (x - 8.0) / 6.0))
+    return YARD * (1 - t) + max(GRADE, yard(x, y)) * t
+
+
+def grade(K):
+    """The farm's raised ground with the open pit of the pipe hall in it, sloping down on every side.
+    Heights west of the first tank from manholes, slab corners and column feet in the aerial photos; how the
+    ground falls away further out is a guess."""
+    edge = (  # corners of the level part and the foot of the slope below each of them
+        ((-2.5, 53.0), (-6.0, 42.0)),
+        ((69.0, 68.0), (74.0, 56.0)),
+        ((74.0, 80.0), (86.0, 78.0)),
+        ((77.0, 143.0), (88.0, 153.0)),
+        ((46.0, 141.5), (46.0, 147.5)),
+        ((42.6, 146.0), (43.2, 147.6)),
+        ((42.6, 163.0), (43.0, 167.0)),
+        ((31.0, 163.5), (30.0, 168.0)),
+        ((-3.5, 155.0), (-5.0, 159.5)),
+        ((-20.0, 146.5), (-22.0, 150.0)),
+        ((-24.0, 132.0), (-29.5, 132.0)),
+        ((-26.0, 116.0), (-30.0, 116.0)),
+        ((-32.0, 108.0), (-34.0, 113.5)),
+        ((-44.0, 102.0), (-60.0, 110.0)),
+        ((-46.0, 68.0), (-64.0, 68.0)),
+        ((-45.5, 60.5), (-62.0, 50.0)),
+        ((-32.5, 55.5), (-42.0, 36.0)),
+        ((-12.0, 52.0), (-16.0, 38.5)),
+    )
+    n = len(edge)
+    u0, v0, u1, v1 = HALL_PIT
+    hole = [in_hall(u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+    pts = [Vector(p) for p, _ in edge] + [Vector(p) for p in hole]
+    pts += [Vector((x, y)) for x in np.arange(-44, 76, 6.0) for y in np.arange(54, 162, 9.0)]
+    lines = [(i, (i + 1) % n) for i in range(n)] + [(n + i, n + (i + 1) % 4) for i in range(4)]
+    P, _, F, *_ = delaunay_2d_cdt(pts, lines, [list(range(n))], 1, 1e-4)
+    a = math.radians(HALL_YAW)
+
+    def open_pit(f):
+        c = sum((P[i] for i in f), Vector((0, 0))) / len(f) - Vector(HALL_O[:2])
+        u, v = c[0] * math.cos(a) + c[1] * math.sin(a), c[1] * math.cos(a) - c[0] * math.sin(a)
+        return u0 < u < u1 and v0 < v < v1
+
+    K.mat("pad").add([(p[0], p[1], ground(*p)) for p in P], [tuple(f) for f in F if not open_pit(f)])
+    rings = []
+    for t in (0, 0.2, 0.4, 0.6, 0.8, 1):  # rounded at the top and at the foot
+        h = (1 + math.cos(math.pi * t)) / 2
+        for p, q in edge:
+            x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+            rings.append((x, y, ground(*p) * h - 0.03 * t))
+    K.add(
+        rings,
+        [
+            (j * n + i, j * n + n + i, j * n + n + (i + 1) % n, j * n + (i + 1) % n)
+            for j in range(5)
+            for i in range(n)
+        ],
+    )
+
+
+HALL_LEVELS = (8.65, 7.35, 6.05)  # beam axes of the west rack
+
+
+def hall_post(K, u, v, top, foot, levels):
+    """Column of the pipe hall: I section with a cap plate, a bolted splice below every beam level and, if it
+    stands on the ground, a base plate on a low plinth. The splices are from a ground photo."""
+    low = YARD + 0.34 if foot else levels[-1] - 0.42
+    K.mat("black").ibeam((u, v, low), (u, v, top), 0.28, 0.3)
+    K.cbox((u, v, top + 0.02), (0.44, 0.46, 0.04))
+    corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+    for z in levels:
+        for s in (-1, 1):
+            K.cbox((u, v, z - 0.31 + 0.022 * s), (0.42, 0.44, 0.034))
+        for i, j in corners:
+            K.tube((u + 0.17 * i, v + 0.18 * j, z - 0.39), (u + 0.17 * i, v + 0.18 * j, z - 0.23), 0.024, 6)
+    if foot:
+        K.cbox((u, v, YARD + 0.33), (0.5, 0.5, 0.05))
+        for i, j in corners:
+            K.tube((u + 0.2 * i, v + 0.2 * j, YARD + 0.2), (u + 0.2 * i, v + 0.2 * j, YARD + 0.44), 0.025, 6)
+        K.mat("conc").cbox((u, v, YARD + 0.12), (0.72, 0.72, 0.38))
+
+
+def hall_frame(K, west, width, modules, top, levels):
+    """Rack made of modules: each is a list of (v, stands on the ground). west(v) = u of the west columns."""
+    for m in modules:
+        for v, foot in m:
+            for u in (west(v), west(v) + width):
+                hall_post(K, u, v, top, foot, levels)
+            K.mat("black")
+            for z in levels:
+                K.ibeam((west(v) + 0.15, v, z), (west(v) + width - 0.15, v, z), 0.2, 0.34)
+        K.mat("black")
+        for (a, _), (b, _) in zip(m, m[1:]):
+            for u in (0, width):
+                for z in levels:
+                    K.ibeam((west(a) + u, a + 0.15, z), (west(b) + u, b - 0.15, z), 0.2, 0.34)
+
+
+def hall_lines(K, line, z, offsets, radii, south, north, seed):
+    """Parallel pipes along a rack: offsets from line(v) across it; both ends vary a little, some are capped.
+    How many there are and where they lie is measured, the thickness and end of each one is a guess."""
+    rg = np.random.default_rng(seed)
+    for o in offsets:
+        r = radii[rg.integers(len(radii))]
+        a, b = south + rg.uniform(0, 1.2), north - rg.uniform(0, 0.9)
+        p, q = V(line(a) + o, a, z), V(line(b) + o, b, z)
+        K.mat("bareF").tube(p, q, r, 12)
+        d = unit(q - p)
+        if rg.random() < 0.6:
+            blind(K, p, -d, r, max(4, 4 * round(r * 14)))
+        for v in (24.55, 32.9):
+            if a < v < b and rg.random() < 0.6:
+                w = v + rg.uniform(-0.3, 0.3)
+                flange(K, (line(w) + o, w, z), d, r)
+
+
+def west_line(v):
+    """u of the west columns of the west rack."""
+    return 2.12 + 0.028 * (v - 14.2)
+
+
+def east_line(v):
+    """u of the west columns of the east rack."""
+    return 17.2 + 0.0434 * (v - 2.83)
+
+
+def hall_wall(K):
+    """Galvanised steel wall south of the pipe hall: plates on the south face, close ribs on the north face,
+    six posts, each with a strut down to the ground on the pit side. Posts, caps and struts are measured."""
+    posts, top = (0.0, 5.45, 7.23, 12.68, 17.15, 21.5), 8.5
+    K.mat("grey")
+    for a, b in zip((-0.3, *posts[1:]), (*posts[1:-1], 21.8)):
+        for z0, z1 in ((YARD, 4.2), (4.2, 6.3), (6.3, 8.4)):
+            K.box((a + 0.012, -0.36, z0 + 0.012), (b - 0.012, -0.28, z1 - 0.012))
+    K.mat("steelD").box((-0.3, -0.28, YARD), (21.8, -0.24, 8.38))
+    K.mat("grey")
+    for a, b in zip(posts, posts[1:]):
+        for z in np.arange(YARD + 0.25, 8.4, 0.27):
+            K.beam((a, -0.16, z), (b, -0.16, z), 0.16, 0.11)
+    for u in posts:
+        K.ibeam((u, 0.0, YARD), (u, 0.0, top), 0.36, 0.42)
+        K.cbox((u, 0.0, top + 0.02), (0.56, 0.56, 0.05))
+        K.ibeam((u, 0.2, 6.55), (u, 6.05, YARD + 0.12), 0.3, 0.3)
+        K.cbox((u, 6.1, YARD + 0.03), (0.6, 0.7, 0.06))
+        for i in (-0.22, 0.22):
+            for j in (-0.27, 0.27):
+                K.tube((u + i, 6.1 + j, YARD), (u + i, 6.1 + j, YARD + 0.13), 0.03, 6)
+        for z in np.arange(YARD + 0.6, 8.3, 0.54):  # bolts through the flange next to the ribs
+            for s in (-0.13, 0.13):
+                K.tube((u + s, 0.2, z), (u + s, 0.245, z), 0.022, 6)
+
+
+def west_rack(K):
+    """Western rack of the pipe hall. Columns, levels and the long line on its top are measured; the pipes
+    slung under the beams and the hairpins follow a ground photo of its west side."""
+    main = [
+        [(14.2, False), (17.0, True), (20.25, False), (23.7, True)],
+        [(25.4, True), (28.85, False), (32.05, True)],
+        [(33.7, True), (36.95, False), (40.3, True)],
+    ]
+    hall_frame(K, west_line, 3.32, main, 9.68, HALL_LEVELS)
+    hall_frame(K, lambda v: 0.55, 4.85, [[(5.3, True), (8.6, False), (11.8, True)]], 9.68, HALL_LEVELS)
+    a, b, c = HALL_LEVELS
+    hall_lines(K, west_line, a - 0.26, np.arange(0.85, 3.1, 0.19), (0.04, 0.05, 0.06, 0.07), 3.2, 41.0, 1)
+    hall_lines(K, west_line, b - 0.26, np.arange(0.5, 3.1, 0.3), (0.05, 0.06, 0.08), 3.4, 41.0, 2)
+    hall_lines(K, west_line, b + 0.3, (0.95, 1.6, 2.2), (0.1, 0.12), 12.0, 40.8, 3)
+    hall_lines(K, west_line, c - 0.26, np.arange(0.6, 3.1, 0.42), (0.05, 0.06), 4.6, 40.6, 4)
+    hall_lines(K, west_line, c + 0.33, (0.5, 1.15, 2.0, 2.65), (0.12, 0.16), 5.0, 40.8, 5)
+    # long line on the east edge of the top: from the ground at the west face over to the bridge
+    K.mat("bareF").pipe(
+        [
+            (2.42, 35.7, YARD),
+            (2.42, 35.7, 9.0),
+            (5.3, 35.6, 9.0),
+            (5.2, 18.4, 9.0),
+            (17.4, 17.9, 9.0),
+            (17.4, 17.9, 7.9),
+        ],
+        0.11,
+        16,
+    )
+    for p, d in (
+        ((3.1, 35.68, 9.0), (1, 0, 0)),
+        ((5.27, 30.0, 9.0), (0, 1, 0)),
+        ((5.24, 24.6, 9.0), (0, 1, 0)),
+    ):
+        flange(K, p, d, 0.11)
+    # pipes that come down on the east side: thin ones in two groups, thicker ones between them
+    for v, r in ((5.4, 0.1), (6.0, 0.1), (6.7, 0.05), (7.2, 0.05), (7.75, 0.05), (8.25, 0.05)):
+        u = 5.95 if r > 0.06 else 6.15
+        K.mat("bareF").pipe([(4.4, v, 7.09), (u, v, 7.09), (u, v, YARD)], r, 12)
+        flange(K, (u, v, YARD + 0.75), UP, r)
+    for v in (9.55, 9.85, 10.15, 10.45):
+        K.mat("bareF").pipe([(3.6, v, 7.75), (5.95, v, 7.75), (5.95, v, YARD)], 0.045, 12)
+        hand_valve(K, (5.95, v, YARD + 1.0), UP, 0.05, "steelD")
+    # hairpins from the big lines of the lowest level up over the second and down to the ground
+    for u, v in (
+        (4.75, 9.0),
+        (4.1, 11.3),
+        (4.65, 13.2),
+        (4.65, 14.9),
+        (4.1, 18.6),
+        (4.75, 19.4),
+        (4.75, 27.0),
+    ):
+        w = u + west_line(v) - west_line(14.2)
+        out = 6.0 + 0.45 * (u < 4.5)
+        K.mat("bareF").pipe(
+            [
+                (w, v, 6.4),
+                (w, v, 7.85),
+                (out, v, 7.85),
+                (out, v, 4.6),
+                (out, v + 0.9, 4.6),
+                (out, v + 0.9, YARD),
+            ],
+            0.1,
+            14,
+        )
+        flange(K, (w, v, 6.75), UP, 0.1)
+        weld(K, (out, v, 5.4), UP, 0.1)
+        weld(K, (out, v + 0.9, 3.0), UP, 0.1)
+
+
+def hall_valve(K, u, v, r, cap):
+    """Remote valve in an upright line at the foot of the pipe hall: flanged body and an upright actuator
+    beside it."""
+    z = YARD + 1.55
+    for s in (-0.32, 0.32):
+        flange(K, (u, v, z + s), UP, r)
+    K.mat("steel").tube((u, v, z - 0.2), (u, v, z + 0.2), 1.5 * r, 14)
+    K.tube((u, v, z), (u, v + 0.3, z), 0.045, 10)
+    K.mat("steelD").tube((u, v + 0.3, z - 0.22), (u, v + 0.3, z + 0.22), 0.09, 14)
+    K.mat(cap).tube((u, v + 0.3, z + 0.22), (u, v + 0.3, z + 0.27), 0.095, 14)
+
+
+def hall_crossing(K):
+    """Line of posts between the two racks and the parallel pipes that cross over it from the west rack to the
+    valves in front of the east rack. Post feet and the number of pipes are measured, the valves are
+    simplified."""
+    for u, vs in ((10.0, (24.9, 30.0, 30.9, 36.0, 36.9, 41.5)), (14.35, (30.9, 36.2, 41.4))):
+        for v in vs:
+            hall_post(K, u, v, 7.05, True, (6.55, 5.3))
+        K.mat("black")
+        for a, b in zip(vs, vs[1:]):
+            for z in (6.55, 5.3):
+                K.ibeam((u, a + 0.15, z), (u, b - 0.15, z), 0.18, 0.3)
+    thick = [(20.9 + 0.86 * k, 11.3 + 0.35 * (k % 3), (0.13, 0.1, 0.12)[k % 3]) for k in range(8)]
+    thin = [(28.4 + 0.94 * k, 14.6 + 0.4 * (k % 2), 0.05) for k in range(11)]
+    for i, (v, end, r) in enumerate(thick + thin):
+        z = 6.72 + r
+        K.mat("bareF").pipe([(west_line(v) + 2.2, v, z), (end, v, z), (end, v, YARD + 0.35)], r, 14)
+        hall_valve(K, end, v, r, "steelD" if i % 4 else "blue")
+        flange(K, (6.3, v, z), (1, 0, 0), r)
+    # low black skids that carry the valves, with cross bars and a header along each
+    for u0, u1, v0, v1 in ((13.6, 15.9, 28.0, 39.4), (10.7, 13.2, 20.3, 27.5)):
+        K.mat("black")
+        for u in (u0, u1):
+            K.beam((u, v0, YARD + 0.15), (u, v1, YARD + 0.15), 0.16, 0.24)
+            K.beam((u, v0, YARD + 1.0), (u, v1, YARD + 1.0), 0.08)
+            for v in np.linspace(v0, v1, 6):
+                K.beam((u, v, YARD), (u, v, YARD + 1.0), 0.09)
+        for v in np.arange(v0, v1 + 0.1, 0.8):
+            K.beam((u0, v, YARD + 0.2), (u1, v, YARD + 0.2), 0.08, 0.1)
+        K.mat("bareF")
+        for s, r in ((0.35, 0.09), (0.7, 0.06), (u1 - u0 - 0.3, 0.09)):
+            K.tube((u0 + s, v0 - 0.6, YARD + 0.45), (u0 + s, v1 + 0.3, YARD + 0.45), r, 14)
+
+
+def east_rack(K):
+    """Eastern rack of the pipe hall, lower than the western one, with its valve stands and vents. Columns and
+    beam levels are measured; which pipe joins which is a guess."""
+    lv = (7.72, 6.5)
+    modules = [
+        [(4.6, True), (7.3, False), (10.0, True)],
+        [(13.1, False), (16.4, True), (19.6, False)],
+        [(22.9, False), (24.6, True), (28.0, False), (31.4, True)],
+        [(34.9, False), (38.6, True)],
+    ]
+    hall_frame(K, east_line, 3.45, modules, 8.4, lv)
+    hall_lines(K, east_line, lv[0] - 0.25, np.arange(0.55, 3.2, 0.24), (0.04, 0.05, 0.07), 3.8, 39.6, 6)
+    hall_lines(K, east_line, lv[1] - 0.25, np.arange(0.6, 3.2, 0.42), (0.05, 0.06), 4.2, 39.4, 7)
+    hall_lines(K, east_line, lv[1] + 0.32, (0.55, 1.3, 2.4), (0.12, 0.15), 4.0, 39.2, 8)
+    # two lines that come up at the south-east corner and run north on the top
+    for v, z, u, r, end in ((3.75, 8.62, 17.75, 0.17, 22.4), (4.35, 8.2, 18.6, 0.13, 13.0)):
+        far = u + 0.0434 * end
+        K.mat("bareF").pipe([(22.3, v, YARD), (22.3, v, z), (u, v, z), (far, end, z), (far, end, 6.9)], r, 16)
+        flange(K, (22.3, v, YARD + 0.9), UP, r)
+        for t in (0.35, 0.8):
+            flange(K, (u + 0.0434 * end * t, v + (end - v) * t, z), (0.0434, 1, 0), r)
+    # pipes that leave the top as an inverted U and come down on the west side
+    for v, r in ((7.6, 0.08), (16.6, 0.11), (18.3, 0.11), (24.1, 0.11), (26.0, 0.11), (33.0, 0.07)):
+        a, b = east_line(v) + 2.6, east_line(v) - 0.45
+        K.mat("bareF").pipe([(a, v, 7.5), (a, v, 8.95), (b, v, 8.95), (b, v, YARD)], r, 14)
+        flange(K, (b, v, YARD + 1.1), UP, r)
+        flange(K, (a, v, 8.3), UP, r)
+    # vents at both ends with a bent-over mouth
+    for u, v, z in ((22.45, 40.0, 9.1), (18.1, 2.9, 9.0)):
+        K.mat("bareF").pipe(
+            [(u, v, 6.3), (u, v, z), (u + 0.5, v + 0.1, z), (u + 0.62, v + 0.1, z - 0.3)], 0.07, 14
+        )
+        flange(K, (u, v, z - 0.8), UP, 0.07)
+    # two goalpost stands east of the rack with hoses hung over them, a grey box and a white four-part cabinet
+    for a, b in (((21.95, 23.0), (21.85, 24.75)), ((22.0, 25.9), (22.15, 27.2))):
+        a, b = V(*a, 0), V(*b, 0)
+        K.mat("black")
+        for p in (a, b):
+            K.beam(p + UP * YARD, p + UP * 4.65, 0.14)
+            K.cbox(p + UP * (YARD + 0.02), (0.34, 0.34, 0.04))
+        for z in (4.6, 3.5):
+            K.beam(a + UP * z, b + UP * z, 0.12)
+        for t in (0.2, 0.75):
+            p = a + (b - a) * t
+            path = [p + V(-0.9, 0, 6.2), p + V(0, 0, 5.6), p + V(0.12, 0, 4.9), p + V(0.12, 0, YARD)]
+            K.mat("pipeB").pipe(path, 0.05, 12, 6)
+            small_valve(K, p + V(0.12, 0, 3.3), UP, 0.05, "steelD")
+    K.mat("grey").cbox((22.15, 23.05, 3.75), (0.3, 0.5, 0.6))
+    K.mat("white")
+    for k in range(4):
+        K.cbox((22.35, 25.98 + 0.3 * k, 3.7), (0.26, 0.27, 0.72))
+    for v in (23.5, 24.8, 26.25, 27.8):  # bollards
+        K.tube((23.85, v, YARD), (23.85, v, YARD + 1.05), 0.075, 12)
+
+
+def hall_bridge(K):
+    """Two-level cross bridge over the pit's north end, between the racks. Its four column pairs are measured
+    on the north side, the south side is set by the pit."""
+    us, lv = (7.55, 10.84, 14.06, 17.0), (7.9, 6.6)
+    for v in (16.1, 19.45):
+        for u in us:
+            hall_post(K, u, v, 8.55, True, lv)
+        K.mat("black")
+        for a, b in zip(us, us[1:]):
+            for z in lv:
+                K.ibeam((a + 0.15, v, z), (b - 0.15, v, z), 0.2, 0.34)
+    for u in us:
+        for z in lv:
+            K.ibeam((u, 16.25, z), (u, 19.3, z), 0.2, 0.34)
+    for i, (z, n, pitch) in enumerate(((7.64, 6, 0.5), (6.34, 6, 0.5), (6.92, 3, 0.95))):
+        for k in range(n):
+            v, r = 16.6 + pitch * k, 0.13 if i == 2 else (0.05, 0.07, 0.06)[k % 3]
+            K.mat("bareF").tube((5.0, v, z), (18.6 - 0.4 * (k % 3), v, z), r, 14)
+            for u in (9.2, 15.6):
+                if (k + i) % 2:
+                    flange(K, (u, v, z), (1, 0, 0), r)
+    for k in range(7):  # upright lines at the pit's north rim with a valve in each
+        u = 8.3 + 1.2 * k
+        if min(abs(u - w) for w in us) < 0.3:
+            u += 0.4
+        K.mat("bareF").pipe([(u, 17.4, 6.34), (u, 15.95, 6.34), (u, 15.95, YARD + 0.2)], 0.06, 12)
+        hall_valve(K, u, 15.95, 0.06, "blue" if k in (1, 4) else "steelD")
+
+
+def hall_pit(K):
+    """Open concrete pit inside the hall with big silver bends, a rail and a caged ladder. Outline and bends
+    are measured; it is deeper in reality, here the floor is the level of the launch pad."""
+    u0, v0, u1, v1 = HALL_PIT
+    rim, t = YARD + 0.4, 0.3
+    K.mat("asphalt")
+    K.box((u0 - t, v0 - t, 0.0), (u1 + t, v0, rim))
+    K.box((u0 - t, v1, 0.0), (u1 + t, v1 + t, rim))
+    K.box((u0 - t, v0, 0.0), (u0, v1, rim))
+    K.box((u1, v0, 0.0), (u1 + t, v1, rim))
+    K.mat("dark").box((u0, v0, 0.0), (u1, v1, 0.04))
+    for u in (10.55, 11.75):  # the two bends that come out of the south side
+        w = u - 0.95
+        path = [(u, v0, 1.1), (u, 8.1, 1.1), (w, 9.6, 1.1), (w, 9.6, 2.75), (w - 0.5, 11.5, 2.75)]
+        K.mat("steel").pipe([*path, (w - 0.5, 11.5, 0.04)], 0.27, 20, 1.6)
+        flange(K, (u, v0 + 0.5, 1.1), (0, 1, 0), 0.27)
+        K.mat("steel")
+        weld(K, (w, 9.6, 1.95), UP, 0.275, 20)
+        weld(K, (w - 0.5, 11.5, 2.2), UP, 0.275, 20)
+    K.mat("steel").pipe([(7.9, v1, 1.55), (8.6, 12.6, 1.55), (11.0, 13.0, 1.55), (u1, 13.2, 1.55)], 0.34, 20)
+    flange(K, (13.2, 13.1, 1.55), (1, 0.04, 0), 0.34)
+    for k in range(5):  # small lines on the pit's north side with bends down to the floor
+        u, v = 11.6 + 0.42 * k, 14.6 - 0.25 * k
+        K.mat("bareF").pipe([(u, 15.4, 2.9), (u, v, 2.9), (u, v - 2.4, 1.3), (u, v - 2.4, 0.04)], 0.09, 14)
+        flange(K, (u, v - 2.4, 0.8), UP, 0.09)
+    # two black lagged lines in front of the wall; one goes on over the rim into the pit
+    K.mat("black").tube((8.95, 3.5, 3.1), (11.05, 2.9, 3.1), 0.2, 16)
+    K.tube((8.2, 1.85, 3.1), (9.9, 1.15, 3.1), 0.2, 16)
+    K.mat("white").tank((7.95, 1.95, 3.1), (8.35, 1.79, 3.1), 0.21, 0.9, 16)
+    K.mat("steelD")
+    for u, v in ((9.4, 3.37), (10.7, 3.0), (8.6, 1.68), (9.6, 1.27)):
+        K.beam((u, v, YARD), (u, v, 2.92), 0.12)
+        K.cbox((u, v, 2.9), (0.2, 0.5, 0.06))
+    K.mat("steel").pipe([(8.95, 3.5, 3.1), (8.6, 3.6, 3.1), (8.85, 7.5, 3.1), (8.85, 7.5, 0.04)], 0.13, 16)
+    flange(K, (8.67, 4.7, 3.1), (0.06, 1, 0), 0.13)
+    for k in range(5):  # small manifold at the south-east corner, its lines go over the rim
+        u = 13.0 + 0.48 * k
+        K.mat("bareF").pipe([(u, 4.3, YARD), (u, 4.3, 2.95), (u, 7.0, 2.95), (u, 7.0, 0.04)], 0.055, 12)
+        hand_valve(K, (u, 5.1, 2.95), (0, 1, 0), 0.055, "steelD")
+        flange(K, (u, 4.75, 2.95), (0, 1, 0), 0.055)
+    K.mat("steel").rail([(6.75, 15.5, rim), (6.75, 6.15, rim), (7.6, 6.15, rim)], 1.05, 0.024, 1.5)
+    K.rail([(8.5, 6.15, rim), (15.75, 6.15, rim), (15.75, 15.5, rim)], 1.05, 0.024, 1.5)
+    K.ladder((8.05, 6.42, 0.05), rim + 1.05, 0.5, (1, 0))
+    turn = [math.pi * k / 8 for k in range(9)]
+    for z in (rim + 0.1, rim + 0.6, rim + 1.05):  # safety cage
+        K.pipe([(8.05 + 0.42 * math.cos(w), 6.45 + 0.72 * math.sin(w), z) for w in turn], 0.02, 6)
+    for w in turn[2:7:2]:
+        p = V(8.05 + 0.42 * math.cos(w), 6.45 + 0.72 * math.sin(w), 0)
+        K.beam(p + UP * (rim + 0.1), p + UP * (rim + 1.05), 0.03)
+
+
+def pipe_hall(K):
+    """Pipe hall west of the tanks: steel wall, two pipe racks, bridge, crossing pipes and the open pit.
+    Measured in the aerial photos of 7 and 13 December 2026."""
+    K.frame(HALL_O, HALL_YAW)
+    hall_wall(K)
+    west_rack(K)
+    hall_crossing(K)
+    east_rack(K)
+    hall_bridge(K)
+    hall_pit(K)
+    K.frame()
+
+
+WALL_W, WALL_BEND, WALL_E = (
+    V(-9.8, 56.4, 0),
+    V(-2.53, 54.73, 0),
+    V(68.43, 69.64, 0),
+)  # centre line of the wall
+
+
+def blast_wall(K):
+    """Concrete wall south of the tanks, 0.9 m thick, with a short western leg that turns away from the pad.
+    Ends, bend and top from the aerials of 7 and 13 December 2026. The west end is clad with steel plates, as
+    a ground photo of November shows; how far east the plates go is a guess."""
+    d0, d1 = unit(WALL_BEND - WALL_W), unit(WALL_E - WALL_BEND)
+    n0, n1 = V(d0[1], -d0[0], 0), V(d1[1], -d1[0], 0)  # to the south
+    m = unit(n0 + n1)
+    m = m / float(m @ n1)
+    south = [WALL_W + n0 * 0.45, WALL_BEND + m * 0.45, WALL_E + n1 * 0.45]
+    north = [WALL_W - n0 * 0.45, WALL_BEND - m * 0.45, WALL_E - n1 * 0.45]
+    tops = (9.83, 9.8, 9.64)
+    v = [(p[0], p[1], z) for q in (south, north) for p, z in zip(q, tops)]  # 0-2 south, 3-5 north top edge
+    v += [(p[0], p[1], 0.0) for p in (*south, *north)]  # 6-8 and 9-11: the same points on the ground
+    faces = [(0, 1, 4, 3), (1, 2, 5, 4), (6, 7, 1, 0), (7, 8, 2, 1), (10, 9, 3, 4), (11, 10, 4, 5)]
+    K.mat("conc").add(v, [*faces, (9, 6, 0, 3), (8, 11, 5, 2)])
+    for a, b, z0, z1, foot, n, side in (
+        (south[0], south[1], tops[0], tops[1], WALL_FOOT, 3, n0),
+        (south[1], south[2], tops[1], tops[2], WALL_FOOT, 24, n1),
+        (north[1], north[0], tops[1], tops[0], YARD, 3, -n0),
+        (north[2], north[1], tops[2], tops[1], GRADE, 24, -n1),
+    ):
+        o = side * 0.02
+        q = [a + o + UP * foot, b + o + UP * foot, b + o + UP * (z1 - 0.01), a + o + UP * (z0 - 0.01)]
+        K.mat("concL").panels(q, 2, n, 0.03, 0.035, 0.008, n)
+    # steel plates with studs over the west leg and the first metres of the long one
+    for a, d, side, count in ((south[0], d0, n0, 5), (south[1], d1, n1, 6)):
+        w = np.linalg.norm(south[1] - south[0]) / 5
+        for i in range(count):
+            for j in range(3):
+                z = WALL_FOOT + 0.05 + 2.66 * j
+                p, q = a + d * (w * i + 0.02) + side * 0.05, a + d * (w * (i + 1) - 0.02) + side * 0.05
+                K.mat("grey").slab([p + UP * z, q + UP * z, q + UP * (z + 2.62), p + UP * (z + 2.62)], 0.03)
+                for s in (0.12, 0.5, 0.88):
+                    for h in (0.2, 1.3, 2.4):
+                        c = p + (q - p) * s + UP * (z + h)
+                        K.tube(c, c + side * 0.035, 0.03, 6)
+
+
+def wall_tanks(K):
+    """The two white upright tanks inside the wall's west end: platforms, the vent pipe that joins their tops
+    and comes down beside the wall, and the line along their feet. Measured in the aerials of November and
+    December 2026; platform details, manway and lifting lugs from a ground photo of 5 November."""
+    r, top, shoulder, base = 1.57, 13.6, 4.1, YARD + 0.12
+    tanks = V(3.06, 60.48, 0), V(7.72, 61.4, 0)
+    d = unit(tanks[1] - tanks[0])
+    n = V(-d[1], d[0], 0)  # to the north
+    K.mat("ribF1").prism(
+        [
+            tuple((tanks[i] + d * s + n * o)[:2])
+            for i, s, o in ((0, -2.3, -2.4), (1, 2.6, -2.4), (1, 2.6, 2.3), (0, -2.3, 2.3))
+        ],
+        GRADE,
+        base,
+    )
+    for c in tanks:
+        K.mat("white").tank(c + UP * (shoulder - 0.72 * r), c + UP * top, r, 0.6, 40)
+        for z in (shoulder, 6.6, 9.1, 11.75):
+            weld(K, c + UP * z, UP, r, 40)
+        for k in range(4):
+            a = math.radians(57 + 90 * k)
+            e, t = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
+            K.mat("white").beam(
+                c + e * (r - 0.02) + UP * base, c + e * (r - 0.02) + UP * (shoulder + 0.5), 0.14, 0.42, t
+            )
+            K.mat("steelD").cbox(c + e * (r - 0.02) + UP * (base + 0.02), (0.5, 0.5, 0.04))
+            for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                q = c + e * (r - 0.02) + V(0.2 * i, 0.2 * j, base)
+                K.tube(q, q + UP * 0.11, 0.022, 6)
+        for s in (-1, 1):  # lifting lugs on the shoulder
+            K.mat("white").beam(
+                c + d * s * (r + 0.03) + UP * 11.5, c + d * s * (r + 0.03) + UP * 12.35, 0.26, 0.06, n
+            )
+        flange(K, c - d * 0.75 + n * -0.6 + UP * (top + 0.12), UP, 0.09)
+        K.mat("white").tube(
+            c - d * 0.75 - n * 0.6 + UP * (top - 0.4), c - d * 0.75 - n * 0.6 + UP * (top + 0.1), 0.09, 14
+        )
+        # platform of bar grating round the nozzle, on two brackets
+        z = top + 0.3
+        K.mat("steelD")
+        for s in (-0.95, 0.95):
+            K.beam(c + d * s - n * 0.45 + UP * (z - 0.1), c + d * s + n * 1.35 + UP * (z - 0.1), 0.1, 0.2)
+            K.mat("white").beam(
+                c + d * s * 0.8 + n * 1.3 + UP * 12.1, c + d * s * 0.8 + n * 1.5 + UP * (z - 0.1), 0.12
+            )
+            K.mat("steelD")
+        for t in np.arange(-0.45, 1.36, 0.1):
+            if t > 0.3 or t < -0.3:
+                K.beam(c - d * 0.95 + n * t + UP * z, c + d * 0.95 + n * t + UP * z, 0.02, 0.05)
+            else:
+                for s in (-1, 1):
+                    K.beam(c + d * s * 0.95 + n * t + UP * z, c + d * s * 0.32 + n * t + UP * z, 0.02, 0.05)
+        corners = [(-0.95, 0.2), (-0.95, 1.35), (0.95, 1.35), (0.95, -0.45), (-0.95, -0.45)]
+        K.mat("steel").rail([c + d * s + n * t + UP * z for s, t in corners], 1.1, 0.024, 1.1)
+        # vent nozzle up to the header
+        K.mat("taupe").tube(c + UP * (top - 0.1), c + UP * 15.3, 0.16, 18)
+        for h in (0.55, 0.95):
+            flange(K, c + UP * (top + h), UP, 0.16, m="taupe")
+    # header over both tanks and the riser between them and the wall
+    a, b = tanks[1] + d * 0.45 + UP * 15.3, tanks[0] - d * 0.55 + UP * 15.3
+    foot = V(3.35, 57.95, 0)
+    K.mat("taupe").tube(a, b, 0.17, 18)
+    blind(K, a, d, 0.17, 12, "taupe")
+    flange(K, b + d * 0.12, d, 0.17, m="taupe")
+    q = b - d * 0.25
+    K.mat("taupe").pipe([b, q, V(foot[0], foot[1], 15.3), foot + UP * 2.5, foot + V(0, 0.9, 2.5)], 0.16, 18)
+    for z in (12.6, 6.0):
+        flange(K, foot + UP * z, UP, 0.16, m="taupe")
+    c = tanks[0] - d * 0.75 - n * 0.6
+    K.mat("taupe").pipe([c + UP * (top + 0.2), c + UP * 14.5, V(foot[0], foot[1] + 0.05, 14.5)], 0.05, 12)
+    # flanged manway low on the west tank, and the bottom line that runs round the east tank to the wall
+    e = unit(-d - n * 0.35)
+    c = tanks[0] + UP * 4.75
+    K.mat("white").tube(c + e * (r - 0.2), c + e * (r + 0.28), 0.36, 24)
+    blind(K, c + e * (r + 0.24), e, 0.36, 20, "white")
+    z = base + 0.45
+    path = [(4.2, 62.2), (9.4, 63.05), (11.4, 63.35), (12.0, 60.6), (12.2, 58.6)]
+    K.mat("bareF").pipe(
+        [(*tanks[0][:2], 3.0), (*tanks[0][:2], z), (3.4, 62.05, z), *((*p, z) for p in path)], 0.14, 16
+    )
+    K.mat("bareF").pipe([(*tanks[1][:2], 3.0), (*tanks[1][:2], z), (7.45, 62.75, z)], 0.14, 16)
+    for p in (path[0], path[1], path[3]):
+        flange(K, (*p, z), unit(V(1.0, 0.18, 0)) if p is not path[3] else (0.2, -1, 0), 0.14)
+        K.mat("steelD").beam((*p, base - 0.1), (*p, z - 0.14), 0.14)
+
+
+def pipe_stands(K):
+    """Row of low posts along the west side of the first tank, their arms carrying three small lines, and the
+    white bollards beside them. Row and pitch from 13 December, the posts' shape from 25 November."""
+    a, b = V(13.0, 75.6, 0), V(8.5, 97.3, 0)
+    d = unit(b - a)
+    w = V(-d[1], d[0], 0)  # to the west
+    count = 14
+    for k in range(count):
+        p = a + (b - a) * k / (count - 1)
+        g = ground(*p[:2])
+        K.mat("black").beam(p + UP * g, p + UP * (g + 1.5), 0.13)
+        K.beam(p + w * -0.06 + UP * (g + 1.46), p + w * 0.62 + UP * (g + 1.46), 0.1)
+        K.cbox(p + UP * (g + 0.015), (0.3, 0.3, 0.03))
+        for s in (0.16, 0.36, 0.55):  # clamps
+            K.mat("steel").cbox(p + w * s + UP * (g + 1.56), (0.09, 0.09, 0.12))
+        if k < 4 or k > 7:  # the row of bollards has a gap
+            q = p + w * 1.05 + d * 0.3
+            K.mat("white").tube(q + UP * g, q + UP * (g + 1.05), 0.08, 12)
+    for s, r in ((0.16, 0.035), (0.36, 0.045), (0.55, 0.03)):
+        pts = [a + (b - a) * t + w * s for t in np.linspace(-0.02, 1.02, 9)]
+        pts = [p + UP * (ground(*p[:2]) + 1.56) for p in pts]
+        p, q = pts[0], pts[-1]
+        K.mat("bareF").pipe([V(p[0], p[1], ground(*p[:2])), *pts, V(q[0], q[1], ground(*q[:2]))], r, 12)
+
+
+def lid(K, x, y, r, m="column"):
+    """Round cast cover in a low concrete collar."""
+    g = ground(x, y)
+    K.mat("concL").tube((x, y, g - 0.05), (x, y, g + 0.012), r + 0.12, 28)
+    K.mat(m).tube((x, y, g), (x, y, g + 0.025), r, 28)
+    K.mat("steelD")
+    for i in (-1, 1):  # lifting pockets
+        K.cbox((x + 0.6 * r * i, y, g + 0.026), (0.12, 0.05, 0.006))
+
+
+def farm_ground(K):
+    """Ground details round the pipe hall: ribbed slab with its brown steel edge, covers, bollards, and the
+    line that leaves the west rack for a red valve group. All places from the aerial of 13 December."""
+    corner = [V(-1.7, 90.1, 0), V(-1.75, 82.7, 0), V(9.39, 85.05, 0), V(7.86, 92.35, 0)]
+    rows = 11
+    for i in range(rows):  # strips of different grey, across the short side
+        s, t = i / rows + 0.002, (i + 1) / rows - 0.002
+        q = [
+            corner[1] * (1 - s) + corner[2] * s,
+            corner[1] * (1 - t) + corner[2] * t,
+            corner[0] * (1 - t) + corner[3] * t,
+            corner[0] * (1 - s) + corner[3] * s,
+        ]
+        K.mat(("ribF1", "ribF2", "ribF1", "concD")[i * 7 % 4]).slab(
+            [p + UP * (ground(*p[:2]) + 0.02) for p in q], 0.05
+        )
+    K.mat("column")
+    for p, q in zip(corner, corner[1:] + corner[:1]):
+        K.beam(p + UP * (ground(*p[:2]) + 0.01), q + UP * (ground(*q[:2]) + 0.01), 0.14, 0.05)
+    for x, y in ((4.72, 99.8), (-2.03, 98.3), (7.2, 113.25)):
+        lid(K, x, y, 0.5)
+    lid(K, 1.31, 99.0, 0.5, "conc")
+    for x, y in ((-16.9, 107.49), (-19.78, 106.84), (-23.47, 106.4), (-27.75, 105.82), (-3.87, 65.56)):
+        lid(K, x, y, 0.52, "steelD")
+    for x, y in ((-4.82, 60.52), (-4.39, 62.96)):
+        lid(K, x, y, 0.75, "concD")
+    K.mat("white")
+    for x, y in (
+        (-13.33, 109.08),
+        (-14.49, 108.9),
+        (-15.67, 108.62),
+        (-15.39, 107.37),
+        (-8.48, 109.7),
+        (-9.81, 109.58),
+        (-11.0, 109.55),
+        (-10.43, 108.45),
+        (4.76, 115.86),
+        (5.28, 114.51),
+        (5.59, 112.82),
+        (5.98, 111.32),
+        (6.32, 109.67),
+        (6.76, 108.12),
+        (7.03, 106.75),
+        (7.43, 105.17),
+        (7.2, 116.21),
+        (8.95, 116.34),
+        (10.6, 116.16),
+        (12.14, 116.24),
+        (13.25, 116.56),
+        (14.43, 116.69),
+        (15.61, 117.0),
+        (16.84, 117.27),
+        (17.76, 117.66),
+        (18.95, 117.9),
+        (20.36, 117.92),
+        (21.78, 117.85),
+        (23.06, 118.0),
+    ):
+        g = ground(x, y)
+        K.tube((x, y, g), (x, y, g + 1.05), 0.075, 12)
+        K.lathe((x, y, g + 1.05), (x, y, g + 1.1), [(0, 0.075), (0.6, 0.055), (1, 0.01)], 12)
+    # line along the ground from the foot of the west rack, under a steel ramp, to two red valves
+    x, y = in_hall(2.42, 35.7)
+    z = YARD + 0.14
+    K.mat("bareF").pipe(
+        [(x, y, z + 0.4), (x, y, z), (-28.7, 97.4, z), (-29.7, 100.4, z), (-29.75, 102.0, z)], 0.11, 14
+    )
+    a, b = V(-26.3, 98.05, 0), V(-28.35, 97.45, 0)
+    d = unit(b - a)
+    n = V(-d[1], d[0], 0)
+    for s in (-1, 1):
+        q = [a + n * 0.62 * s, b + n * 0.62 * s, b + n * 0.16 * s, a + n * 0.16 * s]
+        q = [p + UP * (YARD + (0.02 if i < 2 else 0.31)) for i, p in enumerate(q)]
+        K.mat("steel").slab(q if s < 0 else q[::-1], 0.02)
+    K.slab([p + UP * (YARD + 0.31) for p in (a - n * 0.16, b - n * 0.16, b + n * 0.16, a + n * 0.16)], 0.02)
+    for y in (100.7, 101.6):
+        hand_valve(K, (-29.72, y, z), (0, 1, 0), 0.11)
+        K.mat("red").pipe(
+            [(-29.72, y + 0.35, z), (-29.3, y + 0.35, z), (-29.3, y + 0.35, z + 0.75)], 0.07, 12
+        )
+        flange(K, (-29.3, y + 0.35, z + 0.5), UP, 0.07, m="red")
+    blind(K, (-29.75, 102.0, z), (0, 1, 0), 0.11, 8)
+
+
 def build():
     K = Kit("GRP_farm")
     up = UP
@@ -2417,8 +3066,8 @@ def build():
     for x, y, t, r, z in (
         (31.68, 115.6, 22.6, 1.8, 3.35),
         (36.96, 116.8, 22.6, 1.8, 3.35),
-        (51.1, 119.92, 17.0, 1.48, 2.93),
-        (55.72, 121.22, 17.0, 1.48, 2.93),
+        (50.5, 119.95, 17.05, 1.48, 2.93),
+        (55.2, 120.95, 17.05, 1.48, 2.93),
     ):
         cryo_tank(K, x, y, t, r, z, t > 20)
         K.mat("concL").box((x - r - 0.5, y - r - 0.5, 0), (x + r + 0.5, y + r + 0.5, GRADE + 0.15))
@@ -2447,8 +3096,10 @@ def build():
     K.mat("black").beam((26.31, 106.9, 5.5), (25.68, 110.4, 5.5), 0.2)
     gas_container(K)
     gas_feed(K)
-    # rack west of the pit
-    K.mat("black").rack((-6.3, 75, 0), (-8.6, 113, 0), 6.4, [3.2, 5.9, 8.4], 5.4, 0.36, 7, 0.42, 3)
+    pipe_hall(K)
+    wall_tanks(K)
+    pipe_stands(K)
+    farm_ground(K)
     # white-panel building with the recessed, chamfered window bay, fitted to frames 300, 500, 700
     K.T = np.array([[0.98, 0, 0, 1.9], [0, 1, 0, -4.0], [0, 0, 1, 0.7], [0, 0, 0, 1.0]])
     lo = [(42.3, 151.7), (56.6, 153.8), (86.4, 158.1), (94.3, 159.3), (90.6, 179.4), (42.3, 169.4)]
