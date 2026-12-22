@@ -1,19 +1,23 @@
-// First-person flying for the viewer. F or the Fly button starts it; F or Esc goes back to orbiting.
+// First-person flying and walking for the viewer. F or G, or their buttons, start them; the same key or Esc goes back to orbiting.
 import * as THREE from "three";
+import { makeWalker } from "./walk.js";
 
 // Right, up, forward
 const KEYS = {
   KeyW: [0, 0, 1], KeyS: [0, 0, -1], KeyD: [1, 0, 0], KeyA: [-1, 0, 0],
   KeyE: [0, 1, 0], KeyQ: [0, -1, 0], Space: [0, 1, 0], ShiftLeft: [0, -1, 0], ShiftRight: [0, -1, 0],
 };
+const RUN = ["ShiftLeft", "ShiftRight"];
 const FOV = 60, LOOK = 0.0022;
+const CLOSE = 0.05;   // nearest thing drawn when walking (m), so a wall you stand against is not cut open
 const RETRY = 250, GIVE_UP = 3000;   // ms: how often, and for how long, to ask again for a mouse the browser refused
 
 // lens: { get, set } the vertical angle of a 16:9 picture, in degrees. floor(): the lowest camera height.
-// pick(raycaster): the nearest visible hit. onChange(): called after flying starts or stops.
-export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) {
+// pick(raycaster): the nearest visible hit. solids(): the visible meshes, to walk on. onChange(): called after flying or walking starts or stops.
+export function makeFly({ camera, controls, dom, pick, solids, lens, floor, onChange }) {
+  const walker = makeWalker(solids), FAR_NEAR = camera.near;
   const held = new Set(), velocity = new THREE.Vector3(), wish = new THREE.Vector3(), euler = new THREE.Euler(0, 0, 0, "YXZ");
-  let active = false, dragging = false, speed = 30, last = 0;
+  let active = false, walking = false, dragging = false, speed = 30, last = 0;
   let releasing = false, retryUntil = 0, retry = 0;
   const forward = () => new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
 
@@ -47,12 +51,33 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
     document.exitPointerLock();
   }
 
-  function start() {
-    if (active) return;
-    settle();
+  // Leave the air for the ground, still looking at the same thing. Tried again every frame until the ground has loaded.
+  function land() {
+    const hit = pick(new THREE.Raycaster(camera.position, forward(), 1, 5000));
+    if (!walker.land(camera.position, hit?.point ?? null)) return;
+    if (hit && hit.point.distanceTo(camera.position) > 2) camera.lookAt(hit.point);
+    euler.setFromQuaternion(camera.quaternion);
+    euler.x = THREE.MathUtils.clamp(euler.x, -0.35, 0.35);   // keep the horizon in view
+    euler.z = 0;
+  }
+
+  function setNear(near) {
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
+
+  function start(onFoot = false) {
+    if (active && walking === onFoot) return;
+    const fresh = !active;
+    if (fresh) settle();
     active = true;
+    walking = onFoot;
     controls.enabled = false;
-    if (lens.get() < 40) {
+    held.clear();
+    setNear(walking ? CLOSE : FAR_NEAR);
+    if (walking) {
+      if (lens.get() < 40) lens.set(FOV);
+    } else if (lens.get() < 40) {
       // The video's lens is a long telephoto. Widen it and move closer, so the subject stays the same size.
       const far = viewDistance();
       const near = far * Math.tan(THREE.MathUtils.degToRad(lens.get() / 2)) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
@@ -61,9 +86,10 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
     }
     euler.setFromQuaternion(camera.quaternion);
     euler.z = 0;
+    if (walking) land();
     velocity.set(0, 0, 0);
     last = performance.now();
-    document.activeElement?.blur();   // the keys now fly, so the clicked button must not keep the focus
+    document.activeElement?.blur();   // the keys now move you, so the clicked button must not keep the focus
     retryUntil = last + GIVE_UP;
     capture();
     onChange();
@@ -71,7 +97,8 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
 
   function stop() {
     if (!active) return;
-    active = dragging = false;
+    active = walking = dragging = false;
+    setNear(FAR_NEAR);
     held.clear();
     release();
     controls.target.copy(camera.position).addScaledVector(forward(), viewDistance());   // orbit what you are looking at
@@ -123,6 +150,7 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
   dom.addEventListener("wheel", e => {
     if (!active) return;
     e.preventDefault();
+    if (walking) return;
     // Browsers turn Shift+wheel into sideways scrolling, so read either direction
     speed = THREE.MathUtils.clamp(speed * ((e.deltaY || e.deltaX) < 0 ? 1.15 : 1 / 1.15), 2, 400);
   }, { passive: false });
@@ -135,14 +163,27 @@ export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) 
     resume() { last = performance.now(); },
     get active() { return active; },
     get locked() { return locked(); },
+    get walking() { return walking; },
     get speed() { return speed; },
-    // Call once per frame. Returns true while flying.
+    // Call once per frame. Returns true while flying or walking.
     update() {
       if (!active) return false;
       const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
       last = now;
+      if (walking && !walker.landed) land();
       camera.quaternion.setFromEuler(euler);
       wish.set(0, 0, 0);
+      if (walking) {
+        const ahead = new THREE.Vector3(-Math.sin(euler.y), 0, -Math.cos(euler.y));   // level, wherever you look
+        const right = new THREE.Vector3(-ahead.z, 0, ahead.x);
+        for (const k of held) wish.addScaledVector(right, KEYS[k][0]).addScaledVector(ahead, KEYS[k][2]);
+        if (wish.lengthSq() > 1e-6) wish.normalize().multiplyScalar(walker.speed(RUN.some(k => held.has(k))));
+        velocity.lerp(wish, 1 - Math.exp(-10 * dt));
+        if (velocity.lengthSq() < 1e-6) velocity.set(0, 0, 0);
+        if (walker.landed) walker.move(camera.position, velocity, dt);
+        controls.target.copy(camera.position).addScaledVector(forward(), 50);
+        return true;
+      }
       for (const k of held) {
         const [x, y, z] = KEYS[k];
         wish.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), x).addScaledVector(forward(), z);
