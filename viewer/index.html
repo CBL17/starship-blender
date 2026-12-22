@@ -17,6 +17,7 @@
 <link rel="modulepreload" href="./batch.js">
 <link rel="modulepreload" href="./fly.js">
 <link rel="modulepreload" href="./walk.js">
+<link rel="modulepreload" href="./run.js">
 <link rel="preload" as="fetch" crossorigin href="w3.json">
 <link rel="preload" as="fetch" crossorigin href="w3_pad.glb">
 <style>
@@ -52,6 +53,8 @@
   #coords { display: block; margin-bottom: 6px; user-select: all; overflow-wrap: anywhere; }
   #ui #copy { background: rgba(255, 255, 255, .14); }
   #status { margin-top: auto; padding: 4px 8px; }
+  #ui > #speed { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px;
+                 background: rgba(0, 0, 0, .5); font-size: 20px; font-variant-numeric: tabular-nums; pointer-events: none; }
   #ui #exit { margin-left: 6px; padding: 2px 8px; background: rgba(255, 255, 255, .14); }
 </style>
 </head>
@@ -62,6 +65,7 @@
     <button id="orbit" aria-pressed="true">Orbit</button>
     <button id="fly" aria-pressed="false" title="Fly (F)">Fly</button>
     <button id="walk" aria-pressed="false" title="Walk (G)">Walk</button>
+    <button id="run" aria-pressed="false" title="Run, slide and hop, as in a game (T)">Run</button>
     <button id="home" title="Back to the video's camera (R)">Reset view</button>
     <button data-panel="goto" aria-expanded="false">Go to</button>
     <button data-panel="layers" aria-expanded="false">Layers</button>
@@ -101,14 +105,22 @@
         <tr><td>Space</td><td>Jump</td></tr>
         <tr><td>Mouse</td><td>Look around</td></tr>
       </table>
+      <h3>Run, as in a game</h3>
+      <table>
+        <tr><td>W A S D</td><td>Run</td></tr>
+        <tr><td>Space</td><td>Jump. Hold it to keep hopping, which keeps your speed</td></tr>
+        <tr><td>Shift, C</td><td>Slide when fast, duck when slow. Downhill you speed up</td></tr>
+        <tr><td>A or D</td><td>In the air: turn the mouse the same way, without W, to gain speed</td></tr>
+      </table>
       <h3>Shortcuts</h3>
       <table>
         <tr><td>F</td><td>Start or stop flying</td></tr>
         <tr><td>G</td><td>Start or stop walking</td></tr>
+        <tr><td>T</td><td>Start or stop running</td></tr>
         <tr><td>R</td><td>Reset view</td></tr>
         <tr><td>H</td><td>Hide or show the controls</td></tr>
         <tr><td>?</td><td>Open or close this help</td></tr>
-        <tr><td>Esc</td><td>Stop flying or walking, or close a panel</td></tr>
+        <tr><td>Esc</td><td>Back to orbiting, or close a panel</td></tr>
       </table>
     </div>
     <h3>This view</h3>
@@ -117,6 +129,7 @@
     <h3>About</h3>
     <div>Unofficial fan model, not affiliated with SpaceX. <a href="https://github.com/CBL17/starship-blender">Source and how to help</a></div>
   </div>
+  <div id="speed" hidden></div>
   <div id="status"><span id="statustext"></span><button id="exit" hidden>Exit</button></div>
 </div>
 <div id="loading">Loading scene…</div>
@@ -163,10 +176,10 @@ if (REVERSED) {
 
 // The lens angle is the vertical angle of a 16:9 picture. A narrower window shows more above and below that picture,
 // a wider one more at its sides. Wide lenses stop at 75 degrees, or an upright phone would see a fisheye.
-let lensAngle = videoLens;
+let lensAngle = videoLens, wider = 0;   // wider: degrees more while running fast
 function applyLens() {
-  const tall = angle(tanHalf(lensAngle) * Math.max(1, ASPECT / camera.aspect));
-  camera.fov = Math.min(tall, Math.max(lensAngle, 75));
+  const wanted = lensAngle + wider, tall = angle(tanHalf(wanted) * Math.max(1, ASPECT / camera.aspect));
+  camera.fov = Math.min(tall, Math.max(wanted, 75));
   camera.updateProjectionMatrix();
 }
 const lens = {
@@ -176,6 +189,11 @@ const lens = {
     applyLens();
     $("lens").value = lensAngle;
     $("lenslabel").textContent = lensAngle.toFixed(1);
+  },
+  widen(by) {
+    if (by === wider) return;
+    wider = by;
+    applyLens();
   },
 };
 
@@ -549,27 +567,29 @@ const pick = ray => ray.intersectObject(root, true).find(({ object }) => object.
 const solids = () => solidMeshes.filter(m => groupOf.get(m)?.visible);
 const fly = makeFly({ camera, controls, dom: renderer.domElement, pick, solids, lens, floor: () => floor, onChange: showMode });
 
-// Flying and walking need a mouse and a keyboard, so leave them out on phones
-$("fly").hidden = $("walk").hidden = PHONE;
+// Flying, walking and running need a mouse and a keyboard, so leave them out on phones
+$("fly").hidden = $("walk").hidden = $("run").hidden = PHONE;
 $("orbit").hidden = PHONE;
 document.querySelector(".flying").hidden = PHONE;
 function showMode() {
-  if (fly.active) {
+  if (fly.mode) {
     focus = null;
     setHome(false);
   } else floor = Math.min(floor, camera.position.y);   // you may have walked lower than orbiting usually goes
-  $("fly").setAttribute("aria-pressed", fly.active && !fly.walking);
-  $("walk").setAttribute("aria-pressed", fly.walking);
-  $("orbit").setAttribute("aria-pressed", !fly.active);
-  $("exit").hidden = !fly.active;
+  for (const mode of ["fly", "walk", "run"]) $(mode).setAttribute("aria-pressed", fly.mode === mode);
+  $("orbit").setAttribute("aria-pressed", !fly.mode);
+  $("exit").hidden = !fly.mode;
+  $("speed").hidden = fly.mode !== "run";
   redraw();   // the page may be asleep
 }
 const ORBIT_HINT = PHONE ? "Drag to orbit · two fingers to pan and zoom" : "Drag to orbit · right-drag to pan · scroll to zoom · double-click to focus";
-const statusText = () => fly.walking
-  ? `Walking · WASD to move · hold Shift to run · Space to jump · ${fly.locked ? "" : "drag to look · "}Esc to exit`
-  : fly.active
-  ? `Flying at ${fly.speed.toFixed(0)} m/s · WASD to move · Space/Shift for up/down · ${fly.locked ? "" : "drag to look · "}scroll for speed · Esc to exit`
-  : ORBIT_HINT;
+const statusText = () => {
+  const look = fly.locked ? "" : "drag to look · ";
+  if (fly.mode === "walk") return `Walking · WASD to move · hold Shift to run · Space to jump · ${look}Esc to exit`;
+  if (fly.mode === "run") return `Running · WASD to move · hold Space to hop · Shift or C to slide · ${look}Esc to exit`;
+  if (fly.mode === "fly") return `Flying at ${fly.speed.toFixed(0)} m/s · WASD to move · Space/Shift for up/down · ${look}scroll for speed · Esc to exit`;
+  return ORBIT_HINT;
+};
 
 // Panels: one open at a time
 const panelButtons = [...document.querySelectorAll("[data-panel]")];
@@ -606,7 +626,8 @@ for (const [name, view] of Object.entries(PLACES)) {
 
 $("orbit").onclick = $("exit").onclick = () => fly.stop();
 $("fly").onclick = () => fly.start();
-$("walk").onclick = () => fly.start(true);
+$("walk").onclick = () => fly.start("walk");
+$("run").onclick = () => fly.start("run");
 $("home").onclick = goHome;
 $("vid").oninput = () => setHome(atHome);
 $("vary").onchange = e => { varyOn.value = e.target.checked ? 1 : 0; redraw(); };
@@ -620,19 +641,20 @@ $("lens").oninput = e => {
 };
 
 const SHORTCUTS = {
-  f: () => fly.active && !fly.walking ? fly.stop() : fly.start(),
-  g: () => fly.walking ? fly.stop() : fly.start(true),
+  f: () => fly.mode === "fly" ? fly.stop() : fly.start(),
+  g: () => fly.mode === "walk" ? fly.stop() : fly.start("walk"),
+  t: () => fly.mode === "run" ? fly.stop() : fly.start("run"),
   r: goHome,
   h: () => document.body.classList.toggle("bare"),
   "?": () => togglePanel("help"),
-  escape: () => fly.active ? fly.stop() : openPanel(null),
+  escape: () => fly.mode ? fly.stop() : openPanel(null),
 };
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   SHORTCUTS[e.key.toLowerCase()]?.();
 });
 renderer.domElement.addEventListener("dblclick", e => {
-  if (fly.active) return;
+  if (fly.mode) return;
   const pointer = new THREE.Vector2(e.clientX / stage.clientWidth * 2 - 1, 1 - e.clientY / stage.clientHeight * 2);
   const ray = new THREE.Raycaster();
   ray.setFromCamera(pointer, camera);
@@ -772,6 +794,7 @@ function frame(now) {
     draw();
   }
   setText($("statustext"), statusText());
+  if (fly.mode === "run") setText($("speed"), `${fly.speed.toFixed(1)} m/s`);
   if (!$("help").hidden) setText($("coords"), viewText());
   const p = camera.position, t = controls.target;
   const h = `#cam=${[p.x, -p.z, p.y, t.x, -t.z, t.y].map(v => v.toFixed(1)).join(",")}${Math.abs(lensAngle - videoLens) > 0.1 ? `&fov=${lensAngle.toFixed(1)}` : ""}`;
@@ -790,7 +813,7 @@ function wake() {
   loop = requestAnimationFrame(frame);
 }
 for (const type of ["pointerdown", "wheel", "keydown", "click", "input", "change"]) addEventListener(type, wake, { capture: true, passive: true });
-addEventListener("pointermove", e => { if (e.buttons || fly.active) wake(); }, { capture: true, passive: true });
+addEventListener("pointermove", e => { if (e.buttons || fly.mode) wake(); }, { capture: true, passive: true });
 wake();   // the sky, while the models load
 
 const loading = $("loading"), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
