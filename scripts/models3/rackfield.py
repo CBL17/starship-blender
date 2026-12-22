@@ -25,9 +25,11 @@ from kit import COL, Kit, V, unit
 PAD = 1.3  # top of the concrete pad
 Z_HIGH, Z_LOW = 6.3, 4.2  # discharge (south) deck and suction (north) deck
 Z_SUCTION, Z_DISCHARGE = 5.12, 7.1  # pipe centres
-NORTH, SOUTH = (107.43, 154.77), (109.74, 121.21)  # motor of the west-most unit of each pump row
-YAW = 13.86  # south row, storage tanks and racks all share this direction
-DRAWN = (109.74, 121.21), 13.86  # SOUTH and YAW when the parts given in site coordinates were measured
+NORTH, SOUTH = (106.7, 150.8), (109.0, 117.7)  # motor of the west-most unit of each pump row
+YAW = 11.9  # south row, storage tanks and racks all share this direction
+# Parts given in site coordinates were measured with SOUTH at (109.74, 121.21) and YAW 13.86. The NOAA aerial,
+# fitted to the video on the Pad 2 farm, turns the whole pump farm by 2 degrees (+-0.4): K.frame(*PLAN).
+PLAN = (-4.82, 0.31, 0), -1.96
 COLOURS = {
     # paint of the storage tanks: sunlit sides in the aerial of 13 December 2026, against the white ones
     "ivory": (0.88, 0.83, 0.77),  # first three
@@ -36,14 +38,6 @@ COLOURS = {
     "fins": (0.44, 0.44, 0.41),  # weathered aluminium fins of the vaporisers
 }
 COL.update(COLOURS)
-
-
-def site(K, o=(0, 0), yaw=0.0):
-    """Frame for parts measured in site coordinates; it moves and turns along when SOUTH or YAW is changed."""
-    a = math.radians(YAW - DRAWN[1])
-    x, y = o[0] - DRAWN[0][0], o[1] - DRAWN[0][1]
-    c, s = math.cos(a), math.sin(a)
-    K.frame((SOUTH[0] + x * c - y * s, SOUTH[1] + x * s + y * c, 0), yaw + YAW - DRAWN[1])
 
 
 def flange(K, p, q, r, n=14):
@@ -472,7 +466,7 @@ def pump_row(K, o, yaw, n, pitch, big):
     for y, z, r in ((2.1, 2.2, 0.36), (3.4, 3.1, 0.3)):  # suction headers, blind ends seen at the west end
         K.pipe([(-1.3, y, z), (xe + 3, y, z)], r, 14)
         blind(K, (-1.35, y, z), (-1, 0, 0), r)
-    site(K)
+    K.frame(*PLAN)
 
 
 def vessel(K, a, b, r, z, legs=(0.22, 0.78), mat="steel", nozzles=4, rn=0.14):
@@ -566,7 +560,7 @@ def exchangers(K):
     for x, y, _ in (path[1], path[3]):
         K.mat("black").beam((x, y, PAD), (x, y, hz - 0.35), 0.24)
     # heater tower: louvred frame, blue fans on both sides, three open stacks
-    site(K, (143.1, 150.8), yaw)
+    K.frame((143.35, 146.1, 0), yaw + PLAN[1])
     K.mat("black")
     for x in (-1.2, 1.2):
         for y in (-1.7, 1.7):
@@ -591,7 +585,7 @@ def exchangers(K):
         )
         K.mat("steelD").tube((0, s * 4.1, 4), (0, s * 4.3, 4), 0.55, 12)
         K.mat("black").cbox((0, s * 3.0, PAD + 0.7), (1.6, 1.8, 1.4))
-    site(K)
+    K.frame(*PLAN)
     exchanger_lines(K)
 
 
@@ -688,7 +682,7 @@ def exchanger_lines(K):
         flange(K, (x, y, z - 0.1), (x, y, z + 0.1), 0.3, 18)
         a, b = V(*path[0]), V(*path[1])
         flange(K, a, a + unit(b - a) * 0.2, 0.3, 18)
-    site(K)
+    K.frame(*PLAN)
     # three small valve lines
     for path, c, kind in (
         ([(155.18, 160.64), (155.76, 159.78), (156.13, 157.53), (155.31, 157.4)], (155.95, 158.7), "red"),
@@ -786,7 +780,7 @@ def booster_exchanger(K, o, yaw):
         K.beam((38.6, y, PAD), (38.6, y, 4.2), 0.2)
     # small two-valve skid north of the shell
     valve_pair(K, (43.6, 9.6))
-    site(K)
+    K.frame(*PLAN)
 
 
 def valve_pair(K, o):
@@ -1701,12 +1695,12 @@ def build():
     up = V(0, 0, 1)
     g = [(101.5, 107.5), (166, 121), (158, 180), (94, 167)]
     o = [(96, 101), (171, 115), (163, 186), (88, 173)]
-    site(K)
+    K.frame(*PLAN)
     K.mat("pad").add(
         [(*p, 1.3) for p in g] + [(*p, -0.03) for p in o],
         [(0, 1, 2, 3)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)],
     )
-    pump_row(K, NORTH, 13.82, 9, 4.033, True)
+    pump_row(K, NORTH, YAW, 9, 4.033, True)
     pump_row(K, SOUTH, YAW, 8, 4.004, False)
     exchangers(K)
     booster_exchanger(K, SOUTH, YAW)
@@ -1714,7 +1708,7 @@ def build():
     valve_train(K, 14.7, 0.2, -23.1)
     valve_train(K, 28.1, 19.2, -22.0)
     tank_skid(K)
-    site(K)
+    K.frame(*PLAN)
     K.frame((*SOUTH, 0), YAW)
     racks(K)
     vaporisers(K)
@@ -1729,7 +1723,7 @@ def build():
     K.box((10.7, 45, -1.5), (98.9, 61.8, FLOOR - 0.005))
     K.prism([(4.7, 45), (10.7, 45), (10.7, 61.8), (4.7, 61.8)], -1.5, [-0.03, 1.29, 1.29, -0.03])
     K.box((3, -24.6, 0), (62, -9, PAD - 0.01))  # the pad runs on flat to the blast wall (1230 s still)
-    site(K)
+    K.frame(*PLAN)
     # blast wall, west return leg
     # straight on along the storage tanks: NOAA aerial and the 907 s overview
     W = [(110, 101.8), (111.6, 98.2), (114.2, 97.8), (142, 103.55), (262.5, 133.3)]

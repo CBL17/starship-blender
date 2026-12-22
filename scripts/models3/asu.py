@@ -57,7 +57,7 @@ def ground(K):
     K.frame()
     K.mat("asphalt").prism((WALL + RAIL[1:])[::-1], BELOW, PAD)
     # ramp down to the roundabout
-    a, b, c, d = WALL[0], RAIL[-1], (481.0, 270.6), (452.5, 271.3)
+    a, b, c, d = WALL[0], RAIL[-1], (481.0, 276.0), (452.5, 270.0)
     K.hexa([(*p, BELOW) for p in (d, c, b, a)] + [(*d, -0.12), (*c, -0.12), (*b, PAD), (*a, PAD)])
     K.mat("pad").prism([(497.8, 338.4), (506.4, 305.5), (537.9, 313.8), (530.3, 345.9)], PAD, PAD + 0.12)
     K.mat("concL")
