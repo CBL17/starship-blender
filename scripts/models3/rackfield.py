@@ -26,7 +26,10 @@ Z_SUCTION, Z_DISCHARGE = 5.12, 7.1  # pipe centres
 NORTH, SOUTH = (107.43, 154.77), (109.74, 121.21)  # motor of the west-most unit of each pump row
 YAW = 13.86  # south row, storage tanks and racks all share this direction
 COLOURS = {
-    "beige": (0.84, 0.75, 0.63),  # paint of the older tanks, in daylight in the 7 December aerial
+    # paint of the storage tanks: sunlit sides in the aerial of 13 December 2026, against the white ones
+    "ivory": (0.88, 0.83, 0.77),  # first three
+    "beige": (0.84, 0.76, 0.66),  # next five, and the banded pair
+    "linen": (0.80, 0.70, 0.57),  # next four
     "fins": (0.44, 0.44, 0.41),  # weathered aluminium fins of the vaporisers
 }
 COL.update(COLOURS)
@@ -1077,43 +1080,97 @@ def vaporisers(K):
     one also at the edge of the 7 December aerial. Heights: side view of 21 May 2026, scaled by the motors,
     and shadows in the aerial, to about 1 m. The pipes at the feet are a guess."""
     for u in (56.8, 60.7, 64.6):
-        vaporiser(K, u, 38.4, 2.9, 2.2, 15.5, 2)
-        vaporiser(K, u, 42.2, 2.9, 2.2, 15.5, 2)
-    for u in (96.6, 100.6, 104.6):
-        vaporiser(K, u, 37.0, 2.6, 2.4, 13.7, tubes=10)
-        vaporiser(K, u, 40.8, 2.6, 2.4, 13.7, tubes=10)
+        vaporiser(K, u, 38.4, 2.9, 2.2, 13.4, 2)
+        vaporiser(K, u, 42.2, 2.9, 2.2, 13.4, 2)
+    for u in (96.2, 100.1, 104.1, 108.0):
+        vaporiser(K, u, 38.7, 2.6, 2.4, 13.4, tubes=10)
+        vaporiser(K, u, 42.4, 2.6, 2.4, 13.4, tubes=10)
     for k in range(6):
         vaporiser(K, 170.45 - 3.95 * k, 40.3, 2.9, 2.5, 14.8)
-    vaporiser(K, 82.9, 37.8, 2.2, 2.6, 11.0, 0, tubes=8)
-    vaporiser(K, 80.2, 39.7, 2.5, 2.2, 11.0, 0, tubes=9)
+    vaporiser(K, 80.6, 39.4, 2.6, 2.4, 11.5, 0, tubes=9)
     vaporiser(K, 174.9, 35.7, 2.6, 2.4, 9.6, 0, tubes=10)
     K.mat("steel")
-    for u0, u1, v in ((54.8, 66.6, 36.4), (94.8, 106.4, 34.9)):  # gas header of each group, up to the rack
-        K.tube((u0, v, 1.6), (u1, v, 1.6), 0.16, 14)
+    for u0, u1, v in ((54.8, 66.9, 43.75), (94.4, 110.3, 44.05)):  # pipe along the outer feet, up to the rack
+        K.tube((u0, v, 1.0), (u1, v, 1.0), 0.17, 16)
         swept(
-            K, [(u1, v, 1.6), (u1 + 0.9, v, 1.6), (u1 + 0.9, v, 4.75), (u1 + 0.9, v - 1.2, 4.75)], 0.16, 0.5
+            K, [(u0, v, 1.0), (u0 - 0.6, v, 1.0), (u0 - 0.6, v, 2.9), (u0 - 0.6, 37.3, 4.75)], 0.17, 0.5, 16
         )
-    tall_tank(K, 73.0, 38.1, 1.7, 0.35, 20.1, False, "beige")
-    tall_tank(K, 87.4, 36.9, 1.85, 0.35, 16.7, False)
+        for u in np.arange(u0 + 1.9, u1, 3.95):
+            flange(K, (u, v, 1.0), (u + 0.3, v, 1.0), 0.17, 16)
+    tall_tank(K, 73.0, 39.0, 1.8, 0.35, 18.9, False)
+    tall_tank(K, 87.2, 39.2, 1.85, 0.35, 16.4, False)
     tall_tank(K, 180.6, 40.3, 1.95, 0.35, 16.6, False)
-    # long shed along the road wall, and the wall: April 2026 aerial and side view of 21 May 2026
-    K.mat("steelD").box((56.9, 51.6, 0), (86.5, 57.2, 5.45))
-    K.mat("roof").box((56.6, 51.3, 5.45), (86.8, 57.5, 5.6))
-    for x in np.arange(57, 86.7, 0.6):
-        K.box((x - 0.04, 51.3, 5.6), (x + 0.04, 57.5, 5.65))
+    shed(K)
+
+
+def shed(K):
+    """Long shed along the road wall with its stair, fan box and three canopies.
+
+    Plan and slope of the roof (higher on the road side): aerial of 13 December 2026 and the early 2026 public
+    aerial together; the floor of the stair platform and the canopies' height are right to about 0.5 m."""
+    x0, x1, s, n, zs, zn = 56.6, 85.8, 52.5, 60.6, 4.6, 6.4
+    K.mat("steelD").add(
+        [
+            (x, y, z)
+            for x in (x0 + 0.3, x1 - 0.3)
+            for y, z in ((s + 0.3, 0), (n - 0.3, 0), (n - 0.3, zn), (s + 0.3, zs))
+        ],
+        [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (3, 0, 4, 7), (2, 3, 7, 6)],
+    )
+    a = math.atan2(zn - zs, n - s)
+    up = V(0, -math.sin(a), math.cos(a))
+    K.mat("roof").beam(
+        (x0, (s + n) / 2, (zs + zn) / 2 + 0.1), (x1, (s + n) / 2, (zs + zn) / 2 + 0.1), 8.4, 0.12, up=up
+    )
+    for x in np.arange(x0 + 0.3, x1, 0.6):
+        K.beam(V(x, s, zs) + up * 0.18, V(x, n, zn) + up * 0.18, 0.08, 0.05, up=up)
+    # platform and stair at the east end
+    K.mat("black").box((x1, 53.9, 2.85), (89.4, 57.3, 2.95))
+    K.rail([(x1, 53.9, 2.95), (89.4, 53.9, 2.95), (89.4, 57.3, 2.95)], 1.1, 0.03, 1.2)
+    for q in ((89.3, 54.0), (89.3, 57.2), (86.1, 57.2)):
+        K.beam((*q, 0), (*q, 2.85), 0.15)
+    K.stair((88.6, 60.2, 0.05), (88.6, 57.3, 2.9), 1.0)
+    K.rail([(87.6, 57.3, 2.95), (86.0, 57.3, 2.95)], 1.1, 0.03, 1.2)
+    K.mat("alu").box((x1 + 0.05, 57.5, 1.4), (x1 + 1.5, 60.0, 2.3))
+    for y in (58.2, 59.3):
+        K.mat("dark").tube((x1 + 0.8, y, 2.3), (x1 + 0.8, y, 2.36), 0.42, 20)
+    # three canopies on posts and a cabinet
+    for x, y in ((95.0, 54.6), (95.1, 58.1), (91.2, 57.3)):
+        K.mat("roof").box((x, y, 2.5), (x + 3.2, y + 2.9, 2.6))
+        for k in range(11):
+            K.box((x + 0.3 * k, y, 2.6), (x + 0.3 * k + 0.06, y + 2.9, 2.64))
+        K.mat("black")
+        for q in ((x + 0.1, y + 0.1), (x + 3.1, y + 0.1), (x + 0.1, y + 2.8), (x + 3.1, y + 2.8)):
+            K.beam((*q, 0), (*q, 2.5), 0.1)
+        for v in (y + 0.1, y + 2.8):
+            K.beam((x, v, 2.42), (x + 3.2, v, 2.42), 0.1)
+    K.mat("grey").box((91.0, 54.4, 0.1), (92.5, 55.9, 1.9))
 
 
 def road_wall(K):
-    """Concrete wall along the road, dark on the road side. Both ends and the line: April 2026 aerial and the
-    early 2026 public aerial; height from the side view of 21 May 2026; joints: 24 September 2026."""
-    x0, x1, y, h = 10.7, 209.0, 59.1, 4.3
-    K.mat("concL").box((x0, y - 0.2, -0.3), (x1, y + 0.2, h))
-    K.mat("dark").box((x0 - 0.02, y + 0.2, 0.05), (x1 + 0.02, y + 0.24, h - 0.02))
-    n = 27
-    for i in range(1, n):
-        x = x0 + (x1 - x0) * i / n
-        K.mat("black").box((x - 0.03, y + 0.235, 0.05), (x + 0.03, y + 0.25, h - 0.02))
-        K.mat("concD").box((x - 0.02, y - 0.21, 0), (x + 0.02, y - 0.19, h))
+    """Concrete wall along the road, dark on the road side, with an opening in front of the filling bay.
+
+    Line and opening: aerials of 7 and 13 December 2026; height from the side view of 21 May 2026; joints:
+    24 September 2026."""
+    h = 4.3
+    for line, n in (
+        (((10.7, 62.0), (98.6, 62.0)), 12),
+        (((122.9, 62.1), (128, 62.1)), 1),
+        (((128, 62.1), (170, 62.4)), 6),
+        (((170, 62.4), (209, 63.95)), 5),
+    ):
+        a, b = (V(*q, 0) for q in line)
+        d = unit(b - a)
+        out = V(-d[1], d[0], 0)  # towards the road
+        up = V(0, 0, 1)
+        K.mat("concL").beam(a + up * (h / 2 - 0.15), b + up * (h / 2 - 0.15), 0.4, h + 0.3)
+        K.mat("dark").beam(a + out * 0.22 + up * h / 2, b + out * 0.22 + up * h / 2, 0.04, h - 0.07)
+        for i in range(1, n + 1):
+            c = a + (b - a) * i / n
+            K.mat("black").beam(
+                c + out * 0.23 + up * 0.05, c + out * 0.23 + up * (h - 0.02), 0.06, 0.05, up=out
+            )
+            K.mat("concD").beam(c - out * 0.2, c - out * 0.2 + up * h, 0.04, 0.03, up=out)
 
 
 def pipe_rack(K, p, q, w, posts, levels, lanes, base=0.0):
@@ -1241,9 +1298,14 @@ def racks(K):
     ]
     north = [(*q[:5], 81.0) for q in north]
     pipe_rack(K, (65.7, 35.2), (147.2, 35.2), 3.8, bays(0, 81.5, 1.2), lv, north)
-    # the same pipes step north round the tower group and run on past the east tanks: 7 December aerial.
-    # Braced pairs of legs every 12 m, two big jacketed pipes and a smaller one on top.
-    # The lower pipes are a guess
+
+
+def rack_east(K):
+    """The rack along the tanks' north ends steps north round the tower group and runs on past the east tanks.
+
+    Aerial of 7 December 2026: braced pairs of legs every 12 m, two big jacketed pipes and a smaller one on
+    top. The lower pipes are a guess."""
+    lv = (4.4, 6.65)
     K.mat("black")
     for y0, y1, z, r, x in (
         (36.15, 47.1, 7.2, 0.42, 145.4),
@@ -1279,16 +1341,18 @@ AXIS = 5.0  # height of every tank's middle line
 FLOOR = 0.32  # concrete round the east tanks, just above the terrain
 
 
-def long_tank(K, x, n, colour="white", rings=False, floor=0.0):
+def long_tank(K, x, n, colour="white", rings=False, floor=0.0, south=None):
     """Storage tank 6.1 m wide and 48.9 m long, north tip at y = n, on two pairs of pedestals.
 
-    Length, lugs, nozzles and supports: aerial of 7 December 2026 (its camera was solved from ten tanks, about
-    1 px left over). Height: 5.0-6.1 m from the feet there, 4.7 m from the April 2026 aerial."""
-    r, z, s = 3.05, AXIS, n - 48.9
+    Length, supports and height: aerial of 7 December 2026 (its camera was solved from ten tanks, about 1 px
+    left over). Lifting brackets, round covers and the row of six discs on the north head: aerial of
+    13 December 2026."""
+    r, z, s = 3.05, AXIS, n - 48.9 if south is None else south
     K.mat(colour).tank((x, n, z), (x, s, z), r, 0.45, 40)
-    for a in (-50, -30, -10, 10, 30, 50):  # lifting lugs over the north head
-        u, v = 2.5 * math.sin(math.radians(a)), 2.5 * math.cos(math.radians(a))
-        K.cbox((x + u, n - 0.52, z + v), (0.06, 0.26, 0.26))
+    for i in range(6):  # covers in one level row on the upper half of the north head
+        u, h = -1.22 + 0.49 * i, 0.85
+        y = n - 1.37 * (1 - math.sqrt(1 - (u * u + h * h) / r**2))
+        K.tube((x + u, y - 0.05, z + h), (x + u, y + 0.05, z + h), 0.2, 16)
     for y in (n - 10.9, n - 37.5):
         K.mat(colour).lathe((x, y - 0.04, z), (x, y + 0.04, z), [(0, r + 0.012), (1, r + 0.012)], 40, False)
         for e in (-1, 1):
@@ -1297,8 +1361,13 @@ def long_tank(K, x, n, colour="white", rings=False, floor=0.0):
             K.mat("dark").tube((x + e * 1.75, y, floor + 0.1), (x + e * 1.75, y, 1.48), 0.36, 18)
             K.cbox((x + e * 1.75, y, floor + 0.05), (1.05, 1.05, 0.1))
             K.bolts((x + e * 1.75, y, floor + 0.08), (0, 0, 1), 0.44, 8, 0.05, 0.06)
-            K.mat("steel").tube((x + e * 2.75, y, z + 1.2), (x + e * 3.2, y, z + 1.4), 0.09, 10)
-        K.mat("steelD").tube((x + 0.75, y + 1.2, z + 2.9), (x + 0.75, y + 1.2, z + 3.13), 0.2, 14)
+            out, up = V(e * 0.76, 0, 0.65), V(-e * 0.65, 0, 0.76)  # bracket on the shoulder, 40 deg up
+            c = V(x, y, z) + out * r
+            K.mat("steelD").beam(c - up * 0.3, c + up * 0.12, 0.05, 0.5, up=out)
+            K.beam(c - out * 0.02, c + out * 0.34, 0.34, 0.06, up=up)
+            K.beam(c + out * 0.3 - V(0, 0.25, 0), c + out * 0.3 + V(0, 0.25, 0), 0.12, 0.05, up=out)
+            c = V(x, y - 0.35, z) + V(e * 0.5, 0, 0.866) * r
+            K.mat(colour).tube(c, c + V(e * 0.5, 0, 0.866) * 0.05, 0.24, 16)
     if rings:
         for i in range(16):
             y = s + 4.2 + 2.68 * i
@@ -1340,27 +1409,72 @@ def head_pipes(K, x, n):
         K.cbox((x + u, end + 0.75 + 0.2 * (i % 2), 1.55), (0.2, 0.24, 0.34))
 
 
-def storage(K):
-    """All 26 long tanks, the two wide ones and the small one, in the frame of the south pump row.
+def container(K, x, y, length, top):
+    """Freight container 2.44 m wide along y, with its corner at (x, y) and a ribbed roof."""
+    w, z = 2.44, top - 2.6
+    K.mat("ivory").box((x + 0.03, y + 0.03, z + 0.1), (x + w - 0.03, y + length - 0.03, top - 0.05))
+    for i in range(round(length / 0.28) - 1):
+        v = y + 0.28 * (i + 1)
+        K.box((x + 0.1, v - 0.07, top - 0.05), (x + w - 0.1, v + 0.07, top - 0.01))
+        for u in (x, x + w - 0.03):
+            K.box((u, v - 0.07, z + 0.2), (u + 0.03, v + 0.07, top - 0.15))
+    for u in (x + 0.06, x + w - 0.06):
+        K.beam((u, y, top - 0.06), (u, y + length, top - 0.06), 0.12)
+        K.beam((u, y, z + 0.08), (u, y + length, z + 0.08), 0.12, 0.16)
+        for v in (y + 0.08, y + length - 0.08):
+            K.beam((u, v, 0), (u, v, top), 0.16)
 
-    The west twelve: early 2026 public aerial; the next two and all east of x = 180: aerial of 7 December
-    2026. The heads end 1.2 m further south than the public aerial suggested (April 2026 aerial). Ends, arms
-    and drains: 17 and 25 November 2026 stills. The number of thin pipes per head is right to about two."""
-    for x in STORAGE:
+
+def storage(K):
+    """The fourteen long tanks next to the pumps, in the frame of the south pump row.
+
+    Places: early 2026 public aerial for the first twelve, aerial of 7 December 2026 for the last two; the
+    spacing agrees with the aerial of 13 December 2026 to about 2 %. Colours, arms, vent posts and the things
+    in the gap after the third tank: 13 December. The number of thin pipes per head is right to about two."""
+    for i, x in enumerate(STORAGE):
         n = 27.3
-        long_tank(K, x, n, "white" if x > 150 else "beige", floor=FLOOR if x > 151.5 else 0.0)
-        # arm from the rack: bare pipe, black elbow, down to the header under the head
-        K.mat("steel").pipe(
-            [(x + 0.4, 34.1, 7.55), (x + 0.4, 33.3, 7.75), (x, 32.2, 7.75), (x, 31.0, 7.75)], 0.2, 12
-        )
-        K.mat("black")
-        swept(K, [(x, 31.0, 7.75), (x, 29.6, 7.75), (x, 29.6, 0.9)], 0.24, 0.6, 14)
+        paint = "ivory" if i < 3 else "beige" if i < 8 else "linen" if i < 12 else "white"
+        long_tank(K, x, n, paint, floor=FLOOR if x > 151.5 else 0.0)
+        # arm from the rack: jacketed pipe, bare elbow and riser down to the pipes under the head
+        jacketed(K, [(x, 34.1, 7.3), (x, 32.9, 7.3)], 0.24, 1.0)
         K.mat("steel")
-        flange(K, (x, 31.06, 7.75), (x, 30.86, 7.75), 0.2, 14)
-        flange(K, (x, 29.6, 2.3), (x, 29.6, 2.08), 0.22, 14)
+        swept(K, [(x, 32.9, 7.3), (x, 32.2, 7.3), (x, 32.2, 0.9), (x, 29.6, 0.9)], 0.24, 0.5, 16)
+        flange(K, (x, 32.2, 2.3), (x, 32.2, 2.08), 0.22, 14)
+        swept(K, [(x + 0.8, 34.3, 7.05), (x + 0.8, 31.95, 7.05), (x + 0.8, 31.95, 1.2)], 0.1, 0.3, 12)
         head_pipes(K, x, n)
         hand_valve(K, (x + 1.25, 29.6, 0.7), (1, 0, 0), 0.14)
-    K.mat("white").box((85.5, -7.4, 0.15), (87.9, -0.9, 2.7))  # container in the gap after the third tank
+        K.mat("black").tube((x - 2.6, 28.5, 0), (x - 2.6, 28.5, 7.4), 0.09, 12)  # vent post beside the head
+        K.tube((x - 2.6, 28.5, 7.4), (x - 2.6, 28.5, 7.5), 0.15, 12)
+    # in the gap: a 20 foot container, two upright vessels, a 40 foot unit with three fans and a long cabinet
+    container(K, 84.9, -1.85, 5.9, 2.7)
+    for x, y in ((86.0, 5.7), (87.0, 7.5)):
+        K.mat("ivory").lathe(
+            (x, y, 0.7), (x, y, 5.1), [(0, 0.05), (0.07, 0.6), (0.9, 0.6), (0.97, 0.4), (1, 0.02)], 24
+        )
+        K.mat("steelD")
+        for i in range(3):
+            q = (x + 0.45 * math.cos(2.1 * i + 0.4), y + 0.45 * math.sin(2.1 * i + 0.4))
+            K.beam((*q, 0), (*q, 1.2), 0.1)
+        K.mat("steel").pipe([(x, y, 5.05), (x, y, 5.35), (x + 0.85, y, 5.35), (x + 0.85, y, 0.6)], 0.05, 10)
+    container(K, 85.1, 11.2, 12.1, 2.9)
+    for y in (12.5, 13.9, 15.25):
+        K.mat("alu").box((85.65, y - 0.6, 2.9), (86.8, y + 0.6, 3.35))
+        K.mat("dark").tube((86.2, y, 3.35), (86.2, y, 3.45), 0.5, 24)
+        K.mat("steel").tube((86.2, y, 3.45), (86.2, y, 3.5), 0.14, 14)
+        for i in range(5):
+            q = V(math.cos(1.257 * i), math.sin(1.257 * i), 0)
+            K.beam(V(86.2, y, 3.47) + q * 0.12, V(86.2, y, 3.47) + q * 0.46, 0.14, 0.02, up=(0, 0, 1))
+    K.mat("grey").box((85.7, 18.9, 2.9), (86.85, 23.1, 4.15))
+    for i in range(1, 6):
+        K.mat("dark").box((85.69, 18.88 + 0.7 * i, 2.9), (86.86, 18.92 + 0.7 * i, 4.16))
+
+
+def east_yard(K):
+    """Everything east of the big gap (x > 180) and its ground, in the frame of the south pump row.
+
+    Aerial of 7 December 2026, checked with the one of 13 December. Heights of the kerb and the posts and the
+    feet of the wide tanks are a guess; parked skids, lifts and containers are left out."""
+    rack_east(K)
     for x in STACKS + ARMS + BANDED:
         long_tank(K, x, 34.1, "beige" if x in BANDED else "white", x in BANDED, FLOOR)
     for x in STACKS:  # vent stack on a black frame, sloping pipe to the rack
@@ -1402,33 +1516,25 @@ def storage(K):
         for x in np.arange(u0 + 1.2, u1, 3.1):
             K.beam((x, 38.5, 0), (x, 38.5, 5.0), 0.1)
             K.beam((x, 38.4, 4.95), (x, 39.6, 4.95), 0.1)
-    # two wide tanks and a small one at the east end; heights and feet are a guess
-    for x in (264.0, 272.5):
-        K.mat("white").tank((x, 36.7, 5.9), (x, 3.9, 5.9), 4.05, 0.55, 44)
+    # two wide tanks and a small one at the east end; the feet are a guess
+    for x in (264.1, 272.6):
+        K.mat("white").tank((x, 37.0, 6.8), (x, 4.9, 6.8), 3.9, 0.55, 44)
         for y in (11, 20.3, 29.6):
-            K.lathe((x, y - 0.12, 5.9), (x, y + 0.12, 5.9), [(0, 4.1), (1, 4.1)], 44, False)
-            K.mat("dark").box((x - 2.6, y - 0.4, 0), (x + 2.6, y + 0.4, 2.95))
+            K.lathe((x, y - 0.12, 6.8), (x, y + 0.12, 6.8), [(0, 3.95), (1, 3.95)], 44, False)
+            K.mat("dark").box((x - 2.6, y - 0.4, 0), (x + 2.6, y + 0.4, 3.95))
             K.mat("white")
-        K.mat("steelD").tube((x, 20, 9.8), (x, 20, 10.45), 0.5, 18)
-        K.mat("steel")
-        swept(K, [(x + 0.4, 20, 10.2), (x + 2.2, 20, 10.2), (x + 2.2, 24.5, 10.2)], 0.12, 0.4, 12)
-    K.mat("white").tank((283.3, 24.1, 2.7), (283.3, 13.1, 2.7), 1.7, 0.5, 32)
-    for y in (15.5, 21.7):
-        K.mat("dark").box((282.0, y - 0.2, 0), (284.6, y + 0.2, 1.7))
-
-
-def yard_east(K):
-    """Ground, kerb wall, low wall and posts round the east tanks: aerial of 7 December 2026.
-
-    Heights of the kerb and the posts are a guess; parked skids, lifts and containers are left out."""
+    K.mat("white").tank((281.9, 25.1, 2.3), (281.9, 13.4, 2.3), 1.6, 0.5, 32)
+    for y in (15.8, 22.7):
+        K.mat("dark").box((280.7, y - 0.2, 0), (283.1, y + 0.2, 1.4))
     for box in ((151.5, -23, 161.4, -5.5), (151.5, -5.5, 249.5, 44.1), (249.5, 2, 289, 44.1)):
         K.mat("pad").box((box[0], box[1], -1.5), (box[2], box[3], FLOOR))
-    K.box((151.5, 44.1, -1.5), (289, 58.9, 0.02))
+    K.box((151.5, 44.1, -1.5), (289, 61.8, 0.02))
     K.mat("concL").box((158.5, 19.6, 0), (181.5, 20.0, 1.2))
     K.mat("steelD").rail([(158.7, 18.9, FLOOR), (181.5, 18.9, FLOOR)], 1.1, 0.025, 2.4)
-    K.mat("concL").box((180.0, 48.35, 0), (212.5, 48.65, 2.5))
-    for x in np.arange(183.2, 212, 3.25):
-        K.mat("concD").box((x - 0.02, 48.33, 0), (x + 0.02, 48.67, 2.51))
+    for k in range(21):  # low wall of cast panels, a little out of line with the rack
+        a, b = (V(144.2 + 3.25 * i, 46.7 + 0.0835 * i, 1.25) for i in (k, k + 1))
+        K.mat("concL").beam(a, b - V(0.04, 0, 0), 0.3, 2.5)
+        K.mat("concD").beam(b - V(0.04, 0, 0), b, 0.26, 2.46)
     for x, y in ((213.3, 47.6), (213.3, 48.6), (213.3, 49.6)):
         K.mat("yellow").tube((x, y, 0), (x, y, 1.1), 0.1, 14)
     for y in np.arange(-3, 21.6, 1.45):
@@ -1460,8 +1566,8 @@ def build():
     vaporisers(K)
     road_wall(K)
     storage(K)
-    yard_east(K)
-    K.mat("pad").box((128, -24.5, -1.5), (151.5, 58.9, 0.02))  # ground slab under the last of the west tanks
+    east_yard(K)
+    K.mat("pad").box((128, -24.5, -1.5), (151.5, 61.8, 0.02))  # ground slab under the last of the west tanks
     K.box((3, -24.6, 0), (62, -9, PAD - 0.01))  # the pad runs on flat to the blast wall (1230 s still)
     K.frame()
     # blast wall, west return leg
