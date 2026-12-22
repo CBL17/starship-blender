@@ -5,44 +5,95 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Starbase Pad 2 in 3D — Booster 23 static fire</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden; }
-  #wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-  #stage { position: relative; }
+  html, body { color-scheme: dark; margin: 0; height: 100%; background: #111; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden; }
+  [hidden] { display: none !important; }
+  #stage { position: absolute; inset: 0; }
   #stage canvas { display: block; }
-  #video { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
-  #panel { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.72); padding: 10px 12px; border-radius: 6px;
-           max-height: calc(100% - 36px); overflow: auto; z-index: 2; width: 220px; }
-  #panel h3 { margin: 10px 0 4px; font-size: 12px; color: #9ab; text-transform: uppercase; letter-spacing: .05em; }
-  #panel h3:first-child { margin-top: 0; }
-  #panel label { display: block; margin: 2px 0; cursor: pointer; }
-  #panel button { margin: 2px 4px 2px 0; }
-  #hud { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 4px; z-index: 2; }
-  #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 16px; z-index: 3; }
-  input[type=range] { width: 100%; }
-  #panel a { color: #8cf; } #panel summary { cursor: pointer; } #panel:not([open]) { width: auto; }
+  #video { position: absolute; pointer-events: none; opacity: 0; }
+  #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 16px; z-index: 3; }
+  #ui { position: absolute; inset: 8px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+  #ui > * { pointer-events: auto; }
+  .loading #ui, .bare #ui { display: none; }
+  #toolbar, .panel, #status { background: rgba(0, 0, 0, .72); border-radius: 6px; }
+  #toolbar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; }
+  #ui button { font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; padding: 6px 10px; cursor: pointer; }
+  #ui button:hover { background: rgba(255, 255, 255, .14); }
+  #ui button[aria-pressed=true], #ui button[aria-expanded=true] { background: #2b5f8c; color: #fff; }
+  #ui :focus-visible { outline: 2px solid #8cf; outline-offset: 1px; }
+  .panel { box-sizing: border-box; width: 260px; max-width: 100%; min-height: 0; overflow: auto; padding: 10px 12px; }
+  .panel h3 { margin: 12px 0 4px; font-size: 13px; color: #9ab; }
+  .panel h3:first-child { margin-top: 0; }
+  .panel label { display: block; padding: 3px 0; cursor: pointer; }
+  .panel .group { margin-top: 8px; font-weight: 600; }
+  .panel .group ~ .model { padding-left: 20px; }
+  .panel input[type=range] { display: block; box-sizing: border-box; width: 100%; margin: 4px 0 0; }
+  .panel table { border-spacing: 0; }
+  .panel td { padding: 2px 10px 2px 0; vertical-align: top; }
+  .panel td:first-child { white-space: nowrap; color: #fff; }
+  .panel a { color: #8cf; }
+  #goto { width: auto; padding: 4px; }
+  #goto button { display: block; width: 100%; text-align: left; }
+  #coords { display: block; margin-bottom: 6px; user-select: all; overflow-wrap: anywhere; }
+  #ui #copy { background: rgba(255, 255, 255, .14); }
+  #status { margin-top: auto; padding: 4px 8px; }
+  #ui #exit { margin-left: 6px; padding: 2px 8px; background: rgba(255, 255, 255, .14); }
 </style>
 </head>
-<body>
-<div id="wrap"><div id="stage"><img id="video" src="video_0001_hd.jpg" alt="" onerror="this.remove(); document.getElementById('vidrow')?.remove()"></div></div>
-<details id="panel" open>
-  <summary>Menu</summary>
-  <h3>View</h3>
-  <button id="home">Frame 1 camera</button><button id="fly">Fly</button>
-  <label id="vidrow">Video frame 1 overlay <input type="range" id="vid" min="0" max="1" step="0.05" value="0"></label>
-  <label><input type="checkbox" id="lockfov" checked> Lock lens to the video (f = <span id="flabel">1823</span> px)</label>
-  <h3>Shading</h3>
-  <label><input type="checkbox" id="vary" checked> Weathering (procedural)</label>
-  <label><input type="checkbox" id="wire"> Wireframe</label>
-  <h3>Models</h3>
-  <div id="groups"></div>
-  <h3>Controls</h3>
-  <div>Left-drag: orbit · right-drag: pan · wheel: zoom</div>
-  <div><b>Fly:</b> WASD move · Space/Shift (or E/Q) up/down · drag to look · wheel: faster/slower · O: back to orbit</div>
-  <h3>About</h3>
-  <div>Unofficial fan model, not affiliated with SpaceX. <a href="https://github.com/CBL17/starship-blender">Source and how to help</a></div>
-</details>
-<script>if (innerWidth < 800) document.getElementById("panel").open = false;</script>
-<div id="hud"></div>
+<body class="loading">
+<div id="stage"><img id="video" src="video_0001_hd.jpg" alt="" onerror="this.remove()"></div>
+<div id="ui">
+  <div id="toolbar" role="toolbar" aria-label="Viewer">
+    <button id="orbit" aria-pressed="true">Orbit</button>
+    <button id="fly" aria-pressed="false" title="Fly (F)">Fly</button>
+    <button id="home" title="Back to the video's camera (R)">Reset view</button>
+    <button data-panel="goto" aria-expanded="false">Go to</button>
+    <button data-panel="layers" aria-expanded="false">Layers</button>
+    <button data-panel="help" aria-expanded="false" title="Help (?)">Help</button>
+  </div>
+  <div id="goto" class="panel" hidden></div>
+  <div id="layers" class="panel" hidden>
+    <h3>Display</h3>
+    <label><input type="checkbox" id="vary" checked> Weathering</label>
+    <label><input type="checkbox" id="wire"> Wireframe</label>
+    <label>Lens angle: <span id="lenslabel"></span>° <input type="range" id="lens" min="5" max="90" step="0.5"></label>
+    <label id="vidrow" hidden>Video frame 1 overlay <input type="range" id="vid" min="0" max="1" step="0.05" value="0"></label>
+    <h3>Models</h3>
+    <div id="groups"></div>
+  </div>
+  <div id="help" class="panel" hidden>
+    <h3>Orbit</h3>
+    <table>
+      <tr><td>Drag</td><td>Turn around the scene</td></tr>
+      <tr><td>Right-drag</td><td>Pan (two fingers on a phone)</td></tr>
+      <tr><td>Scroll</td><td>Zoom (pinch on a phone)</td></tr>
+      <tr><td>Double-click</td><td>Orbit around that point</td></tr>
+    </table>
+    <div class="flying">
+      <h3>Fly</h3>
+      <table>
+        <tr><td>W A S D</td><td>Move</td></tr>
+        <tr><td>Space, E</td><td>Up</td></tr>
+        <tr><td>Shift, Q</td><td>Down</td></tr>
+        <tr><td>Mouse</td><td>Look around</td></tr>
+        <tr><td>Scroll</td><td>Faster or slower</td></tr>
+      </table>
+      <h3>Shortcuts</h3>
+      <table>
+        <tr><td>F</td><td>Start or stop flying</td></tr>
+        <tr><td>R</td><td>Reset view</td></tr>
+        <tr><td>H</td><td>Hide or show the controls</td></tr>
+        <tr><td>?</td><td>Open or close this help</td></tr>
+        <tr><td>Esc</td><td>Stop flying or close a panel</td></tr>
+      </table>
+    </div>
+    <h3>This view</h3>
+    <code id="coords"></code>
+    <button id="copy" title="Camera, target and lens angle, as look.py and evidence.py take them">Copy view</button>
+    <h3>About</h3>
+    <div>Unofficial fan model, not affiliated with SpaceX. <a href="https://github.com/CBL17/starship-blender">Source and how to help</a></div>
+  </div>
+  <div id="status"><span id="statustext"></span><button id="exit" hidden>Exit</button></div>
+</div>
 <div id="loading">Loading scene…</div>
 
 <script type="importmap">
@@ -56,8 +107,9 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { makeFly } from "./fly.js";
 
+const $ = id => document.getElementById(id);
 const meta = await (await fetch("w3.json")).json();
-const stage = document.getElementById("stage");
+const stage = $("stage");
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));   // phones report 3 or more: many more pixels, no visible gain
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -68,9 +120,28 @@ stage.prepend(renderer.domElement);
 const b2t = (x, y, z) => new THREE.Vector3(x, z, -y);
 
 const scene = new THREE.Scene();
-const C = meta.cam1; document.getElementById("flabel").textContent = Math.round(C.f);
-const fovV = 2 * Math.atan(C.cy / C.f) * 180 / Math.PI;
-const camera = new THREE.PerspectiveCamera(fovV, 16 / 9, 0.5, 100000);
+const C = meta.cam1;
+const ASPECT = 16 / 9, tanHalf = deg => Math.tan(deg * Math.PI / 360), angle = tan => Math.atan(tan) * 360 / Math.PI;
+const videoLens = angle(C.cy / C.f);
+const camera = new THREE.PerspectiveCamera(videoLens, ASPECT, 0.5, 100000);
+
+// The lens angle is the vertical angle of a 16:9 picture. A narrower window shows more above and below that picture,
+// a wider one more at its sides. Wide lenses stop at 75 degrees, or an upright phone would see a fisheye.
+let lensAngle = videoLens;
+function applyLens() {
+  const tall = angle(tanHalf(lensAngle) * Math.max(1, ASPECT / camera.aspect));
+  camera.fov = Math.min(tall, Math.max(lensAngle, 75));
+  camera.updateProjectionMatrix();
+}
+const lens = {
+  get: () => lensAngle,
+  set(deg) {
+    lensAngle = THREE.MathUtils.clamp(deg, 1, 120);
+    applyLens();
+    $("lens").value = lensAngle;
+    $("lenslabel").textContent = lensAngle.toFixed(1);
+  },
+};
 
 // frame-1 camera: Rt = world->cam (Blender world; camera looks down -z, y up)
 const Rt = new THREE.Matrix4().set(...C.Rt.flat());
@@ -83,11 +154,48 @@ const homeTarget = homePos.clone().add(new THREE.Vector3(0, 0, -1).applyQuaterni
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.zoomSpeed = 1.2;
+controls.zoomToCursor = true;
+controls.minDistance = 1;
+
+const GROUND = 1;       // lowest camera height in metres
+let floor = GROUND;     // a saved link may start lower, for example inside the flame trench
+let atHome = false;     // exactly at the video's camera: the only place where its frame lines up
+let focus = null;       // where a double-click is moving the orbit centre
+function setHome(on) {
+  atHome = on;
+  const video = $("video");
+  $("vidrow").hidden = !on || !video;
+  if (video) video.style.opacity = on ? $("vid").value : 0;
+}
+controls.addEventListener("start", () => { focus = null; setHome(false); });
+
+function setView(position, target, deg) {
+  fly.stop();
+  fly.settle();
+  focus = null;
+  setHome(false);
+  floor = Math.min(GROUND, position.y);
+  camera.position.copy(position);
+  controls.target.copy(target);
+  controls.update();
+  lens.set(deg);
+}
 function goHome() {
-  camera.position.copy(homePos); camera.quaternion.copy(homeQuat);
-  camera.fov = fovV; camera.updateProjectionMatrix();
-  controls.target.copy(homeTarget); controls.update();
-  camera.quaternion.copy(homeQuat);   // OrbitControls re-aims via lookAt (drops roll); restore exact roll
+  setView(homePos, homeTarget, videoLens);
+  camera.quaternion.copy(homeQuat);   // OrbitControls has no roll; the video's camera has a little
+  setHome(true);
+}
+function updateOrbit() {
+  if (atHome) return;   // OrbitControls would drop the roll
+  if (focus) {
+    controls.target.lerp(focus, 0.2);
+    if (controls.target.distanceTo(focus) < 0.01) focus = null;
+  }
+  controls.update();
+  if (camera.position.y < floor) {
+    camera.position.y = floor;
+    camera.lookAt(controls.target);
+  }
 }
 
 // lights (LIGHT in scripts/models3/materials.py)
@@ -264,55 +372,201 @@ allMats.forEach(weather);
 scene.add(root);
 redrawShadows();
 
-// model toggles: GRP_* nodes
-const gdiv = document.getElementById("groups");
-const grps = []; root.traverse(o => { if (/^GRP_/.test(o.name)) grps.push(o); });
-grps.sort((a, b) => a.name.localeCompare(b.name));
-for (const g of grps) {
-  const l = document.createElement("label");
-  l.innerHTML = `<input type="checkbox" checked> ${g.name.slice(4)}`;
-  l.firstChild.onchange = e => { g.visible = e.target.checked; redrawShadows(); };
-  gdiv.append(l);
+// Model switches, one per GRP_* node. A new model that is not listed here appears under "Other" with its own name.
+const SECTIONS = {
+  "Pad 2": { tower: "Launch tower", mount: "Launch mount and trench", booster: "Booster 23", farm: "Tank farm", rackfield: "Propellant pumps",
+             leftside: "West side", apron: "Pad surface" },
+  "Pad 1": { tower1: "Tower", pad1: "Yard and flame trench", asu: "Air separation plant" },
+  "Production site": { starfactory: "Starfactory", frontage: "Starfactory streets and lawn", gigabay: "Gigabay", megabays: "Megabays",
+                       buildyard: "Build yard", production: "Ground, garage and tent" },
+  "Surroundings": { site: "Terrain", highway: "Highway 4", village: "Starbase village" },
+};
+const models = new Map();
+root.traverse(o => { if (o.name.startsWith("GRP_")) models.set(o.name.slice(4), o); });
+const listed = new Set(Object.values(SECTIONS).flatMap(Object.keys));
+const others = [...models.keys()].filter(name => !listed.has(name)).sort();
+SECTIONS.Other = Object.fromEntries(others.map(name => [name, name]));
+
+function addSwitch(parent, className, text) {
+  const label = document.createElement("label"), box = document.createElement("input");
+  label.className = className;
+  box.type = "checkbox";
+  box.checked = true;
+  label.append(box, ` ${text}`);
+  parent.append(label);
+  return box;
+}
+for (const [title, names] of Object.entries(SECTIONS)) {
+  const present = Object.entries(names).filter(([name]) => models.has(name));
+  if (!present.length) continue;
+  const section = document.createElement("div");
+  $("groups").append(section);
+  const all = addSwitch(section, "group", title);
+  const boxes = present.map(([name, text]) => {
+    const box = addSwitch(section, "model", text);
+    box.onchange = () => {
+      const on = boxes.filter(b => b.checked).length;
+      all.checked = on === boxes.length;
+      all.indeterminate = on > 0 && on < boxes.length;
+      models.get(name).visible = box.checked;
+      redrawShadows();
+    };
+    return box;
+  });
+  all.onchange = () => {
+    boxes.forEach((box, i) => {
+      box.checked = all.checked;
+      models.get(present[i][0]).visible = all.checked;
+    });
+    redrawShadows();
+  };
 }
 
-// UI
-const fly = makeFly({ camera, controls, dom: renderer.domElement, scene: root, onStart: () => { document.getElementById("lockfov").checked = false; } });
-document.getElementById("home").onclick = () => { fly.stop(); fly.settle(); document.getElementById("lockfov").checked = true; goHome(); };
-document.getElementById("fly").onclick = e => { e.target.blur(); fly.startLocked(); };
-if (!document.getElementById("video")) document.getElementById("vidrow")?.remove();
-document.getElementById("vid")?.addEventListener("input", e => { document.getElementById("video").style.opacity = e.target.value; });
-document.getElementById("vary").onchange = e => { varyOn.value = e.target.checked ? 1 : 0; };
-document.getElementById("wire").onchange = e => { for (const m of allMats) m.wireframe = e.target.checked; redrawShadows(); };
-document.getElementById("lockfov").onchange = e => { if (e.target.checked) { camera.fov = fovV; camera.updateProjectionMatrix(); } };
+// Raycasts ignore visibility, so only offer them the models that are switched on
+const pick = ray => ray.intersectObjects([...models.values()].filter(o => o.visible), true)[0];
+const fly = makeFly({ camera, controls, dom: renderer.domElement, pick, lens, floor: () => floor, onChange: showMode });
+
+// Flying needs a mouse and a keyboard, so leave it out on phones
+const touchOnly = navigator.maxTouchPoints > 0 && !matchMedia("(any-pointer: fine)").matches;
+$("fly").hidden = touchOnly;
+$("orbit").hidden = touchOnly;
+document.querySelector(".flying").hidden = touchOnly;
+function showMode() {
+  if (fly.active) {
+    focus = null;
+    setHome(false);
+  }
+  $("fly").setAttribute("aria-pressed", fly.active);
+  $("orbit").setAttribute("aria-pressed", !fly.active);
+  $("exit").hidden = !fly.active;
+}
+const ORBIT_HINT = touchOnly ? "Drag to orbit · two fingers to pan and zoom" : "Drag to orbit · right-drag to pan · scroll to zoom · double-click to focus";
+const statusText = () => fly.active
+  ? `Flying at ${fly.speed.toFixed(0)} m/s · WASD to move · Space/Shift for up/down · ${fly.locked ? "" : "drag to look · "}scroll for speed · Esc to exit`
+  : ORBIT_HINT;
+
+// Panels: one open at a time
+const panelButtons = [...document.querySelectorAll("[data-panel]")];
+function openPanel(id) {
+  for (const b of panelButtons) {
+    const open = b.dataset.panel === id;
+    b.setAttribute("aria-expanded", open);
+    $(b.dataset.panel).hidden = !open;
+  }
+}
+const togglePanel = id => openPanel($(id).hidden ? id : null);
+for (const b of panelButtons) b.onclick = () => togglePanel(b.dataset.panel);
+
+// Places to go: camera, target (Blender metres), lens angle
+const PLACES = {
+  "Pad 2": [-190, -260, 130, 20, 50, 30, 40],
+  "Booster": [-60, -120, 60, 0, 0, 48, 45],
+  "Flame trench": [-75, -35, 25, -15, 0, -3, 40],
+  "Tank farm": [130, 0, 60, 45, 105, 5, 45],
+  "Pad 1": [230, -260, 140, 340, 50, 25, 45],
+  "Production site": [-1850, -2700, 190, -2150, -2200, 30, 45],
+  "Village": [-1550, -1950, 130, -1980, -1500, 0, 45],
+};
+const goTo = v => setView(b2t(v[0], v[1], v[2]), b2t(v[3], v[4], v[5]), v[6]);
+for (const [name, view] of Object.entries(PLACES)) {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.onclick = () => {
+    goTo(view);
+    openPanel(null);
+  };
+  $("goto").append(button);
+}
+
+$("orbit").onclick = $("exit").onclick = () => fly.stop();
+$("fly").onclick = () => fly.start();
+$("home").onclick = goHome;
+$("vid").oninput = () => setHome(atHome);
+$("vary").onchange = e => { varyOn.value = e.target.checked ? 1 : 0; };
+$("wire").onchange = e => {
+  for (const m of allMats) m.wireframe = e.target.checked;
+  redrawShadows();
+};
+$("lens").oninput = e => {
+  setHome(false);
+  lens.set(Number(e.target.value));
+};
+
+const SHORTCUTS = {
+  f: () => fly.active ? fly.stop() : fly.start(),
+  r: goHome,
+  h: () => document.body.classList.toggle("bare"),
+  "?": () => togglePanel("help"),
+  escape: () => fly.active ? fly.stop() : openPanel(null),
+};
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  SHORTCUTS[e.key.toLowerCase()]?.();
+});
+renderer.domElement.addEventListener("dblclick", e => {
+  if (fly.active) return;
+  const pointer = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(pointer, camera);
+  const hit = pick(ray);
+  if (!hit) return;
+  setHome(false);
+  focus = hit.point;
+});
+
+// Camera, target and lens angle for look.py and evidence.py: Blender metres, and Blender's angle is the horizontal one
+function viewText() {
+  const p = camera.position, t = controls.target;
+  return [p.x, -p.z, p.y, t.x, -t.z, t.y, angle(tanHalf(lensAngle) * ASPECT)].map(v => v.toFixed(1)).join(",");
+}
+$("copy").onclick = async () => {
+  let done = "Copied";
+  try {
+    await navigator.clipboard.writeText(viewText());
+  } catch {
+    done = "Could not copy: select the text above";
+  }
+  $("copy").textContent = done;
+  setTimeout(() => { $("copy").textContent = "Copy view"; }, 2000);
+};
 
 function resize() {
   const W = innerWidth, H = innerHeight;
-  let w = W, h = Math.round(W * 9 / 16);
-  if (h > H) { h = H; w = Math.round(H * 16 / 9); }
-  renderer.setSize(w, h); stage.style.width = w + "px"; stage.style.height = h + "px";
+  renderer.setSize(W, H);
+  camera.aspect = W / H;
+  applyLens();
+  const w = Math.min(W, H * ASPECT), h = w / ASPECT;   // the 16:9 picture in the middle
+  if ($("video")) Object.assign($("video").style, { width: `${w}px`, height: `${h}px`, left: `${(W - w) / 2}px`, top: `${(H - h) / 2}px` });
 }
-addEventListener("resize", resize); resize();
+addEventListener("resize", resize);
+resize();
 goHome();
-// #cam=x,y,z,tx,ty,tz (Blender metres): open at a saved view
-const hm = location.hash.match(/cam=([-\d.,]+)/);
-if (hm) {
-  const v = hm[1].split(",").map(Number);
-  camera.position.copy(b2t(v[0], v[1], v[2])); controls.target.copy(b2t(v[3], v[4], v[5])); controls.update();
+$("video")?.addEventListener("error", () => { $("vidrow").hidden = true; });
+// #cam=x,y,z,tx,ty,tz (Blender metres) opens at a saved view; &fov=60 sets the lens angle (deg)
+const cam = location.hash.match(/cam=([-\d.,]+)/)?.[1].split(",").map(Number);
+const fov = Number(location.hash.match(/fov=([\d.]+)/)?.[1]) || videoLens;
+if (cam?.length === 6 && cam.every(Number.isFinite)) goTo([...cam, fov]);
+else if (fov !== videoLens) {
+  setHome(false);
+  lens.set(fov);
 }
-// #...&fov=60: open with the lens unlocked at this vertical fov (deg)
-const fm = location.hash.match(/fov=([\d.]+)/);
-if (fm) { document.getElementById("lockfov").checked = false; camera.fov = Number(fm[1]); camera.updateProjectionMatrix(); }
-document.getElementById("loading").remove();
+$("loading").remove();
+document.body.classList.remove("loading");
 
-const hud = document.getElementById("hud"); let lastHash = "", lastT = 0;
+let lastHash = "", lastT = 0;
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };   // leaves a text selection alone
 renderer.setAnimationLoop(() => {
-  if (!fly.update()) controls.update();
+  if (!fly.update()) updateOrbit();
   renderer.render(scene, camera);
-  const p = camera.position;
-  const t = controls.target;
-  hud.textContent = `camera (Blender m): x ${p.x.toFixed(1)}  y ${(-p.z).toFixed(1)}  z ${p.y.toFixed(1)}   ·   fov ${camera.fov.toFixed(1)}°${fly.active ? `   ·   flying at ${fly.speed.toFixed(0)} m/s` : "   ·   WASD to fly"}`;
-  const h = `#cam=${[p.x, -p.z, p.y, t.x, -t.z, t.y].map(v => v.toFixed(1)).join(",")}${Math.abs(camera.fov - fovV) > 0.1 ? `&fov=${camera.fov.toFixed(0)}` : ""}`;
-  if (h !== lastHash && performance.now() - lastT > 500) { lastHash = h; lastT = performance.now(); history.replaceState(null, "", h); }   // browsers rate-limit replaceState
+  setText($("statustext"), statusText());
+  if (!$("help").hidden) setText($("coords"), viewText());
+  const p = camera.position, t = controls.target;
+  const h = `#cam=${[p.x, -p.z, p.y, t.x, -t.z, t.y].map(v => v.toFixed(1)).join(",")}${Math.abs(lensAngle - videoLens) > 0.1 ? `&fov=${lensAngle.toFixed(1)}` : ""}`;
+  if (h !== lastHash && performance.now() - lastT > 500) {   // browsers rate-limit replaceState
+    lastHash = h;
+    lastT = performance.now();
+    history.replaceState(null, "", h);
+  }
 });
 window.__ready = true;
 </script>

@@ -1,19 +1,23 @@
-// First-person flying for the viewer. Press W, A, S or D (or the Fly button) to start; O or Esc goes back to orbiting.
+// First-person flying for the viewer. F or the Fly button starts it; F or Esc goes back to orbiting.
 import * as THREE from "three";
 
-const KEYS = { KeyW: [0, 0, 1], KeyS: [0, 0, -1], KeyD: [1, 0, 0], KeyA: [-1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] };
-// Only while already flying: in orbit mode, Shift+drag pans and Space presses the focused button
-const FLYING_KEYS = { Space: [0, 1, 0], ShiftLeft: [0, -1, 0], ShiftRight: [0, -1, 0] };
-const FOV = 60, MIN_HEIGHT = 1, LOOK = 0.0022;
+// Right, up, forward
+const KEYS = {
+  KeyW: [0, 0, 1], KeyS: [0, 0, -1], KeyD: [1, 0, 0], KeyA: [-1, 0, 0],
+  KeyE: [0, 1, 0], KeyQ: [0, -1, 0], Space: [0, 1, 0], ShiftLeft: [0, -1, 0], ShiftRight: [0, -1, 0],
+};
+const FOV = 60, LOOK = 0.0022;
 
-export function makeFly({ camera, controls, dom, scene, onStart }) {
+// lens: { get, set } the vertical angle of a 16:9 picture, in degrees. floor(): the lowest camera height.
+// pick(raycaster): the nearest visible hit. onChange(): called after flying starts or stops.
+export function makeFly({ camera, controls, dom, pick, lens, floor, onChange }) {
   const held = new Set(), velocity = new THREE.Vector3(), wish = new THREE.Vector3(), euler = new THREE.Euler(0, 0, 0, "YXZ");
   let active = false, dragging = false, speed = 30, last = 0;
   const forward = () => new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
 
   // Distance to whatever is in the middle of the view
   function viewDistance() {
-    const hit = new THREE.Raycaster(camera.position, forward(), 1, 3000).intersectObject(scene, true).find(h => h.object.visible);
+    const hit = pick(new THREE.Raycaster(camera.position, forward(), 1, 3000));
     return hit ? hit.distance : camera.position.distanceTo(controls.target);
   }
 
@@ -29,19 +33,20 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
     settle();
     active = true;
     controls.enabled = false;
-    if (camera.fov < 40) {
+    if (lens.get() < 40) {
       // The video's lens is a long telephoto. Widen it and move closer, so the subject stays the same size.
       const far = viewDistance();
-      const near = far * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+      const near = far * Math.tan(THREE.MathUtils.degToRad(lens.get() / 2)) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
       camera.position.addScaledVector(forward(), far - near);
-      camera.fov = FOV;
-      camera.updateProjectionMatrix();
+      lens.set(FOV);
     }
     euler.setFromQuaternion(camera.quaternion);
     euler.z = 0;
     velocity.set(0, 0, 0);
     last = performance.now();
-    onStart?.();
+    // Capture the mouse, so looking needs no dragging. If the browser refuses, dragging still works.
+    dom.requestPointerLock?.()?.catch?.(() => {});
+    onChange();
   }
 
   function stop() {
@@ -51,6 +56,7 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
     if (document.pointerLockElement === dom) document.exitPointerLock();
     controls.target.copy(camera.position).addScaledVector(forward(), viewDistance());   // orbit what you are looking at
     controls.enabled = true;
+    onChange();
   }
 
   function look(e) {
@@ -60,14 +66,20 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
   }
 
   addEventListener("keydown", e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (KEYS[e.code]) { start(); held.add(e.code); e.preventDefault(); }
-    else if (active && FLYING_KEYS[e.code]) { held.add(e.code); e.preventDefault(); }
-    else if (e.code === "KeyO" || e.code === "Escape") stop();
+    if (!active || e.ctrlKey || e.metaKey || e.altKey || !KEYS[e.code]) return;
+    held.add(e.code);
+    e.preventDefault();
   });
   addEventListener("keyup", e => {
     held.delete(e.code);
     if (active && e.code === "Space") e.preventDefault();   // do not press the last clicked button
+  });
+  // The browser keeps Esc for itself while it holds the mouse, so releasing the mouse is what ends the flight
+  document.addEventListener("pointerlockchange", () => {
+    const locked = document.pointerLockElement === dom;
+    if (!locked) stop();
+    else if (!active) document.exitPointerLock();
+    else onChange();
   });
   addEventListener("blur", () => { held.clear(); dragging = false; });
   dom.addEventListener("pointerdown", e => { if (active) { dragging = true; dom.setPointerCapture(e.pointerId); } });
@@ -82,11 +94,11 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
   }, { passive: false });
 
   return {
+    start,
     stop,
     settle,
-    // For the Fly button: also hides the mouse pointer, so looking needs no dragging
-    startLocked() { start(); dom.requestPointerLock?.()?.catch?.(() => {}); },
     get active() { return active; },
+    get locked() { return document.pointerLockElement === dom; },
     get speed() { return speed; },
     // Call once per frame. Returns true while flying.
     update() {
@@ -96,14 +108,14 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
       camera.quaternion.setFromEuler(euler);
       wish.set(0, 0, 0);
       for (const k of held) {
-        const [x, y, z] = KEYS[k] ?? FLYING_KEYS[k];
+        const [x, y, z] = KEYS[k];
         wish.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), x).addScaledVector(forward(), z);
         wish.y += y;
       }
       if (wish.lengthSq()) wish.normalize().multiplyScalar(this.speed);
       velocity.lerp(wish, 1 - Math.exp(-10 * dt));   // ease in and out
       camera.position.addScaledVector(velocity, dt);
-      camera.position.y = Math.max(camera.position.y, MIN_HEIGHT);
+      camera.position.y = Math.max(camera.position.y, floor());
       controls.target.copy(camera.position).addScaledVector(forward(), 50);
       return true;
     },
