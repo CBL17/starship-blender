@@ -38,10 +38,11 @@ built scene only when the hash of the whole commit matches. It proves what chang
 
 ## Scene
 - Frame: metres, z up, origin = launch-ring axis on the ground, x right, y away from the drone. True north is not +y.
-- Models: `scripts/models3/{tower,mount,booster,farm,rackfield,leftside,tower1,apron,ground,pad1,asu}.py`. Each has `build()` and makes one `GRP_*` empty
+- Models: `scripts/models3/{tower,mount,booster,farm,rackfield,leftside,tower1,apron,ground,pad1,asu,production,buildyard,starfactory,gigabay,megabays,highway}.py`. Each has `build()` and makes one `GRP_*` empty
   (`ground.py` makes `GRP_site`). They use the helpers in `kit.py` (`box`, `beam`, `tube`, `lathe`, `tank`, `pipe`, `truss`, `rack`, `rail`, `stair`...).
 - Surfaces: `kit.py` has the base colours (`COL`), `materials.py` has everything else (metal, roughness, weathering, the booster's frost
-  line, daylight). Blender and the viewer both read it, so tune looks there. No image textures.
+  line, daylight). Blender and the viewer both read it, so tune looks there. The only images are the ones
+  `textures.py` draws by code for the production site (panes, seams, slab joints).
 - Sky: `sky.py` has the clouds; `viewer/index.html` repeats its formula in GLSL, so change both together.
 - Effects: `effects.py` makes `GRP_effects` (vapour, spray, flame, smoke, steam) as procedural volumes. The `AMOUNT` and `WHERE` tables
   hold the key frames; those at 1, 150, 300, 500 and 700 were read off the video, the rest are guesses. EEVEE's volumes throw no shadow
