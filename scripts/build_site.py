@@ -4,6 +4,7 @@ uv run --no-sync python scripts/build_site.py   (run scripts/setup.sh once first
 import os
 import runpy
 import shutil
+import subprocess
 import sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -18,6 +19,7 @@ for g in GROUPS:
     if not o or not any(len(c.data.polygons) for c in o.children_recursive if c.type == "MESH"):
         raise SystemExit(f"GRP_{g} is missing or empty")
 runpy.run_path("scripts/export_web3.py", run_name="__main__")
+subprocess.run(["node", "viewer/compress.mjs", "viewer/w3.glb"], check=True)
 mb = os.path.getsize("viewer/w3.glb") / 1e6
 if mb > 60:
     raise SystemExit(f"w3.glb is {mb:.0f} MB; keep it under 60 MB so the viewer loads quickly")
@@ -29,5 +31,8 @@ T = "node_modules/three/"
 shutil.copytree("viewer/" + T + "build", "_site/" + T + "build")
 for d in ("controls", "loaders", "utils"):
     shutil.copytree(f"viewer/{T}examples/jsm/{d}", f"_site/{T}examples/jsm/{d}")
+os.makedirs(f"_site/{T}examples/jsm/libs")
+DECODER = T + "examples/jsm/libs/meshopt_decoder.module.js"
+shutil.copy("viewer/" + DECODER, "_site/" + DECODER)
 shutil.copy("viewer/" + T + "LICENSE", "_site/" + T)
 print(f"SITE ok, model {mb:.1f} MB")
