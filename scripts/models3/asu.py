@@ -226,7 +226,7 @@ def ground(K):
     K.mat("concL")
     for u in np.arange(2.6, 66, 5.3):  # buttress blocks at the foot
         p = a + t * u + out * 0.5
-        K.beam(p + V(0, 0, BELOW), p + V(0, 0, BELOW + 1.0), 0.7, 0.6, up=(t[0], t[1], 0))
+        K.beam(p + V(0, 0, BELOW - 0.6), p + V(0, 0, BELOW + 0.9), 0.7, 0.6, up=(t[0], t[1], 0))
     K.mat("steel")  # tube railing on the wall north of the western arm
     handrail(K, [(*p, PAD + 1.0) for p in WALL[2:7]], h=1.0, post=2.4, foot=0)
 
@@ -465,7 +465,7 @@ def compressor_hall(K):
     intake(K, -7.6, -1)
     intake(K, 5.9, -1)
     # manholes in the yard behind the hall
-    for a, b in ((-1.8, 25.6), (2.6, 22.4), (4.9, 20.6)):
+    for a, b in ((-0.9, 24.8), (2.6, 22.4), (4.9, 20.6)):
         K.mat("concL").box((a - 1.5, b - 1.3, 0), (a + 1.5, b + 1.3, 0.3))
         K.mat("rust").tube((a, b, 0.3), (a, b, 0.36), 0.5, 24)
     container(K, (459.1, 349.7), 69.3, 6.06, "grey")
@@ -1027,7 +1027,9 @@ def purifier_frame(K):
     K.beam((x1 - 0.3, -3.92, 17.02), (x1 + 0.3, -3.92, 17.02), 0.5, 0.12)
     brace(K, (x1, -4.2, 16.4), (x1, -0.6, top), 0.12)
     # branch beside it and the line along the north side to a header in front of the valve frame
-    K.mat("taupe").pipe([(12.2, -3.85, 15.17), (13.38, -3.5, 15.12), (13.36, -3.45, 6.0)], 0.13, 16, 1.8)
+    K.mat("taupe").pipe(
+        [(12.2, -3.85, 15.17), (13.38, -3.5, 15.12), (13.36, -3.45, 5.85), (14.2, -3.45, 5.85)], 0.13, 16, 1.8
+    )
     K.mat("steel")
     for p, d in (((12.6, -3.73, 15.15), (1.18, 0.35, 0)), ((13.36, -3.45, 10.5), (0, 0, 1))):
         flange(K, p, d, 0.13, 8)
@@ -1036,7 +1038,7 @@ def purifier_frame(K):
     flange(K, (5.49, 3.07, 8.3), (1, 0, 0), 0.27)
     K.mat("taupe").pipe([(5.55, 3.07, 8.3), (10.75, 2.95, 8.5), (10.75, 2.95, 6.4)], 0.27, 20, 1.6)
     K.mat("white").pipe(
-        [(10.75, 2.95, 6.3), (10.75, 2.95, 5.6), (10.75, -5.2, 5.6), (10.75, -5.2, 1.2)], 0.3, 20, 1.5
+        [(10.75, 2.95, 6.3), (10.75, 2.95, 5.6), (10.75, -5.2, 5.6), (10.75, -5.2, 0.15)], 0.3, 20, 1.5
     )
     K.mat("steel")
     for p, d in (
@@ -1454,7 +1456,7 @@ def cooling_tower(K):
             K.mat("steel").beam((a, y0 - 0.17, 3.62), (b, y0 - 0.17, 3.62), 0.2, 0.14)
             continue
         for k in range(3):
-            K.mat("concD" if (i + k) % 2 else "conc")
+            K.mat("conc")
             K.box((a, y0 - 0.2, 5.02 + k * 1.87), (b, y0 - 0.05, 5.0 + (k + 1) * 1.87))
         K.mat("concL").box((a, y0 - 0.2, 0), (b, y0 - 0.05, 5.0))
     K.mat("concL")
