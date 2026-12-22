@@ -18,10 +18,13 @@ from kit import COL, Kit, V, unit
 
 COL.update(
     {  # taken from the photos, relative to the slab of Pad 2 in the same picture
-        "caliche": (0.72, 0.67, 0.59),  # pale rolled fill
-        "gravelB": (0.60, 0.58, 0.55),  # blue-grey gravel
-        "track": (0.65, 0.58, 0.49),  # sand packed by lorries
-        "damp": (0.46, 0.39, 0.32),  # dark moist earth
+        "yardS": (0.63, 0.565, 0.48),  # graded sand
+        "track": (0.695, 0.635, 0.55),  # sand packed by lorries
+        "rut": (0.60, 0.54, 0.46),  # wheel tracks on it
+        "clay": (0.70, 0.61, 0.51),  # freshly graded, warmer
+        "caliche": (0.74, 0.70, 0.63),  # pale rolled fill
+        "gravelB": (0.62, 0.60, 0.58),  # blue-grey gravel
+        "damp": (0.52, 0.455, 0.39),  # dark moist earth
     }
 )
 
@@ -129,6 +132,27 @@ CLAY = [  # east of the trench
     (420, 52),
     (405, 38),
     (392, 44),
+]
+TOWER_YARD = [  # packed ground round the tower and the trench
+    (294, 60),
+    (303, 45),
+    (306, 34),
+    (324, 33),
+    (326, 16),
+    (336, 14),
+    (352, 14),
+    (366, 6),
+    (376, 14),
+    (377, 26),
+    (405, 38),
+    (392, 44),
+    (384, 50),
+    (383, 98),
+    (396, 143),
+    (396, 154),
+    (300, 138),
+    (292, 122),
+    (293, 100),
 ]
 NORTH_STRIP = [  # moist earth along the wall of the tank farm
     (173, 84),
@@ -285,7 +309,8 @@ LOTS = [
     ("track", SOUTH_ROAD),
     ("track", WEST_ROAD),
     ("track", EAST_ROAD),
-    ("tan", CLAY),
+    ("track", TOWER_YARD),
+    ("clay", CLAY),
     ("damp", NORTH_STRIP),
     ("damp", [(228, -38), (246, -36), (251, -85), (236, -72)]),
     ("damp", DITCH),
@@ -296,13 +321,34 @@ LOTS = [
     ("damp", [(247.3, 57.5), (271.3, 53.5), (267.5, 36.5), (244, 41.5)]),
     ("gravelB", [(185, 55), (208, 50), (210.5, 64)]),
     ("gravelB", GRAVEL_ROAD),
-    ("tan", [(262, 33), (288, 33), (293, 27), (283, 24.5), (262, 24)]),
+    ("clay", [(262, 33), (288, 33), (293, 27), (283, 24.5), (262, 24)]),
     ("gravelB", CAR_PARK),
     ("gravelB", [(383.2, 98), (390.5, 92), (390.5, 72), (385.5, 71.5), (384, 82)]),
     ("pad", PIPE_STORE),
     ("pad", NORTH_LOT),
     ("pad", EAST_LOT),
     ("pad", SOUTH_LOT),
+]
+# where the lorries drive: middle lines of the wheel tracks
+RUTS = [
+    [(244, -86), (311, -66), (352, -52), (376, -37), (418, -17), (446, -2), (455, 14), (453, 60), (455, 100)],
+    [(455, 100), (456, 128), (447, 143), (430, 149.5), (398, 150)],
+    [
+        (262, -80),
+        (312, -62),
+        (350, -46),
+        (384, -30),
+        (420, -13),
+        (440, 1),
+        (450, 16),
+        (450.5, 70),
+        (453, 110),
+    ],
+    [(457, 228), (454, 170), (460, 140), (467, 112), (478, 88), (472, 62), (463, 40), (456, 18)],
+    [(341, -40), (334, -14), (327, 8), (318, 24), (330, 36), (350, 33), (372, 28), (385, 42), (383, 60)],
+    [(398, 150), (360, 143), (330, 136), (304, 122), (299, 98), (303, 74), (298, 60)],
+    [(388, 44), (397, 58), (412, 78), (413, 104), (399, 120), (394, 140)],
+    [(170, 30), (190, 22), (214, 14), (238, -2), (254, -12), (300, -18), (330, -28), (344, -44)],
 ]
 # spoil and gravel heaps: x, y, radius, height, material. The heights are guesses from the shadows
 HEAPS = [
@@ -313,7 +359,7 @@ HEAPS = [
     (274, 106, 6.0, 1.2, "damp"),
     (406.8, 123.5, 3.8, 1.0, "concL"),
     (391, 121.5, 2.6, 0.6, "concL"),
-    (412.3, 48.5, 2.4, 1.1, "tan"),
+    (412.3, 48.5, 2.4, 1.1, "clay"),
     (345, 6, 6.0, 1.3, "damp"),
     (353, 3, 5.0, 0.9, "damp"),
 ]
@@ -435,12 +481,48 @@ def pit():
     return to_world([(w, -0.9), (e, -0.9), *RECESS, (e, LENGTH + 0.9), (w, LENGTH + 0.9)])
 
 
+def worn(poly, seed, step=5.0, off=0.8):
+    """The same outline with an uneven edge, for ground that has no kerb."""
+    rng, out = np.random.default_rng(seed), []
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        n = max(1, round(math.dist(a, b) / step))
+        for t in np.arange(n) / n:
+            out.append(tuple(V(*a) + (V(*b) - V(*a)) * t + rng.uniform(-off, off, 2)))
+    return out
+
+
+def rut(line, offset, seed, wide=0.55):
+    """Outline of one wheel track beside a middle line, which is rounded with a spline."""
+    rng, p = np.random.default_rng(seed), [V(*q) for q in line]
+    p = [2 * p[0] - p[1], *p, 2 * p[-1] - p[-2]]
+    mid = []
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+        n = max(2, round(math.dist(b, c) / 6))
+        for t in np.arange(n) / n:
+            bend = (2 * a - 5 * b + 4 * c - d) * t**2 + (3 * b - a - 3 * c + d) * t**3
+            mid.append(0.5 * (2 * b + (c - a) * t + bend))
+    way = np.gradient(np.array(mid), axis=0)
+    side = np.c_[-way[:, 1], way[:, 0]] / np.linalg.norm(way, axis=1)[:, None]
+    mid = np.array(mid) + side * (offset + np.cumsum(rng.normal(0, 0.12, len(mid)))[:, None])
+    left, right = mid + side * wide / 2, mid - side * wide / 2
+    return [tuple(q) for q in left] + [tuple(q) for q in right[::-1]]
+
+
+def surfaces():
+    """LOTS with worn edges where there is no paving; the wheel tracks lie under the paved lots."""
+    lots = [(m, p if m == "pad" else worn(p, k)) for k, (m, p) in enumerate(LOTS)]
+    first = next(k for k, (m, _) in enumerate(lots) if m == "pad")
+    ruts = [("rut", rut(r, o, k)) for k, r in enumerate(RUTS) for o in (-1.05, 1.05)]
+    return lots[:first] + ruts + lots[first:]
+
+
 def yard(K):
     """One sheet for the whole yard, so that no surface lies on top of another; then the slope round it."""
     outline = [(x, y) for x, y, _ in EDGE]
     hole = pit()
+    lots = surfaces()
     points, edges = [], []
-    for poly in [outline, hole] + [p for _, p in LOTS]:
+    for poly in [outline, hole] + [p for _, p in lots]:
         n = len(points)
         edges += [(n + i, n + (i + 1) % len(poly)) for i in range(len(poly))]
         points += poly
@@ -457,7 +539,7 @@ def yard(K):
         middle = sum((out[i] for i in t), Vector((0, 0))) / len(t)
         if not inside(middle, outline) or inside(middle, hole):
             continue
-        name = next((m for m, p in reversed(LOTS) if inside(middle, p)), "sand")
+        name = next((m for m, p in reversed(lots) if inside(middle, p)), "yardS")
         faces.setdefault(name, []).append(tuple(t))
     for name, tri in faces.items():
         used = sorted({i for t in tri for i in t})
@@ -472,7 +554,7 @@ def yard(K):
         na, nb = V(a[1], -a[0]), V(b[1], -b[0])
         out_ = unit(na + nb)
         toe.append(V(x, y) + out_ * width / max(out_ @ na, 0.4))
-    K.mat("sand").add(
+    K.mat("yardS").add(
         [(x, y, height(x, y)) for x, y in outline] + [(*p, FLAT) for p in toe],
         [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)],
     )
