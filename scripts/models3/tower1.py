@@ -9,7 +9,7 @@ import numpy as np
 
 from kit import Kit, V, unit
 
-ORIGIN, YAW = (330.9, 63.1, 0.3), -12.0  # on the yard of pad1.py, parallel to its trench
+ORIGIN, YAW = (324.4, 66.1, 0.3), -12.0  # on the yard of pad1.py, parallel to its trench
 W, D, CW = 6.4, 12.4, 2.0  # half width, depth, column size: same section as the Pad 2 tower
 BASE, PITCH, BAYS = 11.2, 5.58, 23  # top of the concrete, height of one bracing bay, number of bays
 TOP = BASE + PITCH * BAYS
