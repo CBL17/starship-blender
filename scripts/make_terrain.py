@@ -23,8 +23,9 @@ What comes from where
   Breakers are the whitewater of that one scene.
 - Graded ground: the bright area in Sentinel, cut along the silt fence traced from the video.
 - Ridges, dunes, flats: heights from the DEM, cover from Sentinel sharpened with the DEM and NAIP.
-- Lagoon: the video shows dark mud with creeks. Outside its view only NDWI above 0.5 counts as standing water,
-  which is the band that is still blue in the video.
+- Lagoon: the video shows dark mud with thin creeks and a few sheets of water; standing_water() finds both in
+  the stills. Outside their view only NDWI above 0.5 counts as standing water, which is the band that is still
+  blue in the video. The strip behind the tower and booster is never seen: creeks stop there.
 
 Heights: z = NAVD88 - z0 (see GEO). That puts the tidal flats at -0.85, but the traced objects at the pad
 stand on ground at -1.4. Graded ground is therefore flat at -1.4, and the land around it is lowered by 0.55 m
@@ -165,10 +166,10 @@ def nearest_fill(a, valid):
     return table[lab]
 
 
-def video_colour(g, z, stills):
-    """The stills laid over the ground, without the tower, booster and steam."""
+def video_layers(g, z, stills):
+    """Each still laid over the ground (blue, green, red); nan where tower, booster or steam hide it."""
     cams = json.load(open(ROOT + "/work/w3/cams.json"))
-    out = np.full((*g.shape, 3), np.nan, np.float32)
+    layers = []
     # frame, columns hidden by tower and booster, first usable row, last usable column
     for f, hidden, top, right in (
         (300, (345, 515), 190, 957),
@@ -192,8 +193,77 @@ def video_colour(g, z, stills):
         ok &= (u < hidden[0]) | (g.Y > 300)
         if f == 700:
             ok &= g.Y < 520
-        out[ok] = cv2.remap(im, u, v, cv2.INTER_LINEAR)[ok]
-    return out
+        layers.append(np.where(ok[..., None], cv2.remap(im, u, v, cv2.INTER_LINEAR), np.nan))
+    return layers
+
+
+def line_contrast(a, ok, width, gap, length=26):
+    """How far `a` on the best straight line through each cell is above both strips `gap` metres beside it."""
+    half = int((length / 2 + gap) / PX)
+    y, x = np.mgrid[-half : half + 1, -half : half + 1] * PX
+    a, ok = np.where(ok, a, 0).astype(np.float32), ok.astype(np.float32)
+    best = np.zeros(a.shape, np.float32)
+    for t in np.arange(16) * np.pi / 16:
+        along, across = x * np.cos(t) + y * np.sin(t), y * np.cos(t) - x * np.sin(t)
+        means = []
+        for offset, reach in ((0, width / 2), (gap, 2), (-gap, 2)):
+            k = ((np.abs(along) <= length / 2) & (np.abs(across - offset) <= reach)).astype(np.float32)
+            part = cv2.filter2D(ok, -1, k / k.sum())
+            # a strip that is mostly out of sight says nothing
+            means.append(
+                np.where(part > 0.5, cv2.filter2D(a, -1, k / k.sum()) / np.maximum(part, 0.5), np.nan)
+            )
+        best = np.fmax(best, means[0] - np.maximum(means[1], means[2]))
+    return best
+
+
+def standing_water(g, lab, layers):
+    """Sort the lagoon in view into mud and water; its outline stays as it is.
+
+    Water is a sheet (blue and brighter than the mud over at least 500 m2) or a creek: a thin line, 40 m or
+    longer, that is bluer and brighter than the ground on both sides. Short bright patches are sheen on wet
+    mud, not pools."""
+    lagoon = np.isin(lab, (MUD, POND)) & (g.E < 560) & (g.Y > 150)
+    line = np.zeros(g.shape, np.float32)
+    sheet, seen = np.zeros(g.shape, bool), np.zeros(g.shape, bool)
+    for a in layers:
+        ok = ~np.isnan(a[..., 0]) & (g.E < 600)
+        a = np.nan_to_num(a)
+
+        def soft(q, metres):
+            return blur(np.where(ok, q, 0), metres) / np.maximum(blur(ok, metres), 1e-3)
+
+        light = np.log(np.maximum(a[..., 0], 8))
+        blue = (a[..., 0] - a[..., 2]) / (a[..., 0] + a[..., 2] + 1)
+        wide = ok & (soft(blue, 4) > 0.27) & (soft(light, 4) > np.median(light[ok & lagoon]) + 0.35)
+        sheet = np.where(ok, wide, sheet)
+        signal = soft(0.6 * light + 1.5 * blue, 1.2)
+        found = np.maximum(line_contrast(signal, ok, 3, 9), line_contrast(signal, ok, 8, 15))
+        line = np.maximum(line, np.where(ok & (soft(blue, 1.5) > 0.1), found, 0))
+        seen |= ok
+
+    def parts(m):
+        n, cc, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
+        st[0] = 0  # the background
+        return n, cc, st[:, cv2.CC_STAT_AREA] * PX * PX, np.hypot(st[:, 2], st[:, 3]) * PX
+
+    sheet = cv2.morphologyEx(sheet.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5)))
+    _, cc, area, _ = parts(sheet)
+    water = (area > 500)[cc]
+    line[~lagoon] = 0
+    n, cc, area, long = parts(line > 0.11)
+    strong = np.bincount(cc[line > 0.22], minlength=n) >= 6
+    # the contrast spreads past the banks: keep its crest
+    water |= (strong & (long > 40))[cc] & (line > 0.72 * cv2.dilate(line, np.ones((5, 5))))
+    water = lagoon & np.where(seen, blur(water, 1.3) > 0.45, lab == POND)
+    # what is left of pools cut by the edge of the view, and pinholes
+    _, cc, area, _ = parts(water)
+    water = (area > 80)[cc]
+    _, cc, area, _ = parts(lagoon & ~water)
+    water |= lagoon & (area < 80)[cc]
+    lab = lab.copy()
+    lab[lagoon] = np.where(water, POND, MUD)[lagoon]
+    return lab
 
 
 def shoreline(g, s2):
@@ -219,7 +289,7 @@ def shoreline(g, s2):
     return np.convolve(pad, w / w.sum(), "valid")
 
 
-def classify(g, dem, naip, s2, stills):
+def classify(g, dem, naip, s2, layers):
     red, green, nir = s2[..., 0] / 255 * 3558, s2[..., 1] / 255 * 3558, s2[..., 3]
     lum = s2[..., :3].mean(-1)
     form = np.clip(dem, -1.4, 0.3)
@@ -246,9 +316,10 @@ def classify(g, dem, naip, s2, stills):
     lab[(dem < -0.72) & (g.E > 20) & (g.E < 560) & (g.N > 110) & (g.N < 420)] = MUD
     # NDWI above 0.5 is blue standing water in the video; flooded flats below that had drained
     lab[(blur((green - nir) / (green + nir + 1), 3) > 0.5) & (dem < -0.9)] = POND
-    if stills:
-        z = np.clip(dem, -1.3, 3)
-        vid = video_colour(g, z, stills)
+    if layers:
+        vid = np.full((*g.shape, 3), np.nan, np.float32)
+        for a in layers:
+            vid = np.where(np.isnan(a), vid, a)
         seen = ~np.isnan(vid[..., 0])
         v = np.nan_to_num(vid)
         blue = (v[..., 0] - v[..., 2]) / (v[..., 0] + v[..., 2] + 1)
@@ -256,7 +327,8 @@ def classify(g, dem, naip, s2, stills):
         def soft(m):
             return blur(np.where(seen, blue, 0), m) / np.maximum(blur(seen, m), 1e-3)
 
-        line = soft(1.2) - soft(14)  # creeks are thin and bluer than the mud beside them
+        # this only settles the outline of the lagoon: standing_water() sorts mud and water inside it
+        line = soft(1.2) - soft(14)
         flat = seen & (dem < -0.75) & (g.E < 560)
         water = (soft(1.2) > 0.25) | ((line > 0.035) & (soft(1.2) > 0.1))
         dark = v.mean(-1) < 105
@@ -538,7 +610,8 @@ def main():
     s2 = np.stack([*s2, g.read(o.data + "/s2_nir.tif", 1, Resampling.cubic)], -1)
 
     shore = shoreline(g, s2)
-    lab = classify(g, dem, naip, s2, o.stills)
+    layers = video_layers(g, np.clip(dem, -1.3, 3), o.stills) if o.stills else []
+    lab = classify(g, dem, naip, s2, layers)
     out_to_sea = g.E - shore[:, None]
     # beach: from the water's edge up to the foot of the dunes
     low = cv2.GaussianBlur(dem, (0, 0), 2, sigmaY=20) < 0.75
@@ -570,6 +643,8 @@ def main():
         (g.Y > 0) & (np.abs(g.X + 17) < 0.28 * (g.Y + 390)), 0.6 * near, near
     )  # in the drone's view
     lab = tidy(lab, near)
+    if layers:
+        lab = standing_water(g, lab, layers)
     z, water = bake(g, dem, lab, graded)
     shore, (lab, z, water) = extend_coast(g, shore, ((lab, SOIL), (z, -0.6), (water, -1.3)))
     reach = np.hypot(g.X, g.Y).astype(np.float32)

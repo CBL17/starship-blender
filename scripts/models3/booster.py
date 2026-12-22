@@ -97,7 +97,7 @@ def build():
     shell(Z0, 56.2, "frost")
     shell(56.2, 58.2, "steelD", False)
     shell(58.2, 60.5, "frost")
-    shell(60.5, ZT, "steel")
+    shell(60.5, ZT, "stainless")
     for i in range(120):
         e = AZ(i * 3)
         K.mat("frost" if i % 2 else "steel").beam(
@@ -166,7 +166,7 @@ def build():
         e = AZ(a)
         K.mat("steelD").beam(e * (R + 0.02) + up * h, e * (R + 0.02) + up * (h + 0.5), 0.7, 0.07)
     # integrated hot-stage: forward dome, 18 V struts, rim
-    K.mat("steel").lathe(
+    K.mat("stainless").lathe(
         (0, 0, ZT - 0.1),
         (0, 0, ZT + 1.7),
         [(0, R - 0.08), (0.35, 4.15), (0.65, 3.3), (0.88, 1.9), (1, 0.05)],

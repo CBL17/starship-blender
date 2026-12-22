@@ -10,18 +10,11 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
-from kit import COL, Kit, V, unit
+from kit import Kit, V, unit
 from site_plan import FENCE, KERBED, LOT, PAD, ROAD
 
 R_ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TERRAIN = {"sea", "beach", "sand", "soil", "scrub", "grass", "mud", "pond", "fill", "foam"}
-# colours the kit does not have, read off the video next to the concrete slab
-COL.update(
-    mud=(0.17, 0.165, 0.16),  # dark wet tidal flat
-    pond=(0.18, 0.27, 0.37),  # shallow water that mirrors the sky
-    scrub=(0.33, 0.31, 0.22),  # brown-green marsh ridges and dune belt
-    fill=(0.66, 0.61, 0.53),  # pale graded sand around the pad
-)
 
 
 def terrain(K, hole):
