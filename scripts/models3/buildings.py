@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from farm import GRADE, UP, YARD, crate, ground
+from farm import GRADE, UP, YARD, ground
 from kit import COL, Kit, V, unit
 
 COL["hallB"] = (0.17, 0.175, 0.185)  # dark cladding band and dark painted north face of the hall
@@ -796,16 +796,192 @@ def condenser(K, P, s, o):
     fan(K, P(s + w / 2, o + d / 2, z + h), UP, 0.36, 4)
 
 
-def equipment_cubes(K):
-    for c, d in (
-        ((1, 136.6), (6, 3.4, 3.6)),
-        ((1.2, 132.2), (3.5, 3, 3.2)),
-        ((-7, 137), (8, 6, 4.6)),
-        ((-6, 127.8), (8.5, 6.2, 4.6)),
-        ((-7.5, 150.5), (4.5, 9, 4.2)),
-    ):
-        crate(K, c, d, 0, "black" if d[2] < 4.3 else "roof", 8, False)
-        K.mat("steelD").cbox((c[0], c[1], d[2] + 0.35), (2, 1.6, 0.6))
+SHELTERS = (  # roof corners SW, SE, NE, NW and height of the roof's upper face
+    (((-6.97, 120.08), (-1.98, 121.13), (-2.97, 126.2), (-8.0, 125.16)), 5.6),
+    (((-8.5, 128.76), (-3.55, 129.89), (-4.67, 134.82), (-9.61, 133.79)), 5.55),
+    (((-16.97, 127.11), (-11.98, 128.09), (-12.97, 133.32), (-17.93, 132.33)), 5.5),
+)
+HOUSES = (  # the same for the three small houses
+    (((0.98, 126.62), (4.15, 126.87), (3.45, 129.84), (0.61, 129.52)), 4.05),
+    (((-0.05, 130.46), (2.4, 130.77), (1.75, 133.98), (-0.55, 133.48)), 4.0),
+    (((2.91, 130.9), (5.45, 131.34), (4.86, 134.48), (2.31, 134.0)), 4.05),
+)
+
+
+def ribbed(K, P, ln, z0, z1, pitch=0.28):
+    """Sheet wall with upright ribs from z0 to z1 along a wall of length ln."""
+    plate(K, P, 0, ln, z0, z1, 0, 0.03)
+    n = max(2, round(ln / pitch))
+    for i in range(n + 1):
+        s = ln * i / n
+        K.hexa(
+            [
+                P(s + a, o, z)
+                for z in (z0, z1)
+                for a, o in ((-0.06, 0), (0.06, 0), (0.035, 0.035), (-0.035, 0.035))
+            ]
+        )
+
+
+def shelter(K, q, top):
+    """Open steel shelter: flat rusty roof on four columns with base plates and knee braces, only the south
+    side clad, girts on the east side, and a switchboard with two cabinets inside. The switchboard's size is
+    measured, how its inside is wired is a guess."""
+    q = [V(*p, 0) for p in q]
+    c = sum(q) / 4
+    z0 = YARD
+    K.mat("roofR").prism([tuple(p[:2]) for p in q], top - 0.05, top)
+    K.mat("black").prism([tuple(p[:2]) for p in q], top - 0.13, top - 0.05)
+    rg = np.random.default_rng(round(abs(q[0][0]) * 100))
+    K.mat("roofS")
+    for _ in range(16):  # rust stains, drawn out along the fall of the roof; their places are a guess
+        a, b, h, w = (
+            rg.uniform(0.06, 0.94),
+            rg.uniform(0.08, 0.6),
+            rg.uniform(0.05, 0.34),
+            rg.uniform(0.004, 0.02),
+        )
+        s = [(a - w, b), (a, b - 0.03), (a + w, b), (a + w * 0.6, b + h), (a - w * 0.7, b + h * 0.9)]
+        s = [q[0] + (q[1] - q[0]) * x + (q[3] - q[0]) * y + UP * (top + 0.003) for x, y in s]
+        K.add(s, [(0, 1, 2, 3, 4)])
+    p = [c + (a - c) * 0.94 for a in q]
+    K.mat("black")
+    for a, b in zip(p, p[1:] + p[:1]):
+        K.ibeam(a + UP * (top - 0.26), b + UP * (top - 0.26), 0.14, 0.24)
+    for t in (0.25, 0.5, 0.75):  # joists
+        K.ibeam(
+            p[0] + (p[3] - p[0]) * t + UP * (top - 0.24),
+            p[1] + (p[2] - p[1]) * t + UP * (top - 0.24),
+            0.1,
+            0.18,
+        )
+    u, v = unit(p[1] - p[0]), unit(p[3] - p[0])
+    for i, a in enumerate(p):
+        K.mat("black").ibeam(a + UP * (z0 + 0.05), a + UP * (top - 0.14), 0.26, 0.26)
+        K.box(a - V(0.27, 0.27, 0) + UP * z0, a + V(0.27, 0.27, 0) + UP * (z0 + 0.04))
+        for x, y in ((-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)):
+            K.tube(a + V(x, y, z0 + 0.03), a + V(x, y, z0 + 0.13), 0.022, 6)
+        for b in (p[(i + 1) % 4], p[i - 1]):  # knee braces
+            d = unit(b - a)
+            K.beam(a + UP * (top - 1.35) + d * 0.1, a + UP * (top - 0.32) + d * 1.15, 0.1)
+    S = wall(p[0][:2], p[1][:2])
+    E = wall(p[1][:2], p[2][:2])
+    ln = math.dist(p[0], p[1])
+    ribbed(K, lambda s, o, z: S(s, o + 0.16, z), ln, z0 + 0.12, top - 0.14)
+    for h in (z0 + 0.9, z0 + 2.0):
+        K.beam(S(0, 0, h), S(ln, 0, h), 0.08, 0.14)
+        K.beam(E(0, 0.05, h), E(ln, 0.05, h), 0.07, 0.12)
+    for t in (0.36, 0.68):
+        K.beam(E(ln * t, 0.05, z0), E(ln * t, 0.05, top - 0.2), 0.1)
+
+    def at(x, y, z):  # metres from the south-west column along the south and the west side
+        return p[0] + u * x + v * y + UP * (z0 + z)
+
+    def block(x0, y0, z1, x1, y1, z2):
+        K.hexa([at(x, y, z) for z in (z1, z2) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
+
+    K.mat("steelD")  # two cabinets on a skid near the open west side
+    block(0.75, 0.55, 0.0, 3.6, 1.75, 0.14)
+    for x0, x1, h in ((0.85, 2.05, 1.75), (2.35, 3.45, 1.5)):
+        K.mat("grey")
+        block(x0, 0.7, 0.14, x1, 1.55, h)
+        K.mat("alu")
+        block(x0 - 0.04, 0.64, h, x1 + 0.04, 1.61, h + 0.05)
+        for s in (0.04, (x1 - x0) / 2 + 0.02):
+            block(x0 + s, 1.55, 0.22, x0 + s + (x1 - x0) / 2 - 0.06, 1.575, h - 0.08)
+        K.mat("black")
+        block((x0 + x1) / 2 - 0.09, 1.575, 0.85, (x0 + x1) / 2 - 0.06, 1.61, 1.1)
+        for i in range(4):
+            block(x0 - 0.015, 0.85, h - 0.5 + 0.09 * i, x0, 1.4, h - 0.46 + 0.09 * i)
+        K.mat("grey").pipe(
+            [at(x0 + 0.3, 1.0, h), at(x0 + 0.3, 1.0, top - z0 - 0.45), at(x0 + 0.3, 0.1, top - z0 - 0.45)],
+            0.045,
+            8,
+        )
+    K.mat("grey")  # switchboard on two posts, facing the open north side
+    for x in (1.55, 2.75):
+        K.beam(at(x, 3.0, 0), at(x, 3.0, 2.0), 0.08)
+    block(1.4, 3.0, 0.85, 2.9, 3.18, 1.8)
+    K.mat("alu")
+    for x0, x1, a, b in ((1.46, 2.12, 0.92, 1.73), (2.18, 2.84, 1.32, 1.73), (2.18, 2.84, 0.92, 1.26)):
+        block(x0, 3.18, a, x1, 3.2, b)
+    K.mat("black").tube(at(1.8, 3.2, 1.35), at(1.8, 3.25, 1.35), 0.05, 8)
+    K.mat("grey")
+    for x in (1.7, 2.1, 2.5):
+        K.pipe([at(x, 3.09, 0.85), at(x, 3.09, 0.12), at(x, 1.7, 0.12)], 0.03, 6)
+    K.mat("white").box(
+        at(2.5, 3.0, top - z0 - 0.52) - V(0.3, 0.06, 0.05), at(2.5, 3.0, top - z0 - 0.52) + V(0.3, 0.06, 0.05)
+    )
+
+
+def small_house(K, q, top, kind):
+    """Black steel house of the pump group: ribbed walls, flat lid; the second has a folded roof hatch and a
+    door on its west side, the third is open to the west."""
+    q = [V(*p, 0) for p in q]
+    c = sum(q) / 4
+    K.mat("shed").prism([tuple(p[:2]) for p in q], top - 0.08, top)
+    p = [c + (a - c) * 0.96 for a in q]
+    z0 = YARD - 0.05
+    for i in range(4):
+        P, ln = wall(p[i][:2], p[(i + 1) % 4][:2]), math.dist(p[i], p[(i + 1) % 4])
+        K.mat("shed")
+        if kind == 2 and i == 3:
+            K.mat("black")
+            plate(K, P, 0, ln, top - 0.4, top - 0.08, 0, 0.05)
+            continue
+        ribbed(K, P, ln, z0 + 0.1, top - 0.08, 0.34)
+        K.mat("concD").beam(P(0, -0.02, z0 + 0.06), P(ln, -0.02, z0 + 0.06), 0.18, 0.14)
+        if kind == 1 and i == 3:
+            K.mat("black")
+            plate(K, P, 0.45, 1.75, z0 + 0.12, top - 0.2, 0.05, 0.06)
+            K.mat("steelD")
+            for a in (0.5, 1.13):
+                plate(K, P, a, a + 0.58, z0 + 0.16, top - 0.24, 0.07, 0.03)
+    K.mat("black")
+    for a in p:
+        K.beam(a + UP * z0, a + UP * (top - 0.08), 0.12)
+    u, v = q[1] - q[0], q[3] - q[0]
+    if kind == 1:  # two bars across the lid, with the hatch between them
+        for t in (0.36, 0.74):
+            a = q[0] + v * t
+            K.mat("black").beam(a + UP * (top + 0.1), a + u + UP * (top + 0.1), 0.28, 0.2)
+        a, b = q[0] + v * 0.4 + u * 0.2, q[0] + v * 0.7 + u * 0.8
+        K.mat("shedR").hexa(
+            [
+                V(*x, top + z)
+                for z in (0, 0.07)
+                for x in ((a[0], a[1]), (b[0], a[1]), (b[0], b[1]), (a[0], b[1]))
+            ]
+        )
+    if kind == 2:  # pump seen through the open side
+        m = c + UP * (z0 + 0.62)
+        d = unit(u)
+        n = unit(v)
+        K.mat("concD").cbox(c + UP * (z0 + 0.1), (1.5, 1.5, 0.22))
+        K.mat("steelD").tube(m - n * 0.9, m + n * 0.1, 0.26, 16)
+        K.mat("alu").lathe(
+            m + n * 0.1, m + n * 0.7, [(0, 0.12), (0.2, 0.14), (0.3, 0.33), (0.8, 0.33), (1, 0.14)], 18
+        )
+        K.pipe(
+            [m + n * 0.7, m + n * 0.95, m + n * 0.95 - d * 0.7, m + n * 0.95 - d * 0.7 - UP * 0.7], 0.09, 10
+        )
+
+
+def equipment(K):
+    """The open shelters and small houses west of the control building, with the kerb wall north of them.
+    Corners and heights are measured in the aerial photos of November and December 2026."""
+    for q, top in SHELTERS:
+        shelter(K, q, top)
+    for i, (q, top) in enumerate(HOUSES):
+        small_house(K, q, top, i)
+    K.mat("concL")
+    k = [(3.2, 136.7), (-3.2, 136.75), (-20.9, 133.2), (-20.2, 126.5)]
+    for a, b in zip(k, k[1:]):
+        a, b = V(*a, 0), V(*b, 0)
+        n = max(1, round(math.dist(a, b) / 6))
+        for i in range(n):
+            p, r = a + (b - a) * (i / n + 0.001), a + (b - a) * ((i + 1) / n - 0.001)
+            K.beam(p + UP * (YARD + 0.1), r + UP * (YARD + 0.1), 0.26, 0.6)
 
 
 def bollards(K):
@@ -862,6 +1038,6 @@ def build():
     bollards(K)
     black_building(K)
     control_building(K)
-    equipment_cubes(K)
+    equipment(K)
     building_and_wash_bay(K)
     return K.done()
