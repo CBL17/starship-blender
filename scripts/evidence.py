@@ -60,6 +60,17 @@ VIEWS = {  # camera x,y,z, target x,y,z, field of view
         "farm1_layby:215.0,223.9,18,206.7,186.2,2,50",
     ],
     "leftside": ["leftside:-30,60,45,-70,125,2,45"],
+    "buildings": [
+        "buildings:-60,70,60,28,145,2,50",
+        "buildings-hall:52,95,38,66,160,5,60",
+        "buildings-road:-30,215,45,35,145,2,55",
+        "buildings-bay:66,142,14,72,154,6.5,55",
+        "buildings-coolers:37,140,9,43,160,3,60",
+        "buildings-black:14,122,16,19,147,5,50",
+        "buildings-control:0,118,10,14,131,5,50",
+        "buildings-shelters:-24,112,13,-8,128,3.5,45",
+        "buildings-block:-60,140,10,-49,124,1.5,50",
+    ],
     "tower1": [
         "tower1:278.5,-22,75,324.5,75,60,75",
         "tower1-base:388.5,23,48,328.5,71,16,45",
