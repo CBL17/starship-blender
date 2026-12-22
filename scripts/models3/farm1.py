@@ -24,7 +24,6 @@ from rackfield import (
     AXIS,
     FLOOR,
     SOUTH,
-    STACKS,
     STORAGE,
     YAW,
     blind,
@@ -675,19 +674,10 @@ def yard_wall(K):
             K.mat("black").stair((x, y + 1.35, low + 0.05), (x, y, top + 0.05), 0.95)
 
 
-def head_caps(K):
-    """Round white caps in an arc on the upper half of every north head except the two banded tanks.
+def arm_risers(K):
+    """Black frames round the jacketed risers of the four tanks with an arm, and a bare manifold past them.
 
-    Number and arc from the aerial and the ground photos. The jacketed risers of the four tanks with an arm
-    get their black frames, and a bare manifold runs past them."""
-    z0 = AXIS - LIFT
-    for x, n in [(x, 27.3) for x in STORAGE] + [(x, 34.1) for x in STACKS + ARMS]:
-        K.mat("white" if x > 150 else "beige")
-        for k in range(5):
-            u = -1.2 + 0.6 * k
-            v = z0 + math.sqrt(2.05**2 - u * u)
-            K.tube((x + u, n - 0.6, v), (x + u, n - 0.2, v), 0.13, 16)
-            K.lathe((x + u, n - 0.24, v), (x + u, n - 0.18, v), [(0, 0.15), (1, 0.15)], 16)
+    From the ground photos; the manifold's height and the drains are a guess."""
     for x in ARMS:
         K.mat("black")
         c = [(x - 0.5, 38.7), (x + 0.5, 38.7), (x + 0.5, 39.6), (x - 0.5, 39.6)]
@@ -823,16 +813,16 @@ def tank_ends(K):
 # ---- lane and walls along the road ---------------------------------------------------------------
 
 
-def lane_pipes(K):
-    """A drop of conduits and a gas pipe between the west rack and the low wall (photo of 13 December).
+def west_yard(K):
+    """Conduits, a gas pipe and a platform with steps on the raised west yard (photo of 13 December).
 
-    The cabins that stand there under the rack are left out."""
+    The first two stand between the west rack and the low wall. The cabins there are left out."""
     for x in (136.8, 137.8, 138.8, 139.8):
         K.mat("alu")
         for e in (-0.09, 0.09):
-            line = [(x + e, 35.6, 4.85), (x + e, 38.3, 4.85), (x + e, 39.1, 3.9), (x + e, 39.1, 0.1)]
+            line = [(x + e, 35.6, 4.85), (x + e, 38.3, 4.85), (x + e, 39.1, 3.9), (x + e, 39.1, SLAB)]
             swept(K, line, 0.05, 0.5, 12, 5)
-        K.mat("black").beam((x + 0.22, 39.1, 0), (x + 0.22, 39.1, 3.9), 0.09)
+        K.mat("black").beam((x + 0.22, 39.1, SLAB), (x + 0.22, 39.1, 3.9), 0.09)
     for z in (0.9, 2.3, 3.7):
         K.beam((136.6, 39.2, z), (140.1, 39.2, z), 0.08)
     # gas pipe round the middle group of vaporisers
@@ -847,8 +837,14 @@ def lane_pipes(K):
     swept(K, line, 0.15, 0.45, 16, 6)
     for x in (108.0, 103.6, 99.2, 95.6):
         flange(K, (x - 0.09, 43.1, 1.25), (x + 0.09, 43.1, 1.25), 0.15, 14)
-        K.mat("black").beam((x + 0.6, 43.1, 0), (x + 0.6, 43.1, 1.1), 0.1)
+        K.mat("black").beam((x + 0.6, 43.1, SLAB), (x + 0.6, 43.1, 1.1), 0.1)
         K.mat("steel")
+    # platform with steps at the end of the shed
+    top = SLAB + 1.58
+    K.mat("steelD").stair((89.3, 56.8, SLAB), (87.2, 56.8, top), 1.0)
+    K.box((86.6, 52.2, top - 0.08), (87.6, 57.4, top))
+    posts(K, ((87.5, 52.3), (87.5, 54.6), (87.5, 56.2)), SLAB, top - 0.05, 0.09, 0.25)
+    K.rail([(87.6, 56.2, top), (87.6, 52.2, top), (86.8, 52.2, top)], 1.1, 0.022, 1.5)
 
 
 def panel_wall(K, a, b, y, h, t=0.3, pitch=3.0, caps=False):
@@ -866,17 +862,18 @@ def road_bay(K):
     """Lane and lay-by between the rack and the road wall, with the low wall, a lamp and the crossing.
 
     All lines are measured in the photo of 13 December from the north."""
-    K.mat("pad").box((62.0, 45.4, -1.5), (128, 64.2, LANE + 0.09))
+    K.mat("pad").box((98.7, 45.4, -1.5), (128, 64.2, LANE + 0.09))
+    K.prism([(98.8, 46.1), (99.9, 46.1), (98.8, 62.0)], -1.5, FLOOR - 0.005)
     K.box((128, 58.9, -1.5), (289, 64.2, LANE))
     K.mat("concL").box((28, 64.2, -1.5), (209, 67.8, LANE + 0.13))  # pavement along the road
     K.mat("concD")
     for x in np.arange(30, 209, 3.0):
         K.box((x - 0.015, 64.2, LANE + 0.13), (x + 0.015, 67.8, LANE + 0.134))
-    for a, b, y in ((99.8, 112.05, 46.3), (112.05, 143.5, 45.2), (143.5, 172.2, 46.1), (174.9, 180.0, 46.3)):
+    for a, b, y in ((99.8, 112.05, 46.3), (112.05, 143.5, 45.2), (143.5, 172.2, 46.1)):
         panel_wall(K, a, b, y, 2.9, 0.28, 3.1, True)
     for x, y0, y1 in ((112.05, 45.2, 46.3), (143.5, 45.2, 46.1)):
         K.mat("concL").box((x - 0.14, y0, -0.3), (x + 0.14, y1, 2.9))
-    # wall across the lay-by's west end, from the low wall to the road wall
+    # wall across the lay-by's west end, from the low wall to the road wall; it holds the raised west yard
     n = 5
     for i in range(n):
         a, b = (99.9 - 0.22 * i, 46.3 + 3.15 * i), (99.9 - 0.22 * (i + 1), 46.3 + 3.15 * (i + 1) - 0.03)
@@ -904,10 +901,6 @@ def road_bay(K):
     for x in (111.9, 113.1):
         K.mat("steelD").cbox((x, 46.65, 7.4), (0.36, 0.62, 0.1))
         K.mat("white").cbox((x, 46.65, 7.345), (0.28, 0.5, 0.02))
-    K.mat("steelD").stair((89.3, 56.8, LANE), (87.2, 56.8, 1.6), 1.0)
-    K.box((86.6, 52.2, 1.52), (87.6, 57.4, 1.6))
-    posts(K, ((87.5, 52.3), (87.5, 54.6), (87.5, 56.2)), LANE, 1.55, 0.09, 0.25)
-    K.rail([(87.6, 56.2, 1.6), (87.6, 52.2, 1.6), (86.8, 52.2, 1.6)], 1.1, 0.022, 1.5)
 
 
 def new_wall(K):
@@ -950,9 +943,9 @@ def build():
     yard_wall(K)
     gap_skids(K)
     tank_ends(K)
-    head_caps(K)
+    arm_risers(K)
+    west_yard(K)
     K.frame((*SOUTH, 0), YAW)  # the lane
-    lane_pipes(K)
     road_bay(K)
     new_wall(K)
     return K.done()
