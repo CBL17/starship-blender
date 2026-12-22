@@ -22,6 +22,9 @@ COL.update(
         "craneB": (0.20, 0.24, 0.33),
         "craneR": (0.70, 0.13, 0.12),
         "boxed": (0.42, 0.16, 0.15),  # faded red container
+        "timberW": (0.56, 0.52, 0.47),  # weathered wood
+        "deckY": (0.62, 0.42, 0.13),  # worn plates on the yellow boom
+        "mats": (0.33, 0.26, 0.21),  # oiled timber and rusty plates under the yellow crane
     }
 )
 
@@ -31,11 +34,8 @@ PIPES = [
     # east store, north of the lot
     ((419.6, 49.3), (443.2, 41.6), 9, 0.86, 0.40, "pipeG"),
     ((427.2, 126.8), (425.6, 121.2), 9, -0.45, 0.20, "pipeG"),
-    # main store, west half, from north to south
-    ((381.5, 37.0), (406.5, 31.2), 6, 0.62, 0.22, "pipeG"),
-    ((381.0, 32.6), (406.5, 26.8), 1, 1.0, 0.50, "pipeT"),
-    ((380.5, 30.6), (406.0, 24.8), 6, 0.62, 0.22, "pipeG"),
-    ((379.8, 25.4), (405.5, 19.4), 2, 1.5, 0.55, "pipeG"),
+    # main store, west half, from north to south; its north end as on 7 December
+    ((378.8, 29.2), (402.2, 23.4), 1, 1.0, 0.60, "pipeM"),
     ((383.8, 20.6), (408.0, 15.0), 4, 1.75, 0.65, "pipeG"),
     ((382.6, 12.9), (401.5, 8.4), 1, 1.0, 0.60, "pipeG"),
     ((381.0, 9.0), (400.8, 4.2), 1, 1.0, 0.60, "pipeG"),
@@ -45,8 +45,6 @@ PIPES = [
     ((375.8, 19.0), (373.6, 5.0), 6, -0.62, 0.28, "pipeM"),
     ((373.2, 17.6), (372.0, 10.8), 1, 1.0, 0.70, "pipeM"),
     # main store, east half
-    ((416.4, 26.2), (428.4, 23.6), 3, 1.5, 0.72, "pipeT"),
-    ((414.2, 21.6), (438.6, 15.4), 7, 0.75, 0.24, "pipeG"),
     ((412.2, 14.8), (432.8, 9.6), 1, 1.0, 0.85, "pipeT"),
     ((411.0, 11.6), (435.4, 5.6), 1, 1.0, 0.65, "pipeG"),
     ((411.6, 7.8), (424.0, 4.6), 3, 1.3, 0.45, "pipeG"),
@@ -64,7 +62,7 @@ PIPES = [
     ((388.0, -13.0), (395.4, -12.2), 10, 0.66, 0.24, "pipeG"),
     # southern lot
     ((346.4, -146.6), (353.0, -144.8), 13, 0.55, 0.22, "pipeG"),
-    ((341.4, -127.6), (345.0, -138.4), 2, -1.4, 0.70, "pipeT"),
+    ((342.2, -126.4), (345.5, -137.6), 2, -2.05, 1.0, "pipeT"),
     # beside the wall of the tank farm
     ((246.0, 110.6), (269.4, 116.2), 1, 1.0, 1.15, "pipeG"),
     ((246.8, 107.6), (270.2, 113.2), 1, 1.0, 1.30, "pipeM"),
@@ -74,7 +72,8 @@ FRAMES = [
     ((373.0, 51.0), (369.0, 33.8), -7.0, 4, 2),
     ((420.6, 42.2), (440.8, 36.4), 6.2, 4, 1),
     ((463.6, 82.4), (461.0, 64.4), 6.6, 4, 1),
-    ((381.0, 36.5), (404.0, 31.4), 0.0, 1, 1),
+    ((379.6, 31.2), (399.6, 27.4), 6.2, 9, 1),
+    ((420.6, 21.2), (439.2, 15.8), 5.6, 4, 1),
 ]
 # stacks of flat precast panels: x, y, width, length, turn in degrees, height
 PANELS = [
@@ -110,31 +109,33 @@ PANELS = [
     (421.4, 54.6, 2.3, 5.2, 33, 0.4),
     (452.6, 62.0, 2.6, 4.8, 18, 0.4),
 ]
-# containers, trailers and cabins: x, y, width, length, turn, height, colour
-BOXES = [
-    (347.6, -12.9, 2.44, 12.2, 19, 2.6, "boxed"),
-    (336.7, -119.0, 2.44, 12.2, 17, 2.6, "dark"),
-    (370.9, -107.6, 2.44, 9.2, 27, 2.6, "dark"),
-    (375.4, -118.6, 2.44, 12.2, 20, 2.6, "dark"),
-    (332.0, -74.6, 9.0, 2.5, 18, 2.6, "grey"),
-    (332.0, -78.2, 10.0, 2.5, 17, 2.6, "grey"),
-    (357.6, -79.4, 4.4, 3.0, 18, 2.6, "white"),
-    (482.0, 37.6, 12.2, 2.44, 20, 2.6, "tan"),
-    (485.4, 34.8, 12.2, 2.44, 20, 2.6, "boxed"),
-    (516.6, 34.8, 9.5, 2.44, 26, 2.6, "steelD"),
-    (453.4, 41.6, 2.4, 6.1, -10, 2.6, "white"),
-    (455.7, 41.0, 2.2, 6.1, -10, 2.6, "white"),
-    (458.0, 39.4, 2.44, 7.4, -18, 2.6, "white"),
-    (464.4, 41.4, 2.44, 6.1, -10, 2.6, "white"),
-    (453.0, 123.0, 2.5, 12.2, -8, 2.8, "white"),
-    (465.6, 199.6, 2.44, 12.2, 0, 2.6, "grey"),
-    (463.0, 124.0, 2.44, 6.1, 22, 2.6, "dark"),
-    (476.0, 124.0, 2.44, 9.0, 27, 2.6, "dark"),
-    (496.8, 87.0, 7.4, 12.0, 28, 3.0, "concL"),
-    (487.0, 103.8, 6.0, 2.6, 28, 2.4, "steelD"),
-    (313.6, 57.4, 5.0, 2.6, -12, 2.6, "tan"),
+# shipping containers: x, y, length, turn in degrees (0 = along x), colour
+CONTAINERS = [
+    (347.6, -12.9, 12.19, 109, "boxed"),
+    (336.7, -119.0, 12.19, 107, "dark"),
+    (375.4, -118.6, 12.19, 110, "dark"),
+    (370.9, -107.6, 9.12, 117, "dark"),
+    (482.0, 37.6, 12.19, 20, "tan"),
+    (485.4, 34.8, 12.19, 20, "boxed"),
+    (516.6, 34.8, 9.12, 26, "steelD"),
+    (465.6, 199.6, 12.19, 90, "grey"),
+    (308.4, 75.2, 6.06, 0, "tan"),
+    (455.8, 45.0, 6.06, 80, "white"),
+    (458.5, 45.4, 6.06, 79, "white"),
+    (460.1, 45.0, 6.06, 76, "white"),
+    (462.4, 42.6, 6.80, 59, "white"),
 ]
-SKIPS = [((331.9, 128.7), (339.0, 121.9)), ((234.0, 85.6), (244.2, 90.2))]  # open red skips, 2.5 m wide
+# concrete vaults with one cut corner in the southern lot: x, y, length, width, turn, where the hatches are
+VAULTS = [
+    (331.4, -74.7, 6.8, 2.7, 17, (1.6,)),
+    (337.2, -72.6, 3.6, 2.9, 17, ()),
+    (334.6, -78.3, 10.0, 2.9, 17, (-2.9, 2.0)),
+]
+SKIPS = [  # open skips, 2.5 m wide
+    ((331.9, 128.7), (339.0, 121.9), "red"),
+    ((234.0, 85.6), (244.2, 90.2), "red"),
+    ((452.6, 35.6), (459.4, 33.8), "craneB"),
+]
 # long precast beams beside the barriers: first beam from end to end, number, distance
 BEAMS = [
     ((292.6, 57.6), (296.0, 51.0), 3, -1.1),
@@ -221,6 +222,37 @@ def forms(K):
     K.frame()
 
 
+def container(K, x, y, length, turn, name, h=2.6, w=2.44):
+    """Steel container with folded side sheets, corner posts, rails, and doors at one end."""
+    K.frame((x, y, height(x, y) + 0.12), turn)
+    a, b = length / 2 - 0.12, w / 2 - 0.02
+    n = round(2 * a / 0.28)
+    side = []
+    for k in range(n):
+        x0, step = -a + 2 * a * k / n, 2 * a / n
+        side += [
+            (x0, -b),
+            (x0 + 0.36 * step, -b),
+            (x0 + 0.5 * step, -b + 0.05),
+            (x0 + 0.86 * step, -b + 0.05),
+        ]
+    side.append((a, -b))
+    K.mat(name).prism(side + [(-p, -q) for p, q in side], 0.12, h - 0.06)
+    a, b = length / 2, w / 2
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            K.cbox((sx * (a - 0.08), sy * (b - 0.08), h / 2), (0.16, 0.16, h))
+        for z in (0.08, h - 0.08):
+            K.cbox((sx * (a - 0.06), 0, z), (0.12, w - 0.3, 0.16))
+    for sy in (-1, 1):
+        for z in (0.08, h - 0.05):
+            K.cbox((0, sy * (b - 0.05), z), (length - 0.3, 0.1, 0.12))
+    K.mat("steel")
+    for y0 in (-0.85, -0.35, 0.35, 0.85):  # locking rods
+        K.beam((a + 0.02, y0, 0.15), (a + 0.02, y0, h - 0.15), 0.04)
+    K.frame()
+
+
 def stores(K):
     for x, y, w, length, turn, h in PANELS:
         K.frame((x, y, height(x, y)), turn)
@@ -231,32 +263,37 @@ def stores(K):
                 (o - w / 2, -length / 2, k * h / n + 0.08), (o + w / 2, length / 2, (k + 1) * h / n)
             )
     K.frame()
-    for x, y, w, length, turn, h, name in BOXES:
+    for x, y, length, turn, name in CONTAINERS:
+        container(K, x, y, length, turn, name)
+    for x, y, length, w, turn, hatches in VAULTS:
         K.frame((x, y, height(x, y)), turn)
-        K.mat(name).box((-w / 2, -length / 2, 0.12), (w / 2, length / 2, h))
-        if w > 2.3 and max(w, length) > 9:  # corrugated sides: ribs
-            long_x = w > length
-            half, across = max(w, length) / 2, min(w, length) / 2
-            for t in np.arange(-half + 0.4, half - 0.2, 0.55):
-                for s in (-1, 1):
-                    c = (t, s * across) if long_x else (s * across, t)
-                    d = (0.22, 0.06) if long_x else (0.06, 0.22)
-                    K.cbox((*c, h / 2 + 0.05), (*d, h - 0.35))
+        a, b = length / 2, w / 2
+        K.mat("grey").prism([(-a, -b), (a, -b), (a, b - 0.9), (a - 0.9, b), (-a, b)], 0.1, 2.6)
+        K.mat("concD").box(
+            (-a - 0.05, -b - 0.05, 1.3), (a + 0.05, b - 0.95, 1.36)
+        )  # joint between two halves
+        for h in hatches:
+            K.mat("dark").tube((h, 0, 2.6), (h, 0, 2.62), 0.45, 14)
+    # flat-roofed cabin on the east side: the roof is measured, its height and walls are a guess
+    K.frame((495.6, 85.6, height(495, 85)), -59)
+    K.mat("concL").box((-6.2, -3.7, 2.7), (6.2, 3.7, 3.0))
+    K.mat("concD").box((-6.0, -3.5, 0), (6.0, 3.5, 2.7))
+    K.mat("concL").box((-0.8, -0.8, 3.0), (0.8, 0.8, 3.9))
     K.frame()
-    for a, b in SKIPS:
+    for a, b, name in SKIPS:
         a, b = V(*a), V(*b)
         d = unit(b - a)
         length, z = math.dist(a, b), height(*a)
         K.frame((*a, z), math.degrees(math.atan2(d[1], d[0])))
-        K.mat("red")
+        K.mat(name)
         for y in (-1.25, 1.15):
             K.box((0, y, 0.2), (length, y + 0.1, 2.1))
         for x in np.linspace(0, length - 0.1, 4):
             K.box((x, -1.25, 0.2), (x + 0.1, 1.25, 2.0))
         K.mat("mud").box((0.1, -1.15, 0.2), (length - 0.1, 1.15, 1.3))
     K.frame()
-    K.mat("concL")
     for a, b, n, step in BEAMS:
+        K.mat("concL" if a[0] < 360 else "timberW")
         a, b = V(*a), V(*b)
         d = unit(b - a)
         for i in range(n):
@@ -266,10 +303,12 @@ def stores(K):
     for i in range(2):  # blocks at the north end of the panel wall
         for k in range(5):
             K.cbox((338.2 + 1.25 * i + 0.24 * k, -1.2 - 1.2 * k, 0.75), (1.1, 1.1, 1.1))
-    K.mat("rust")
-    rng = np.random.default_rng(4)
-    for x, y in [(434.6, y) for y in (73, 75, 77.4, 80)] + [(437.2, y) for y in (77, 79.4, 81.8, 84)]:
-        K.cbox((x, y, height(x, y) + 0.45), (1.6 * rng.uniform(0.7, 1), 1.9, 0.8))
+    for x, y, length, turn in ((431.6, 73.6, 4.6, 80), (432.8, 77.4, 3.6, 78), (434.3, 78.6, 3.0, 76)):
+        K.frame((x, y, height(x, y)), turn)  # short steel troughs
+        K.mat("rust").box((-length / 2, -0.75, 0.1), (length / 2, 0.75, 0.16))
+        for q in (-0.75, 0.69):
+            K.box((-length / 2, q, 0.16), (length / 2, q + 0.06, 0.8))
+    K.frame()
     K.mat("pipeM")
     for x, y in ((351.4, -3.6), (353.6, -5.2), (351.2, -7.4), (353.4, -8.4), (352.8, -10.8), (361.2, -1.6)):
         K.lathe(
@@ -286,152 +325,259 @@ def stores(K):
     K.tank((361.0, -86.0, 1.5), (366.0, -84.4, 1.5), 1.0, n=16)
 
 
-def lattice(K, p, q, w, bays, colours, foot=0.06, head=0.05):
-    """Crane boom: four chords and zigzag bracing, pointed at both ends. colours: up to a fraction, name."""
+def lattice(K, p, q, w, bays, colours, foot=0.06, head=0.05, deep=None, plates=0.0):
+    """Crane boom of round tubes: four chords with zigzag bracing, flat at both ends.
+
+    colours: up to a fraction of the length, name. plates: fraction of the length with a walkway on top."""
     p, q = V(*p), V(*q)
     d = unit(q - p)
     side = unit(np.cross(d, V(0, 0, 1)))
     up = np.cross(side, d)
+    deep = deep or w
     stations = [0, foot, *np.linspace(foot, 1 - head, bays + 1)[1:-1], 1 - head, 1]
 
     def ring(t):
-        s = w / 2 * min(1, 0.25 + 0.75 * t / foot, 0.35 + 0.65 * (1 - t) / head)
-        return [p + (q - p) * t + side * s * a + up * s * b for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        b = deep / 2 * min(1, 0.15 + 0.85 * t / foot, 0.5 + 0.5 * (1 - t) / head)
+        a = w / 2 * min(1, 0.8 + 0.2 * (1 - t) / head)
+        return [p + (q - p) * t + side * a * i + up * b * j for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
     for k, (s, t) in enumerate(zip(stations, stations[1:])):
         K.mat(next(name for limit, name in colours if (s + t) / 2 <= limit))
         a, b = ring(s), ring(t)
+        joint = k % 5 == 0  # the sections are pinned together here
         for i in range(4):
             j = (i + 1) % 4
-            K.beam(a[i], b[i], 0.17)
-            K.beam(*((a[i], b[j]) if k % 2 else (a[j], b[i])), 0.09)
-            K.beam(b[i], b[j], 0.09)
+            K.tube(a[i], b[i], 0.11, 6)
+            K.beam(*((a[i], b[j]) if k % 2 else (a[j], b[i])), 0.08)
+            K.beam(b[i], b[j], 0.16 if joint else 0.08)
+        if t < plates:
+            K.mat("deckY" if colours[0][1] == "craneY" else "steelD")
+            m = [(x[3] + x[2]) / 2 + up * 0.08 for x in (a, b)]
+            K.beam(m[0] + d * 0.15, m[1] - d * 0.15, 1.0, 0.05, up)
 
 
 def crawler(K, centre, turn, gauge, length, wide, high):
-    """The two tracks, as rounded bodies with shoes, and the beams between them."""
-    K.frame((*centre, height(*centre) + 0.35), turn)
-    for s in (-1, 1):
-        r = high / 2
-        oval = [
-            (-length / 2 + r + r * math.cos(a), r + r * math.sin(a))
-            for a in np.linspace(1.5, 0.5, 7) * math.pi
-        ]
-        oval = oval[::-1] + [(-x, z) for x, z in oval]
-        K.mat("dark").extr(oval[::-1], s * gauge / 2 - wide / 2, s * gauge / 2 + wide / 2, "y")
-        K.mat("steelD")
-        for x in np.arange(-length / 2 + r, length / 2 - r + 0.01, 0.5):
-            K.cbox((x, s * gauge / 2, high + 0.03), (0.32, wide + 0.1, 0.1))
+    """The two tracks: chain of flat shoes round a frame with rollers, and the beams between them."""
+    K.frame((*centre, height(*centre) + 0.34), turn)
+    r = high / 2
+    straight = length - high
+    round_ = math.pi * r
+    count = round((2 * straight + 2 * round_) / 0.62)
+
+    def at(s):  # point and direction on the loop at the distance s
+        if s < straight:
+            return -straight / 2 + s, 0.0, 0.0
+        if s < straight + round_:
+            a = (s - straight) / r
+            return straight / 2 + r * math.sin(a), r - r * math.cos(a), a
+        if s < 2 * straight + round_:
+            return straight / 2 - (s - straight - round_), high, math.pi
+        a = (s - 2 * straight - round_) / r
+        return -straight / 2 - r * math.sin(a), r + r * math.cos(a), math.pi + a
+
+    for y in (-gauge / 2, gauge / 2):
+        K.mat("rust")
+        for k in range(count):
+            x, z, a = at(k * (2 * straight + 2 * round_) / count)
+            d = V(math.cos(a), 0, math.sin(a))
+            n = V(-math.sin(a), 0, math.cos(a))
+            c = V(x, y, z) + n * 0.07
+            K.beam(c - d * 0.27, c + d * 0.27, wide, 0.12, n)
+        K.mat("dark").box((-straight / 2, y - wide * 0.3, 0.35), (straight / 2, y + wide * 0.3, high - 0.35))
+        for x in np.linspace(-straight / 2, straight / 2, 9):
+            big = abs(x) > straight / 2 - 0.1
+            K.tube(
+                (x, y - wide * 0.36, r if big else 0.45),
+                (x, y + wide * 0.36, r if big else 0.45),
+                0.7 if big else 0.32,
+                12,
+            )
     K.mat("steelD")
-    for x in (-1.6, 1.6):
-        K.box((x - 0.6, -gauge / 2, 0.6), (x + 0.6, gauge / 2, 1.5))
-    K.lathe((0, 0, 1.4), (0, 0, high + 0.35), [(0, 1.7), (1, 1.7)], 20)
+    for x in (-1.7, 1.7):
+        K.box((x - 0.6, -gauge / 2 + wide * 0.3, 0.7), (x + 0.6, gauge / 2 - wide * 0.3, 1.7))
+    K.box((-2.2, -2.2, 0.8), (2.2, 2.2, 1.7))
+    K.lathe((0, 0, 1.7), (0, 0, 2.2), [(0, 1.8), (1, 1.8)], 24)
     K.frame()
 
 
-def timber(K, centre, turn, size, gap=0.0):
-    """Mats under a crane: beams across the tracks; `gap` leaves the middle open."""
+def mats(K, centre, turn, size, name):
+    """Floor of mats under a crane, laid across its tracks."""
     x, y = size
     K.frame((*centre, height(*centre)), turn)
-    K.mat("pipeB")
+    K.mat(name)
     for a in np.arange(-x / 2 + 0.6, x / 2, 1.22):
-        for lo, hi in ((-y / 2, -gap / 2), (gap / 2, y / 2)) if gap else ((-y / 2, y / 2),):
-            K.box((a - 0.58, lo, 0.02), (a + 0.58, hi, 0.34))
+        for lo, hi in ((-y / 2, -0.02), (0.02, y / 2)):
+            K.box((a - 0.58, lo, 0.02), (a + 0.58, hi, 0.32))
     K.frame()
 
 
-def house(K, centre, turn, base, paint, weights, length=9.0, wide=3.4):
-    """Upper works of a crawler crane: machinery house, cab, winches and counterweight (guess: from above)."""
-    K.frame((*centre, base), turn)
-    K.mat(paint).box((-length * 0.62, -wide / 2, 0), (length * 0.3, wide / 2, 0.6))
-    K.box((-length * 0.6, -wide / 2, 0.6), (-length * 0.12, wide / 2, 2.7))
-    K.mat("dark").box((-length * 0.55, -wide / 2 - 0.02, 1.0), (-length * 0.2, wide / 2 + 0.02, 2.2))
-    K.mat(paint).box((length * 0.12, wide / 2, 0.2), (length * 0.34, wide / 2 + 1.6, 2.5))
-    K.mat("glass").box((length * 0.2, wide / 2 + 0.05, 1.2), (length * 0.34 + 0.02, wide / 2 + 1.62, 2.3))
-    K.mat("steelD")
-    for x in (-0.6, 1.2):
-        K.tube((x, -1.1, 1.2), (x, 1.1, 1.2), 0.6, 14)
-    K.mat(weights)
+def weights(K, x, y, size, z0, z1, name):
+    """Stack of counterweight slabs with rounded ends."""
+    a, b = size[0] / 2, size[1] / 2
+    turns = np.linspace(-0.5, 0.5, 7) * math.pi
+    oval = [(x + a - b * 0.6 + b * 0.6 * math.cos(t), y + b * math.sin(t)) for t in turns]
+    oval += [(x - a, y + b), (x - a, y - b)]
+    n = round((z1 - z0) / 0.62)
+    for k in range(n):
+        lo = z0 + (z1 - z0) * k / n
+        K.mat(name if k < n - 1 else "steelD").prism(oval, lo + 0.04, lo + (z1 - z0) / n)
+    K.mat("steel").tube((x, y, z1), (x, y, z1 + 0.35), 0.12, 8)
+
+
+def upper(K, centre, heading, paint, beams, drums):
+    """Turning part of a big crawler crane: two side beams, winches between them, walkways with rails."""
+    K.frame((*centre, height(*centre) + 2.5), heading)
+    x0, x1, half = beams
+    K.mat(paint)
+    for y in (-half, half):
+        K.box((x0, y - 0.22, 0.2), (x1, y + 0.22, 1.7))
+    for x in np.linspace(x0 + 0.4, x1 - 0.8, 5):
+        K.box((x - 0.2, -half, 0.3), (x + 0.2, half, 0.8))
+    K.box((-2.4, -half, 0), (2.4, half, 0.3))
+    for x, r in drums:
+        K.mat("black").tube((x, -half + 0.4, 1.7), (x, half - 0.4, 1.7), r * 0.8, 16)
+        K.mat("steel")
+        for y in (-half + 0.3, half - 0.42):
+            K.tube((x, y, 1.7), (x, y + 0.12, 1.7), r, 18)
     for s in (-1, 1):
-        for k in range(5):
-            K.box(
-                (-length * 0.86, s * wide * 0.52 - 1.1, 0.1 + 0.55 * k),
-                (-length * 0.6, s * wide * 0.52 + 1.1, 0.6 + 0.55 * k),
-            )
-    K.frame()
+        K.mat("steelD").box(
+            (x0 + 4.2, s * (half + 0.75) - 0.5, 0.75), (x1 - 0.6, s * (half + 0.75) + 0.5, 0.82)
+        )
+        y = s * (half + 1.22)
+        K.mat("steel").rail([(x0 + 4.2, y, 0.82), (x1 - 0.6, y, 0.82)], h=1.1, r=0.025, post=1.6)
+
+
+def cab(K, x, y, name):
+    """Driver's cab: windows on the front, the sides and in the roof."""
+    K.mat(name).box((x - 1.1, y - 0.8, 0.5), (x + 1.1, y + 0.8, 1.2))
+    K.box((x - 1.1, y - 0.8, 2.75), (x + 1.0, y + 0.8, 2.9))
+    K.box((x - 1.1, y - 0.8, 1.2), (x - 0.5, y + 0.8, 2.75))
+    for q in (-0.77, 0.69):
+        K.beam((x + 1.05, y + q + 0.04, 1.2), (x + 0.95, y + q + 0.04, 2.75), 0.09)
+    K.mat("glass").box((x - 0.5, y - 0.76, 1.2), (x + 1.02, y + 0.76, 2.75))
 
 
 def cranes(K):
-    # yellow crane east of the trench, its boom over the store: foot and tip measured in two photos
-    c, foot, tip = (398.0, 77.0), (398.3, 80.2, 3.6), (404.9, 127.0, 56.9)
-    timber(K, c, 85, (14.0, 14.6), gap=5.6)
-    crawler(K, c, 85, 9.4, 11.4, 1.5, 1.7)
-    house(K, c, 82, 2.7, "craneY", "craneY", 10.5)
-    lattice(K, foot, tip, 2.9, 30, ((0.66, "craneY"), (0.82, "craneR"), (0.94, "craneY"), (1, "craneR")))
-    mast = (393.6, 68.0, 19.0)
-    ropes(K, foot, tip, mast, (396.6, 69.6, 5.0), "craneY", 0.9)
-    K.mat("black").beam(tip, (*tip[:2], 42), 0.07)
-    K.mat("craneY").box((tip[0] - 0.5, tip[1] - 0.35, 40), (tip[0] + 0.5, tip[1] + 0.35, 42))
+    """Two big crawler cranes. Tracks, boom, mast and counterweights are measured in two photos (yellow) or
+    in one photo each of 7 and 13 December (blue); the parts of the machinery are simplified."""
+    # yellow, east of the trench, its boom over the store
+    c, foot, tip = (397.6, 77.7), (398.2, 81.0, 4.0), (404.9, 127.0, 56.9)
+    mats(K, c, 83, (13.2, 16.0), "mats")
+    crawler(K, c, 83, 8.9, 11.6, 2.2, 1.9)
+    upper(K, c, 82, "craneY", (-9.4, 3.8, 1.35), ((-5.6, 0.75), (-3.4, 0.75), (-0.8, 0.8)))
+    cab(K, 3.3, 3.1, "craneY")
+    for y in (-2.65, 2.65):
+        weights(K, -6.7, y, (3.6, 2.0), -1.0, 3.6, "craneY")
+    K.frame()
+    neck = tuple(V(*foot) + (V(*tip) - V(*foot)) * 0.962)
+    paint = ((0.74, "craneY"), (0.895, "craneR"), (1, "craneY"))
+    lattice(K, foot, neck, 2.9, 32, paint, head=0.01, plates=0.62)
+    lattice(K, neck, tip, 0.75, 5, ((1, "craneR"),), 0.02, 0.02)
+    head = (396.6, 68.3, 36.3)
+    lattice(K, (398.4, 79.0, 4.2), head, 2.0, 15, ((1, "craneY"),), 0.05, 0.05, 1.7)
+    ropes(K, head, (396.6, 68.8, 4.4), foot, tip, 0.97)
 
-    # dark blue crane west of the tower. On 7 December its boom was let down over the yard to the north-east
-    c, foot, tip = (261.6, 78.0), (263.8, 79.6, 3.4), (345.4, 135.6, 11.5)
-    timber(K, c, -56, (17.0, 17.0))
-    crawler(K, c, -56, 8.6, 11.8, 1.5, 1.8)
-    house(K, c, 34, 2.8, "white", "craneB", 10.5)
-    lattice(K, foot, tip, 2.7, 38, ((1, "craneB"),))
-    ropes(K, foot, tip, (261.0, 86.0, 15.5), (256.4, 74.4, 5.0), "craneB", 0.97)
+    # dark blue, west of the tower. On 7 December its boom was let down over the yard to the north-east
+    c, foot, tip = (261.4, 79.3), (264.4, 81.3, 3.9), (345.4, 135.6, 11.8)
+    mats(K, c, -63, (15.0, 16.6), "timberW")
+    crawler(K, c, -65, 9.6, 12.6, 1.9, 1.9)
+    upper(K, c, 33.5, "white", (-9.6, 4.0, 1.75), ((-3.2, 0.7), (-0.1, 0.85), (1.95, 0.85)))
+    cab(K, 5.0, 2.9, "blue")
+    K.mat("dark").box((-3.0, -5.6, -0.2), (1.0, -3.2, 1.9))  # engine house with louvres
+    K.mat("steelD").box((-3.15, -5.75, 1.9), (1.15, -3.05, 2.0))
+    for x in np.arange(-2.7, 0.8, 0.4):
+        K.box((x, -5.66, 0.2), (x + 0.24, -5.6, 1.6))
+    for y in (-2.7, 2.7):
+        weights(K, -10.2, y, (4.2, 2.3), -1.0, 3.6, "craneB")
+    # back mast: two box legs with cross members
+    K.mat("steelD")
+    top = V(4.5, 0, 21.3)
+    leg = [V(3.2, s * 1.4, 1.4) for s in (-1, 1)]
+    head = [top + V(0, s * 0.85, 0) for s in (-1, 1)]
+    K.mat("craneB")
+    for a, b in zip(leg, head):
+        K.beam(a, b, 0.42, 0.55)
+    for t in (0.12, 0.42, 0.72, 1.0):
+        K.beam(*(a + (b - a) * t for a, b in zip(leg, head)), 0.3)
+    K.frame()
+    lattice(K, foot, tip, 2.7, 40, ((1, "craneB"),), plates=0.5)
+    ropes(K, (265.2, 81.8, 24.2), (253.4, 74.0, 4.4), foot, tip, 0.98)
 
 
-def ropes(K, foot, tip, mast, back, paint, end):
-    """Back mast with its stays, and the pendants to the head of the boom (guess: the mast's lean)."""
-    foot, tip, mast, back = V(*foot), V(*tip), V(*mast), V(*back)
+def ropes(K, head, back, foot, tip, end):
+    """Luffing ropes from the mast's head to the back of the crane, and the pendants to the boom."""
+    head, back, foot, tip = V(*head), V(*back), V(*foot), V(*tip)
     side = unit(np.cross(tip - foot, V(0, 0, 1)))
-    K.mat(paint)
-    for s in (-1, 1):
-        K.beam(foot + side * s * 1.3, mast + side * s * 0.7, 0.35)
-    K.beam(mast - side * 0.9, mast + side * 0.9, 0.4)
     K.mat("black")
-    for s in (-0.7, 0.7):
-        K.beam(mast + side * s, back + side * s, 0.06)
-        K.beam(mast + side * s, foot + (tip - foot) * end + side * s, 0.06)
+    for s in np.linspace(-0.7, 0.7, 6):
+        K.beam(head + side * s, back + side * s * 1.2, 0.04)
+    for s in (-0.8, -0.65, 0.65, 0.8):
+        K.beam(head + side * s, foot + (tip - foot) * end + side * s, 0.05)
 
 
 def small_cranes(K):
     """Telescopic cranes: a blue one on tracks, its boom down, and a white one on wheels in the pipe store."""
     crawler(K, (431.6, 115.6), -10, 5.2, 8.4, 0.9, 1.1)
-    K.frame((431.6, 115.6, height(431, 115) + 1.6), -10)
-    K.mat("blue").box((-4.0, -1.5, 0), (2.2, 1.5, 1.4))
-    K.box((-4.4, -1.6, 0), (-3.0, 1.6, 2.0))
-    K.box((0.2, 1.5, 0), (2.2, 2.6, 1.9))
-    K.mat("white").beam((-3.0, 0, 1.9), (11.0, 0, 2.3), 0.95, 1.1)
-    K.mat("blue").beam((11.0, 0, 2.3), (13.6, 0, 1.8), 0.7, 0.8)
+    K.frame((431.6, 115.6, height(431, 115) + 2.2), -10)
+    K.mat("blue").box((-3.6, -1.3, 0), (2.0, 1.3, 0.9))
+    weights(K, -3.6, 0, (1.6, 3.2), 0.0, 1.9, "blue")
+    cab(K, 1.0, 1.9, "blue")
+    K.mat("steelD").box((-2.4, -1.7, 0.1), (0.8, -1.3, 1.3))
+    for x0, x1, w, z0, z1 in (
+        (-2.8, 5.2, 0.95, 1.5, 1.6),
+        (5.2, 7.0, 0.8, 1.6, 1.62),
+        (7.0, 8.6, 0.66, 1.62, 1.64),
+    ):
+        K.mat("white").beam((x0, 0, z0), (x1, 0, z1), w, w * 1.15)
+    K.mat("blue").beam((8.6, 0, 1.7), (10.4, 0, 1.0), 0.6, 0.7)
     K.frame()
-    K.frame((409.6, 22.4, height(409, 22)), 64)
-    K.mat("white").box((-4.4, -1.4, 0.9), (4.4, 1.4, 1.7))
-    K.box((-3.6, -1.3, 1.7), (-0.6, 1.3, 2.9))
-    K.mat("dark")
-    for x in (-3.2, -1.2, 1.4, 3.4):
+    # on 7 December the white crane stood with a steep boom
+    K.frame((406.2, 23.0, height(406, 23)), 100)
+    K.mat("dark").box((-4.2, -1.25, 0.8), (4.2, 1.25, 1.5))
+    K.mat("black")
+    for x in (-2.2, 2.2):
         for s in (-1, 1):
-            K.tube((x, s * 1.0, 0.6), (x, s * 1.45, 0.6), 0.6, 12)
+            K.lathe(
+                (x, s * 0.85, 0.85), (x, s * 1.5, 0.85), [(0, 0.7), (0.1, 0.85), (0.9, 0.85), (1, 0.7)], 18
+            )
     K.mat("steelD")
     for x in (-4.0, 4.0):
-        K.beam((x, -3.2, 0.6), (x, 3.2, 0.6), 0.3)
-    K.mat("white").beam((-2.4, 0, 2.9), (7.0, 0, 16.0), 0.8, 0.95)
-    K.beam((7.0, 0, 16.0), (9.8, 0, 19.9), 0.55, 0.65)
+        K.box((x - 0.15, -3.3, 0.55), (x + 0.15, 3.3, 0.85))
+        for s in (-1, 1):
+            K.tube((x, s * 3.2, 0.05), (x, s * 3.2, 0.6), 0.1, 8)
+            K.tube((x, s * 3.2, 0.02), (x, s * 3.2, 0.1), 0.35, 12)
+    K.mat("white").box((-3.0, -1.2, 1.7), (-1.4, 1.2, 2.9))
+    K.box((-1.4, -0.75, 1.7), (1.8, 0.75, 2.3))
     K.frame()
+    a, b = V(406.4, 22.0, 2.8), V(410.4, 17.2, 22.1)  # tip from its height over the shadow, +-2 m
+    for t0, t1, w in ((0, 0.45, 0.85), (0.45, 0.72, 0.7), (0.72, 1, 0.56)):
+        K.mat("white").beam(a + (b - a) * t0, a + (b - a) * t1, w, w * 1.15)
+    K.mat("steelD").beam(b, b + V(0.7, -0.7, -0.2), 0.35, 0.5)
 
 
-def lying_booms(K):
-    """Spare lattice boom sections along the east road."""
-    for a, b, w in (((464.8, 141.6), (465.6, 158.0), 2.4), ((468.0, 142.0), (468.4, 160.0), 2.4)):
-        lattice(K, (*a, 1.5), (*b, 1.5), w, 9, ((1, "grey"),), 0.02, 0.02)
-    K.mat("orange").box((461.6, 136.8, 0.1), (467.8, 139.6, 1.6))
-    K.mat("craneB")
-    for k in range(7):  # A-shaped racks
-        y = 170.4 + 1.5 * k
-        K.beam((461.4, y, 0.1), (463.4, y, 2.6), 0.18)
-        K.beam((465.4, y, 0.1), (463.4, y, 2.6), 0.18)
-        K.beam((465.4, y, 0.2), (469.0, y, 0.2), 0.18)
+def spares(K):
+    """Along the east road: spare lattice sections, bundles of steel beams; and steel in the east store."""
+    for a, b in (((465.0, 141.6), (465.6, 162.0)), ((467.6, 142.0), (468.2, 162.0))):
+        lattice(K, (*a, 1.2), (*b, 1.2), 2.2, 12, ((1, "white"),), 0.02, 0.02, 1.8)
+    K.mat("steelD")
+    for i in range(4):
+        K.ibeam((470.4 + 0.55 * i, 145.6, 0.6), (469.4 + 0.55 * i, 157.2, 0.6), 0.45, 0.6)
+    for i in range(6):
+        K.ibeam((472.6 + 0.5 * i, 147.6, 0.6), (471.8 + 0.5 * i, 156.4, 0.6), 0.4, 0.5)
+    K.mat("grey").box((449.0, 114.6, 0.3), (450.2, 123.2, 0.55))
+    K.mat("steelD").ibeam((412.6, 109.8, 0.8), (415.0, 127.6, 0.8), 0.45, 0.6)
+    for a, b in (((410.4, 116.6), (418.2, 115.8)), ((411.0, 127.2), (418.4, 126.4))):
+        K.beam((*a, 0.4), (*b, 0.4), 0.5, 0.35)
+    K.mat("mats")
+    for x, y, turn in ((415.2, 107.8, 3), (418.4, 108.4, 5)):  # steel plates on the ground
+        K.frame((x, y, height(x, y)), turn)
+        K.box((-1.4, -3.0, 0.01), (1.4, 3.0, 0.06))
+    K.frame()
+    K.mat("mats")
+    for k in range(4):  # plates in front of the tower
+        K.frame((300.6 + 3.4 * k, 61.3 - 0.12 * k, height(300 + 3 * k, 61)), -2)
+        K.box((-1.65, -1.5, 0.01), (1.65, 1.5, 0.06))
+    K.frame()
 
 
 def build():
@@ -442,5 +588,5 @@ def build():
     stores(K)
     cranes(K)
     small_cranes(K)
-    lying_booms(K)
+    spares(K)
     return K.done()

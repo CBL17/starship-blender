@@ -15,6 +15,8 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 from kit import COL, Kit, V, unit
+from rackfield import SOUTH
+from rackfield import YAW as FARM_YAW
 
 COL.update(
     {  # taken from the photos, relative to the slab of Pad 2 in the same picture
@@ -24,6 +26,8 @@ COL.update(
         "clay": (0.70, 0.61, 0.51),  # freshly graded, warmer
         "caliche": (0.74, 0.70, 0.63),  # pale rolled fill
         "gravelB": (0.62, 0.60, 0.58),  # blue-grey gravel
+        "castG": (0.70, 0.69, 0.665),  # fresh grey concrete of the trench
+        "rubble": (0.60, 0.59, 0.575),
         "damp": (0.52, 0.455, 0.39),  # dark moist earth
     }
 )
@@ -267,17 +271,30 @@ PIPE_STORE = [
     (381, -8),
     (376, 0),
 ]
-NORTH_LOT = [
-    (394, 186),
-    (400, 160),
-    (419, 165),
+NORTH_LOT = [  # pale fill round the loading yard, whose slab is in farm1.py
+    (398, 157),
+    (419, 161),
     (426, 158),
     (436, 158),
     (446, 170),
     (448, 190),
-    (447, 232),
-    (420, 230),
-    (396, 222),
+    (447, 238),
+    (396, 232),
+]
+# outline of the loading yard's slab in the frame of rackfield.py. Taken from farm1.py: keep the two the same
+LOADING_YARD = [
+    (284.2, -18.6),
+    (302.3, -18.4),
+    (311.4, -18.4),
+    (323.5, -16),
+    (330.9, -11.7),
+    (334.7, -3.9),
+    (339.6, 15.4),
+    (341.2, 32.8),
+    (340.5, 46),
+    (330, 54.5),
+    (314, 57.5),
+    (284.2, 58.5),
 ]
 EAST_LOT = [
     (461, -1.5),
@@ -357,8 +374,8 @@ HEAPS = [
     (280, 117, 6.0, 2.0, "damp"),
     (287.5, 111, 5.0, 1.6, "damp"),
     (274, 106, 6.0, 1.2, "damp"),
-    (406.8, 123.5, 3.8, 1.0, "concL"),
-    (391, 121.5, 2.6, 0.6, "concL"),
+    (406.8, 123.5, 3.8, 1.0, "rubble"),
+    (391, 121.5, 2.6, 0.6, "rubble"),
     (412.3, 48.5, 2.4, 1.1, "clay"),
     (345, 6, 6.0, 1.3, "damp"),
     (353, 3, 5.0, 0.9, "damp"),
@@ -369,6 +386,31 @@ TRENCH = (338.6, 42.7)
 LENGTH, WIDTH = 87.5, 22.6
 DEPTH = -9.2  # floor of the deep middle part; +-1 m
 FLOOR = [(0, 0.2), (28.5, -7.3), (28.8, DEPTH), (56.1, DEPTH), (56.4, -8.6), (LENGTH, 0.2)]  # y', z
+# floor of the open channels between the side walls and the sheet piles, west and east: (y', z). Guess
+CHANNELS = (
+    [
+        (0, -0.6),
+        (3.5, -1.0),
+        (5.5, -5.5),
+        (28, -6.5),
+        (31, DEPTH),
+        (53, DEPTH),
+        (56, -6.0),
+        (66, -0.8),
+        (87.5, -0.6),
+    ],
+    [
+        (0, -0.6),
+        (3.5, -1.0),
+        (5.5, -5.5),
+        (28, -6.5),
+        (31, DEPTH),
+        (55, DEPTH),
+        (60, -6.0),
+        (84, -2.0),
+        (87.5, -0.6),
+    ],
+)
 WALLS = ((3.7, 5.3), (19.0, 20.6))  # the two side walls
 RAISED = (35.7, 54.3)  # between these y' the walls stand 4.6 m above the yard
 TOPS = [(3, -0.55), (RAISED[0], 0.3), (RAISED[0], 4.9), (RAISED[1], 4.9), (RAISED[1], 0.3), (83, -1.0)]
@@ -449,6 +491,23 @@ TANK_YARD = [(227, 46.3), (228.5, 37.9), (236, 38.3), (235.4, 47.8)]  # 3 m wall
 MAST = (183.5, 51.5, 29.5)  # x, y, height
 
 
+def loading_yard():
+    """LOADING_YARD in scene metres, so that the ground follows when rackfield.py is moved."""
+    c, s = math.cos(math.radians(FARM_YAW)), math.sin(math.radians(FARM_YAW))
+    return [(SOUTH[0] + x * c - y * s, SOUTH[1] + x * s + y * c) for x, y in LOADING_YARD]
+
+
+def distance(p, poly):
+    """From a point to the outline of a polygon; negative inside."""
+    d = min(math.dist(p, closest(p, a, b)) for a, b in zip(poly, poly[1:] + poly[:1]))
+    return -d if inside(p, poly) else d
+
+
+def closest(p, a, b):
+    p, a, b = V(*p), V(*a), V(*b)
+    return a + (b - a) * min(max((p - a) @ (b - a) / ((b - a) @ (b - a)), 0), 1)
+
+
 def smooth(t):
     t = min(max(t, 0.0), 1.0)
     return t * t * (3 - 2 * t)
@@ -459,7 +518,11 @@ def height(x, y):
     west = smooth((x - 242) / 50)
     road = smooth((214 + (x - 239) * 0.16 - y) / 30)
     south = 0.35 + 0.65 * smooth((y + 60) / 70)  # guess: the filled south half drains to the flat
-    return -0.12 + (YARD + 0.12) * west * road * south
+    z = -0.12 + (YARD + 0.12) * west * road * south
+    if x > 360 and y > 130:  # level with the slab of the loading yard at its edge, and well below it inside
+        d = distance((x, y), loading_yard())
+        z = YARD - 0.5 if d < -0.5 else z + (YARD - z) * smooth(1 - d / 7)
+    return z
 
 
 def to_world(points):
@@ -521,8 +584,9 @@ def yard(K):
     outline = [(x, y) for x, y, _ in EDGE]
     hole = pit()
     lots = surfaces()
+    slab = loading_yard()
     points, edges = [], []
-    for poly in [outline, hole] + [p for _, p in lots]:
+    for poly in [outline, hole, slab] + [p for _, p in lots]:
         n = len(points)
         edges += [(n + i, n + (i + 1) % len(poly)) for i in range(len(poly))]
         points += poly
@@ -532,6 +596,10 @@ def yard(K):
         for y in np.arange(-160, 250, 12.0).tolist()
         if inside((x, y), outline)
     ]
+    for x in np.arange(370, 458, 4.0).tolist():  # closer together where the ground rises to the loading yard
+        for y in np.arange(150, 262, 4.0).tolist():
+            if inside((x, y), outline) and 0.5 < distance((x, y), slab) < 10:
+                points.append((x, y))
     out, _, tris, *_rest = delaunay_2d_cdt([Vector(p) for p in points], edges, [], 0, 1e-3)
     verts = [(p.x, p.y, height(p.x, p.y)) for p in out]
     faces = {}
@@ -554,10 +622,22 @@ def yard(K):
         na, nb = V(a[1], -a[0]), V(b[1], -b[0])
         out_ = unit(na + nb)
         toe.append(V(x, y) + out_ * width / max(out_ @ na, 0.4))
-    K.mat("yardS").add(
-        [(x, y, height(x, y)) for x, y in outline] + [(*p, FLAT) for p in toe],
-        [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)],
-    )
+    # the slope uses every point of the sheet on its edge, so that no gap is left between them
+    K.mat("yardS")
+    for i, (a, b) in enumerate(zip(outline, outline[1:] + outline[:1])):
+        way = V(*b) - V(*a)
+        t = [(V(p.x, p.y) - V(*a)) @ way / (way @ way) for p in out]
+        on = sorted(
+            {round(k, 6) for k, p in zip(t, out) if math.dist(V(*a) + way * k, p) < 2e-3 and 0 <= k <= 1}
+            | {0, 1}
+        )
+        top = [V(*a) + way * k for k in on]
+        low = [toe[i] + (toe[(i + 1) % n] - toe[i]) * k for k in on]
+        m = len(on)
+        K.add(
+            [(*q, height(*q)) for q in top] + [(*q, FLAT) for q in low],
+            [(k, k + m, k + m + 1, k + 1) for k in range(m - 1)],
+        )
     K.mat("black")
     for a, b in zip(toe[:FENCED], toe[1:]):
         K.beam((*a, FLAT + 0.6), (*b, FLAT + 0.6), 0.05, 0.9)
@@ -625,14 +705,18 @@ def side_wall(K, u0, u1):
     low = [along(FLOOR, t) for t in v]
     body = [max(z - (0 if t < CAST else 0.9), f - 0.02) for t, z, f in zip(v, top, low)]
     under = [(t, z - 0.1) for t, z in zip(v, low)]
-    K.mat("conc").extr([*zip(v, body)] + under[::-1], u0 + 0.05, u1 - 0.05, "x")
+    K.mat("castG").extr([*zip(v, body)] + under[::-1], u0 + 0.05, u1 - 0.05, "x")
     K.mat("steelD")
     lower = [(t, max(z - 1, f - 0.05)) for t, z, f in zip(v[2:], top[2:], low[2:])]
     for a, b in ((u0, u0 + 0.1), (u1 - 0.1, u1)):
         K.extr([*zip(v[2:], top[2:])] + lower[::-1], a, b, "x")
+    K.mat("black").extr(
+        [(t, z + 0.02) for t, z in zip(v[2:], body[2:])] + lower[::-1], u0 + 0.1, u1 - 0.1, "x"
+    )
+    K.mat("rust")
     for t in np.arange(CAST + 0.5, 82, 1.0):
         z = wall_top(t)
-        K.box((u0, t - 0.14, z - 0.9), (u1, t + 0.14, z - 0.05))
+        K.box((u0 + 0.1, t - 0.14, z - 0.9), (u1 - 0.1, t + 0.14, z - 0.05))
     K.mat("dark")
     c = (u0 + u1) / 2
     for t in np.arange(4.5, CAST, 2.4):  # bolt holes in the cast part
@@ -641,20 +725,24 @@ def side_wall(K, u0, u1):
 
 def trench(K):
     K.frame((*TRENCH, 0), YAW)
-    K.mat("conc").extr(FLOOR + [(v, z - 0.8) for v, z in FLOOR[::-1]], 0, WIDTH, "x")
+    outer = WALLS[0][0], WALLS[1][1]
+    K.mat("castG").extr(FLOOR + [(v, DEPTH - 0.8) for v in (LENGTH, 0)], *outer, "x")
+    for line, u0, u1 in zip(CHANNELS, (0, outer[1]), (outer[0], WIDTH)):
+        K.mat("concD").extr(line + [(v, DEPTH - 0.8) for v in (LENGTH, 0)], u0, u1, "x")
     west, east = WALLS[0][1], WALLS[1][0]
     K.mat("damp").box((west, 28.9, DEPTH), (east, 56, DEPTH + 0.05))
     for u0, u1 in WALLS:
         side_wall(K, u0, u1)
 
     # reinforcement on both ramps, and the row of starter bars up the middle of the south one
-    K.mat("rust")
+    K.mat("grey")
     for v0, v1 in ((0.6, 28), (64, LENGTH - 0.6)):
         for v in np.arange(v0, v1, 0.9):
             z = along(FLOOR, v) + 0.1
-            K.beam((west, v, z), (east, v, z), 0.07)
+            K.beam((west, v, z), (east, v, z), 0.05)
         for u in np.arange(west + 0.8, east, 1.7):
-            K.beam((u, v0, along(FLOOR, v0) + 0.16), (u, v1, along(FLOOR, v1) + 0.16), 0.06)
+            K.beam((u, v0, along(FLOOR, v0) + 0.16), (u, v1, along(FLOOR, v1) + 0.16), 0.04)
+    K.mat("rust")
     for v in np.arange(1, 27.5, 0.55):
         z = along(FLOOR, v)
         K.beam((10.5, v, z), (10.5, v - 0.25, z + 1.1), 0.05)
@@ -666,6 +754,8 @@ def trench(K):
     # orange sheet over the foot of the north ramp
     sheet = [(v, along(FLOOR, v) + 0.2) for v in (56.4, 63.4)]
     K.mat("orange").extr(sheet + [(v, z - 0.05) for v, z in sheet[::-1]], west, east, "x")
+    sheet = [(v, along(CHANNELS[0], v) + 0.1) for v in (53.5, 56, 66, 67)]
+    K.extr(sheet + [(v, z - 0.05) for v, z in sheet[::-1]], 0.6, WALLS[0][0] - 0.05, "x")
 
     # sheet piles; the rusty waler on the west side
     sheet_piles(K, 0.1, -0.6, LENGTH + 0.6, YARD + 0.35, DEPTH - 1)
@@ -687,7 +777,7 @@ def trench(K):
     # flame splitter across the deep part: a ridge of two girders with slanting ribs on both sides
     ridge = -2.0
     ribs = np.arange(west + 1.4, east, 2.7)
-    K.mat("steelD")
+    K.mat("dark")
     for v in (MIDDLE - 1, MIDDLE + 1):
         K.ibeam((west, v, ridge - 0.4), (east, v, ridge - 0.4), 0.45, 0.8)
         for u in ribs:
@@ -716,7 +806,7 @@ def frame(K):
     """Steel frame east of the trench that braces its raised wall."""
     K.frame((*TRENCH, 0), YAW)
     foot, *decks = DECKS
-    K.mat("conc").prism(deck(*foot[1:], u0=WIDTH + 0.2), SLAB - 0.5, SLAB)
+    K.mat("castG").prism(deck(*foot[1:], u0=WIDTH + 0.2), SLAB - 0.5, SLAB)
     for z, outer, half, short in decks:
         plate = deck(outer, half, short)
         K.mat("steelD")
