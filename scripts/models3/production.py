@@ -1,13 +1,14 @@
 """Ground of the production site and the simple buildings next to the Gigabay: garage and inventory tent.
 
 Plan: OpenStreetMap and the satellite images named in production_plan.py. Heights of the garage: RGV's
-picture of 12 June 2026; the tent's ridge is OpenStreetMap's 14 m. Left out: the build yard south of the
+picture of 12 June 2026; the tent's ridge is OpenStreetMap's 14 m. The streets and lawns in front are in
+frontage.py. Left out: the build yard south of the
 Megabays with its tanks, parts and vehicles, the restaurant, the offices and the houses to the north."""
 
 import numpy as np
 
 from kit import COL, Kit
-from production_plan import COLOURS, GROUND, apron, terrain_z, yaw
+from production_plan import COLOURS, FRONTAGE_CUT, GROUND, apron, terrain_z, yaw
 
 COL.update(COLOURS)
 OFFICE = [(-2108.2, -1762.0), (-2263.6, -1813.6), (-2241.6, -1880.9), (-2123.7, -1842.6)]
@@ -29,46 +30,25 @@ MURAL = [  # colour, thickness, outline as fractions of the wall's length and he
 ]
 TENT = ((-2235.2, -2467.6), (-2276.2, -2581.1))  # west side, north end to south end
 TENT_WIDTH, TENT_EAVE, TENT_RIDGE = 36.0, 5.0, 14.0
-VERGE = [  # lawn between the Starfactory and the highway
-    (-2050, -2290),
-    (-2029, -2283),
-    (-1975, -2125),
-    (-1958, -2067),
-    (-1944, -2003),
-    (-1922, -1874),
-    (-1920, -1832),
-    (-1950, -1845),
-    (-1962, -1990),
-    (-1978, -2062),
-    (-1992, -2110),
-]
 LOT = [(-2190, -2472), (-2210, -2520), (-2152, -2542), (-2130, -2495)]
-STREET = [(-1905, -1801), (-2255, -1912)]
 
 
 def paving(K):
-    # layers differ by 0.2 m or more: thinner ones flicker when seen from a kilometre away
     outline = apron()
     n = len(outline)
     K.mat("paving").prism(outline, GROUND - 0.5, GROUND)
     centre = np.mean(outline, 0)
+    outer = n - len(FRONTAGE_CUT)  # the rest borders on frontage.py
     toe = []
-    for p in outline:
+    for p in outline[:outer]:
         out = np.array(p) - centre
         x, y = np.array(p) + out / np.linalg.norm(out) * 6
         toe.append((x, y, terrain_z(x, y) - 0.2))
     K.mat("soil").add(
-        [(*p, GROUND - 0.02) for p in outline] + toe,
-        [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)],
+        [(*p, GROUND - 0.02) for p in outline[:outer]] + toe,
+        [(i, i + 1, i + 1 + outer, i + outer) for i in range(outer - 1)],
     )
-    K.mat("dry")
-    for area in (VERGE, LOT):
-        K.prism(area, GROUND, GROUND + 0.25)
-    a, b = (np.array([*p, GROUND + 0.1]) for p in STREET)
-    side = np.array([a[1] - b[1], b[0] - a[0], 0]) / np.linalg.norm(b - a)
-    K.mat("road")
-    for o in (-7, 7):
-        K.beam(a + side * o, b + side * o, 9, 0.2)
+    K.mat("dry").prism(LOT, GROUND, GROUND + 0.25)
 
 
 def garage(K):
@@ -159,29 +139,6 @@ def office(K):
     K.frame()
 
 
-def palms(K):
-    a, b = (np.array(p, float) for p in STREET)
-    d = (b - a) / np.linalg.norm(b - a)
-    side = np.array([-d[1], d[0]])
-    rng = np.random.default_rng(4)
-    for t in np.arange(30, np.linalg.norm(b - a) - 25, 13):
-        for o in (0, 14, -14):
-            x, y = a + d * (t + rng.uniform(-1.5, 1.5)) + side * o
-            z, h = GROUND, rng.uniform(6, 8)
-            K.mat("pipeB").tube((x, y, z), (x, y, z + h), 0.22, 6, 0.16)
-            K.mat("palm")
-            for k in range(9):
-                w = k * 0.698 + rng.uniform(-0.2, 0.2)
-                c, s = np.cos(w), np.sin(w)
-                p = [
-                    (x, y, z + h),
-                    (x + 1.4 * c, y + 1.4 * s, z + h + 0.5),
-                    (x + 2.6 * c, y + 2.6 * s, z + h - 0.6),
-                ]
-                K.beam(p[0], p[1], 0.45, 0.06)
-                K.beam(p[1], p[2], 0.4, 0.06)
-
-
 def tent(K):
     K.frame((*TENT[0], GROUND), yaw(*TENT))
     length, half = np.hypot(*np.subtract(TENT[1], TENT[0])), TENT_WIDTH / 2
@@ -205,5 +162,4 @@ def build():
     garage(K)
     tent(K)
     office(K)
-    palms(K)
     return K.done()

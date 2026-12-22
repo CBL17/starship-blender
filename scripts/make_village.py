@@ -84,7 +84,7 @@ DRY = [
 # the paved area of the production site, production_plan.py
 # (its corner at -2085,-1836 is left out: that is the garden of the caravan park)
 APRON = [(-2104, -1836), (-2097, -1746), (-2278, -1804), (-2262, -1896), (-2288, -1930), (-2300, -2100)]
-APRON += [(-1880, -2100), (-1880, -1775)]
+APRON += [(-1880, -2100), (-1880, -1767)]
 
 
 def utm(lat, lon):
