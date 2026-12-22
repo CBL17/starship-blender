@@ -420,6 +420,8 @@ def catch_arm(K, s, dz):
         K.beam(q - d * 0.22, q + d * 0.22, 0.3, 0.3)
         K.mat("steelD").tube(q - V(0, 0.2, 0), q + V(0, 0.2, 0), 0.07, 12)
         K.mat("black")
+    for o in (-0.19, 0.19):  # lugs that carry it under the lower chord
+        K.beam(P(20.1, 5.4 + o, 23.1), P(20.1, 5.4 + o, 23.75), 0.05, 0.34, up=P(1, 0, 0) - P(0, 0, 0))
     K.tube(a + d * 0.2, a + d * 3.2, 0.13, 18)
     K.tube(a + d * 3.2, b - d * 0.2, 0.09, 16)
     if s > 0:  # pale collars, seen on the north arm only
