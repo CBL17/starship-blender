@@ -1,40 +1,120 @@
-"""Super Heavy V3 (Booster 23), 9.0 m diameter, on the ring. Heights read from f1 at the axis (+-0.1 m)."""
+"""Super Heavy V3 (Booster 23), 9.0 m diameter, on the ring. Heights read from f1 at the axis (+-0.1 m).
+
+What the video cannot show comes from photos of Booster 19 (hot stage, aft end) and a flyover of Booster 22
+(fin outline, dome plates, chines), two other V3 boosters."""
 
 import math
 
 import numpy as np
 
-from kit import Kit, V
+from kit import Kit, V, unit
 
 Z0, ZT, ZR = 15.4, 79.75, 82.7
+FIN_AZ = -64.2  # middle fin; the hull is symmetric about this axis. The 20 truss nodes line up with the fins
 
 
 def AZ(a):
     return V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0)
 
 
+DOME_R, DOME_H = 4.42, 2.5
+# plates on the forward dome: a point inside, then the outline (x, y), traced from the Booster 22 flyover
+DOME_PLATES = (
+    ((-1.0, -1.5), ((-0.7, -2.5), (-1.4, -2.3), (-2.0, -1.8), (-2.1, -1.2), (-1.5, -0.7), (-0.8, -0.6),
+                    (-0.3, -0.8), (-0.1, -1.2), (-0.2, -1.9))),
+    ((-2.8, 0.4), ((-3.0, -0.9), (-3.7, -0.5), (-4.1, 0.3), (-3.8, 1.3), (-3.1, 1.9), (-2.7, 1.5),
+                   (-1.9, 1.0), (-1.6, 0.3), (-2.1, -0.5))),
+    ((-0.8, 1.9), ((-0.5, 0.9), (-1.2, 1.1), (-1.8, 1.7), (-1.7, 2.4), (-0.8, 2.8), (-0.2, 2.4), (0.0, 1.6))),
+    ((1.3, 2.0), ((1.65, 1.4), (1.0, 1.6), (0.45, 2.4), (0.4, 3.4), (1.0, 3.8), (1.9, 3.6), (2.0, 3.2),
+                  (1.7, 2.4), (2.8, 2.5), (2.7, 1.9))),
+    ((1.8, 0.0), ((2.2, -1.0), (1.2, -0.7), (0.9, 0.0), (1.1, 0.6), (2.1, 0.9), (2.6, 0.6), (2.6, -0.2))),
+    ((0.9, -1.7), ((0.3, -3.5), (0.1, -2.7), (0.2, -1.7), (0.5, -1.0), (1.5, -1.2), (2.2, -1.7), (2.6, -2.3),
+                   (1.8, -2.1), (1.0, -2.4), (0.6, -3.2))),
+    ((0.0, 0.0), tuple((0.8 * math.cos(a), 0.8 * math.sin(a)) for a in np.linspace(0, 5.88, 16))),
+)  # fmt: skip
+
+
+def dome_z(x, y):
+    return ZT + DOME_H * math.sqrt(max(0.0, 1 - (x * x + y * y) / DOME_R**2))
+
+
+def dome_plate(K, centre, outline, thick=0.03):
+    """Plate that follows the dome: rings from the centre to the outline, then a skirt into the dome."""
+    n = len(outline)
+    v = [(*centre, dome_z(*centre) + thick)]
+    for u, lift in ((0.35, thick), (0.7, thick), (1.0, thick), (1.0, -0.02)):
+        for x, y in outline:
+            a, b = centre[0] + (x - centre[0]) * u, centre[1] + (y - centre[1]) * u
+            v.append((a, b, dome_z(a, b) + lift))
+    f = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
+    for j in range(3):
+        a = 1 + j * n
+        f += [(a + i, a + n + i, a + n + (i + 1) % n, a + (i + 1) % n) for i in range(n)]
+    K.add(v, f)
+
+
+def hoop(K, r, z, tube, n=72, m=6, a0=0.0, a1=360.0):
+    """Horizontal ring pipe around the hull between azimuths a0 and a1; tube = pipe radius."""
+    closed = a1 - a0 >= 360
+    k = n if closed else n + 1
+    up = V(0, 0, 1)
+    v = []
+    for i in range(k):
+        e = AZ(a0 + (a1 - a0) * i / n)
+        for q in range(m):
+            b = 2 * math.pi * q / m
+            v.append(e * (r + tube * math.cos(b)) + up * (z + tube * math.sin(b)))
+    K.add(
+        v,
+        [
+            (i * m + q, i * m + (q + 1) % m, (i + 1) % k * m + (q + 1) % m, (i + 1) % k * m + q)
+            for i in range(n)
+            for q in range(m)
+        ],
+    )
+
+
+def scalloped(K, p, q, cusps, z, thick, depth=0.38, tooth=0.13):
+    """Upright web from p to q: straight top edge, lower edge of arcs that meet in points at the cusps."""
+    d = q - p
+    length = np.linalg.norm(d)
+    d = d / length
+    n = V(-d[1], d[0], 0) * thick / 2
+    up = V(0, 0, 1)
+    cut = [0.0] + [c for c in cusps if 0.03 < c < length - 0.03] + [length]
+    prof = []
+    for a, b in zip(cut, cut[1:]):
+        prof += [(a + (b - a) * u, tooth * (1 - 4 * u * (1 - u))) for u in (0, 0.25, 0.5, 0.75)]
+    prof.append((length, tooth))
+    v = []
+    for u, drop in prof:
+        c = p + d * u
+        top, low = c + up * (z + depth / 2), c + up * (z - depth / 2 - drop)
+        v += [top - n, top + n, low + n, low - n]
+    f = [(3, 2, 1, 0), tuple(4 * (len(prof) - 1) + k for k in range(4))]
+    for i in range(len(prof) - 1):
+        f += [(4 * i + k, 4 * i + (k + 1) % 4, 4 * i + 4 + (k + 1) % 4, 4 * i + 4 + k) for k in range(4)]
+    K.add(v, f)
+
+
 def fin(K, az, z):
+    """V3 grid fin. Outline from the flyover of Booster 22, azimuth, reach and thickness from the video."""
     e = AZ(az)
     t = V(-e[1], e[0], 0)
     up = V(0, 0, 1)
-    r0, r1, hw, c, H = 4.55, 8.85, 2.0, 0.95, 0.62
+    pitch, beam_r = 0.45, 5.85
 
     def P(r, s):
         return e * r + t * s
 
-    out = [
-        (r0, -hw + c * 0.6),
-        (r0 + c * 0.6, -hw),
-        (r1 - c, -hw),
-        (r1, -hw + c),
-        (r1, hw - c),
-        (r1 - c, hw),
-        (r0 + c * 0.6, hw),
-        (r0, hw - c * 0.6),
-    ]
+    half = [(4.62, 0.5), (beam_r, 1.85), (7.87, 1.85), (8.5, 1.1)]
+    out = [(r, -s) for r, s in half] + half[::-1]
     K.mat("black")
     for a, b in zip(out, out[1:] + out[:1]):
-        K.beam(P(*a) + up * z, P(*b) + up * z, 0.13, H)
+        length = math.hypot(b[0] - a[0], b[1] - a[1])
+        teeth = max(1, round(length / 0.6))
+        scalloped(K, P(*a), P(*b), [length * i / teeth for i in range(1, teeth)], z, 0.09)
+    K.beam(P(beam_r, -1.85) + up * z, P(beam_r, 1.85) + up * z, 0.16, 0.4)
 
     def clip(p, d):
         lo, hi = -99, 99
@@ -53,30 +133,53 @@ def fin(K, az, z):
         return lo, hi
 
     for d in ((0.7071, 0.7071), (0.7071, -0.7071)):
-        for k in np.arange(-8, 8.1, 0.56):
-            p = ((r0 + r1) / 2 - d[1] * k, d[0] * k)
+        for k in range(-8, 9):
+            p = (6.6 - d[1] * k * pitch, d[0] * k * pitch)
             lo, hi = clip(p, d)
             if hi - lo > 0.15:
-                K.beam(
-                    P(p[0] + d[0] * lo, p[1] + d[1] * lo) + up * z,
-                    P(p[0] + d[0] * hi, p[1] + d[1] * hi) + up * z,
-                    0.05,
-                    H * 0.92,
-                )
-    n = 13  # scalloped outer edge
-    for i in range(n):
-        s = -hw + c + (2 * hw - 2 * c) * (i + 0.5) / n
-        K.beam(P(r1, s) + up * (z - H / 2 - 0.1), P(r1, s) + up * (z + H / 2 + 0.02), 0.16, 0.1)
-    K.mat("steelD").tube(e * 3.9 + up * z, e * 4.95 + up * z, 0.55, 16)
-    K.beam(e * 4.45 - t * 0.95 + up * z, e * 4.45 + t * 0.95 + up * z, 0.35, 1.3)
-    K.beam(e * 4.5 + up * z, e * 5.3 + up * z, 0.5, 0.5)
+                cusps = [m * pitch - lo for m in range(-12, 13)]
+                ends = [P(p[0] + d[0] * u, p[1] + d[1] * u) for u in (lo, hi)]
+                scalloped(K, *ends, cusps, z, 0.035)
+    # shaft, dark collar on the hull and the light bracket above the root
+    K.mat("dark").tube(e * 4.4 + up * z, e * 4.58 + up * z, 0.7, 24)
+    K.mat("steelD").tube(e * 4.4 + up * z, e * 4.78 + up * z, 0.36, 16)
+    K.beam(P(4.66, -0.55) + up * (z + 0.3), P(4.66, 0.55) + up * (z + 0.3), 0.22, 0.12)
+
+
+def chine(K, az, top):
+    """Triangular strake: 1 m wide on the hull, ridge 1.15 m out, sloped top and bottom, beaded panels."""
+    e = AZ(az)
+    t = V(-e[1], e[0], 0) * 0.5
+    up = V(0, 0, 1)
+    root, ridge = e * 4.46, e * 5.65
+    low, slope = Z0 + 1.9, 2.6
+    v = [root - t + up * low, root + t + up * low, ridge + up * (low + 0.7)]
+    v += [root - t + up * top, root + t + up * top, ridge + up * (top - slope)]
+    K.mat("steelD").add(v, [(0, 1, 2), (3, 5, 4), (0, 2, 5, 3), (1, 4, 5, 2)])
+    for side in (-t, t):
+        n = V(-(ridge - root - side)[1], (ridge - root - side)[0], 0)
+        n = n / np.linalg.norm(n) * (0.015 if n @ side > 0 else -0.015)
+        for z in np.arange(low + 0.9, top - slope, 0.37):
+            K.beam(root + side + n + up * z, ridge + n + up * z, 0.05, 0.07)
+    # framed opening at the head of the sloped top
+    a = root * 0.86 + ridge * 0.14 + up * (top - slope * 0.14)
+    d = unit(ridge - root - up * slope)
+    out = unit(np.cross(t, d))
+    out = out if out @ e > 0 else -out
+    K.mat("steel").beam(a + d * 0.02 + out * 0.02, a + d * 0.52 + out * 0.02, 0.62, 0.05, up=out)
+    K.mat("black").beam(a + d * 0.08 + out * 0.04, a + d * 0.46 + out * 0.04, 0.5, 0.05, up=out)
+
+
+def port(K, az, z, collar, hole):
+    e, c = AZ(az), V(0, 0, z)
+    K.mat("steelD").tube(e * 4.4 + c, e * 4.53 + c, collar, 24)
+    K.mat("black").tube(e * 4.4 + c, e * 4.55 + c, hole, 16)
 
 
 def build():
     K = Kit("GRP_booster")
     up = V(0, 0, 1)
     R = 4.5
-    np.random.default_rng(4)
     seams = [Z0 + 1.83 * i for i in range(1, 36)]
 
     def shell(z0, z1, m, seam=True):
@@ -98,18 +201,32 @@ def build():
     shell(56.2, 58.2, "steelD", False)
     shell(58.2, 60.5, "frost")
     shell(60.5, ZT, "stainless")
-    for i in range(120):
-        e = AZ(i * 3)
+    # intertank band: 100 stringers, counted in the Booster 23 photo
+    for i in range(100):
+        e = AZ(i * 3.6)
         K.mat("frost" if i % 2 else "steel").beam(
-            e * (R + 0.03) + up * 56.25, e * (R + 0.03) + up * 58.15, 0.09, 0.12
+            e * (R + 0.03) + up * 56.2, e * (R + 0.03) + up * 58.35, 0.1, 0.13
         )
-    K.mat("steelD").lathe((0, 0, 56.15), (0, 0, 56.35), [(0, R + 0.1), (1, R + 0.1)], 96)
-    K.lathe((0, 0, 58.1), (0, 0, 58.3), [(0, R + 0.1), (1, R + 0.1)], 96)
-    # aft skirt stringers, engine section and 33 engines
-    for i in range(72):
-        e = AZ(i * 5 + 1)
-        K.mat("frost").beam(e * (R + 0.02) + up * 15.6, e * (R + 0.02) + up * 21, 0.07, 0.09)
-    K.mat("steelD").lathe((0, 0, Z0 - 0.35), (0, 0, Z0 + 0.35), [(0, R + 0.12), (1, R + 0.12)], 96)
+    K.mat("dark")
+    hoop(K, R + 0.13, 57.0, 0.05, 24, 6, -143, -61.4)  # line that turns into the raceway
+    K.mat("steel")
+    for az in (-122.8, -91.9, -60.8):
+        e = AZ(az)
+        K.beam(e * (R + 0.02) + up * 59.15, e * (R + 0.02) + up * 59.45, 0.34, 0.08)
+
+    # aft end (Booster 19 photo): ports, ring pipes and box row; then 33 engines
+    for i in range(20):
+        e = AZ(i * 18 + 5.3)
+        K.mat("black").beam(e * R + up * (Z0 + 0.12), e * R + up * (Z0 + 0.4), 0.2, 0.04)
+    K.mat("steelD")
+    for z, r, reach in ((0.7, 0.08, 0.2), (1.0, 0.08, 0.16), (1.65, 0.055, 0.12), (1.93, 0.055, 0.12)):
+        hoop(K, R + reach, Z0 + z, r)
+    for z in (1.12, 1.2, 1.28):
+        hoop(K, R + 0.12, Z0 + z, 0.025, 72, 4)
+    for i in range(40):
+        e = AZ(i * 9 + 5.5)
+        K.mat("steel").beam(e * (R + 0.14) + up * (Z0 + 0.95), e * (R + 0.14) + up * (Z0 + 1.4), 0.24, 0.2)
+        K.mat("steelD").beam(e * R + up * (Z0 + 1.65), e * (R + 0.12) + up * (Z0 + 1.65), 0.05)
     K.lathe((0, 0, Z0 + 0.6), (0, 0, Z0 + 0.62), [(0, 0.02), (1, R - 0.05)], 64)
     for n, r, o in ((3, 0.95, 0), (10, 2.45, 9), (20, 3.85, 0)):
         for i in range(n):
@@ -121,69 +238,65 @@ def build():
                 16,
                 False,
             )
-    # chines: long tapered-top fairings with slatted sides
-    for az, w, pz, zt, zb in (
-        (-130, 0.95, 0.55, 38.2, Z0),
-        (-4, 0.95, 1.15, 38.4, Z0),
-        (56, 0.95, 0.9, 38.3, Z0),
-        (128, 0.95, 0.9, 38.3, Z0),
-    ):
+    # four chines, symmetric about the middle fin: short pair in front, tall pair on the tower side
+    for off, top in ((58.5, 38.3), (156, 46.0)):
+        for sign in (-1, 1):
+            chine(K, FIN_AZ + sign * off, top)
+    # two raceways with clips: front (video) and tower side (Booster 19 and 22 photos)
+    for az, top, w in ((-61.4, 57.0, 0.16), (FIN_AZ + 180, 78.0, 0.3)):
         e = AZ(az)
-        t = V(-e[1], e[0], 0) * w / 2
-        r0, r1 = R - 0.08, R + pz
-        K.mat("steelD").add(
-            [
-                e * r0 - t + up * zb,
-                e * r1 - t + up * zb,
-                e * r1 - t + up * (zt - 2.6),
-                e * r0 - t + up * zt,
-                e * r0 + t + up * zb,
-                e * r1 + t + up * zb,
-                e * r1 + t + up * (zt - 2.6),
-                e * r0 + t + up * zt,
-            ],
-            [(0, 1, 2, 3), (7, 6, 5, 4), (1, 5, 6, 2), (2, 6, 7, 3), (0, 4, 5, 1)],
-        )
-        K.mat("dark")
-        for z in np.arange(zb + 0.4, zt - 3, 0.36):
-            K.beam(e * (r1 + 0.02) - t * 0.86 + up * z, e * (r1 + 0.02) + t * 0.86 + up * z, 0.05, 0.16)
-            K.beam(e * (r0 + 0.1) + t * 1.02 + up * z, e * (r1 - 0.03) + t * 1.02 + up * z, 0.05, 0.16)
-            K.beam(e * (r0 + 0.1) - t * 1.02 + up * z, e * (r1 - 0.03) - t * 1.02 + up * z, 0.05, 0.16)
-    # raceway with clips, vents, lift points
-    e = AZ(-61)
-    K.mat("dark").beam(e * (R + 0.05) + up * Z0, e * (R + 0.05) + up * 57.5, 0.16, 0.14)
-    K.mat("steelD")
-    for z in np.arange(Z0 + 1, 57, 1.83):
-        K.beam(e * (R + 0.06) + up * z, e * (R + 0.06) + up * (z + 0.22), 0.42, 0.16)
-    e = AZ(-63)
-    K.tube(e * (R - 0.2) + up * 60.3, e * (R + 0.14) + up * 60.3, 0.42, 20)
-    K.mat("black").tube(e * (R - 0.1) + up * 60.3, e * (R + 0.16) + up * 60.3, 0.27, 20)
-    for az in (20, 110, 200, 290, 340):
+        side = V(-e[1], e[0], 0) * (w / 2 + 0.1)
+        K.mat("dark").beam(e * (R + 0.06) + up * (Z0 + 2.0), e * (R + 0.06) + up * top, w, 0.16)
+        K.mat("steelD")
+        for z in np.arange(Z0 + 2.6, top, 1.83):
+            K.beam(e * (R + 0.05) - side + up * z, e * (R + 0.05) - side + up * (z + 0.24), 0.2, 0.14)
+    e = AZ(FIN_AZ + 180)
+    K.tube(e * (R - 0.1) + up * 78.0, e * (R + 0.2) + up * 78.0, 0.26, 16)  # head of the tower raceway
+    # vent beside the frost line, a port above each fin, one more port and two boxes seen on Booster 19
+    port(K, -63.5, 60.4, 0.5, 0.28)
+    for az in (FIN_AZ, FIN_AZ + 90, FIN_AZ - 90, 133):
+        port(K, az, ZT - 1.65, 0.3, 0.14)
+    for az in (14, 36):
         e = AZ(az)
-        K.mat("dark").beam(e * (R + 0.03) + up * 78.6, e * (R + 0.03) + up * 79.6, 0.28, 0.14)
-        K.mat("steelD").tube(e * (R - 0.1) + up * 77.6, e * (R + 0.1) + up * 77.6, 0.16, 12)
-    for a, h in ((-95, 66), (-80, 69.5), (-40, 64), (-150, 72)):
-        e = AZ(a)
-        K.mat("steelD").beam(e * (R + 0.02) + up * h, e * (R + 0.02) + up * (h + 0.5), 0.7, 0.07)
-    # integrated hot-stage: forward dome, 18 V struts, rim
+        K.mat("dark").beam(e * (R + 0.08) + up * 55.4, e * (R + 0.08) + up * 56.1, 0.5, 0.18)
+
+    # integrated hot-stage: forward dome, flat rim, 20 nodes with a pair of tapered struts each
+    dome = [(math.sin(a), max(DOME_R * math.cos(a), 0.02)) for a in np.linspace(0, math.pi / 2, 13)]
     K.mat("stainless").lathe(
-        (0, 0, ZT - 0.1),
-        (0, 0, ZT + 1.7),
-        [(0, R - 0.08), (0.35, 4.15), (0.65, 3.3), (0.88, 1.9), (1, 0.05)],
-        72,
+        (0, 0, ZT),
+        (0, 0, ZT + DOME_H),
+        dome,
+        80,
         False,
     )
-    K.mat("steelD").lathe((0, 0, ZT - 0.15), (0, 0, ZT + 0.12), [(0, R + 0.05), (1, R + 0.05)], 96)
-    for i in range(18):
+    K.lathe((0, 0, ZT - 0.02), (0, 0, ZT + 0.02), [(0, R), (1, 4.4)], 96, False)
+    K.lathe(
+        (0, 0, ZR - 0.32),
+        (0, 0, ZR + 0.03),
+        [(0, 4.36), (0, 4.53), (1, 4.53), (1, 4.36), (0, 4.36)],
+        96,
+        False,
+    )
+    K.mat("grey")
+    for centre, outline in DOME_PLATES:
+        dome_plate(K, centre, outline)
+    strut = [(0, 0.045), (0.05, 0.045), (0.13, 0.105), (0.87, 0.105), (0.95, 0.045), (1, 0.045)]
+    for i in range(20):
+        az = FIN_AZ + 18 * i
         for s in (-1, 1):
-            K.mat("steel").tube(
-                AZ(i * 20) * 4.36 + up * (ZT + 0.05), AZ(i * 20 + s * 9.3) * 4.4 + up * (ZR - 0.2), 0.135, 8
+            K.mat("steel").lathe(
+                AZ(az + s * 1.1) * 4.6 + up * (ZT + 0.05),
+                AZ(az + s * 7.9) * 4.45 + up * (ZR - 0.3),
+                strut,
+                10,
+                False,
             )
-        K.mat("steelD").beam(
-            AZ(i * 20) * 4.52 + up * (ZT - 1.0), AZ(i * 20) * 4.52 + up * (ZT + 0.15), 0.24, 0.1
-        )
-    th = [2 * math.pi * i / 72 for i in range(73)]
-    K.mat("steel").pipe([(4.42 * math.cos(a), 4.42 * math.sin(a), ZR - 0.12) for a in th], 0.17, 8, 0.3)
-    for a in (301.2, 31.2, 211.2):
-        fin(K, a, 75.85)
+            strap = AZ(az + s * 1.25) * (R + 0.05)
+            K.mat("black").beam(strap + up * (ZT - 1.0), strap + up * (ZT - 0.05), 0.1, 0.1)
+        e = AZ(az) * (R + 0.08)
+        K.mat("black").beam(e + up * (ZT - 0.3), e + up * (ZT + 0.05), 0.3, 0.2)
+    for az in (FIN_AZ + 90, 81):  # small boxes on the rim
+        K.mat("dark").beam(AZ(az) * 4.45 + up * ZR, AZ(az) * 4.45 + up * (ZR + 0.16), 0.24, 0.16)
+    for turn in (0, 90, -90):
+        fin(K, FIN_AZ + turn, 75.85)
     return K.done()
