@@ -23,11 +23,12 @@ SPUR = -22.8  # direction of the western arm with the cooling tower
 # and south, measured at the pump farm (rackfield.py; +-5 m out here); build() moves everything at the end.
 MOVE = (-15.4, -0.6)
 COLD = 11.5  # direction of the cold boxes, steel frames and pipe rack
-# concrete wall round the pad, from the entrance over the western arm to the bend in the north-east
+# concrete wall round the pad, from the entrance over the western arm to the bend in the north-east; its first
+# three corners are measured in the aerial photos of 7 and 13 December 2026
 WALL = [
-    (445.2, 288.5),
-    (368.5, 320.2),
-    (375.8, 340.0),
+    (446.7, 288.9),
+    (371.5, 319.0),
+    (379.3, 337.7),
     (417.9, 324.1),
     (439.1, 312.2),
     (446.0, 309.0),
@@ -172,6 +173,27 @@ def walls(K, at, u0, u1, z1, holes, t=0.3):
             span(K, at(a, 0, z), at(b, -t, z1))
 
 
+# The wall turns at the entrance and ends beside the ramp. The ramp falls from there to the edge of the road.
+# Outline from the same photos, with the last metres fitted to the road of site_plan.py.
+TURN = (456.1, 290.6)
+RAMP = [
+    TURN,
+    (460.2, 284.5),
+    (461.5, 278.5),
+    (458.0, 272.5),
+    (452.5, 267.3),
+    (481.0, 273.3),
+    (490.5, 280.0),
+    (501.5, 285.0),
+    (504.8, 290.5),
+    RAIL[-1],
+]
+ROADSIDE = -0.12  # height of the ramp where it meets the road
+# height of the wall above the pad: 0.09 and 0.16 m measured beside the cooling building; elsewhere five
+# corners gave 0.1 to 0.7 m
+LOW, HIGH = 0.15, 0.35
+
+
 def curve(pts, n=4):
     """Smooth line through all the points (Catmull-Rom)."""
     p = [np.array(q, float) for q in (pts[0], *pts, pts[-1])]
@@ -198,23 +220,57 @@ def rebar(K, pts, z, step=0.3):
                 K.beam(p, p + V(0, 0, tall * rng.uniform(0.85, 1.12)) + lean * tall, 0.026)
 
 
+def ramp(K):
+    """Sloping entrance between the pad and the road, with banks of earth down to the terrain at both sides.
+
+    The even slope and the angle of the banks (1 : 1.5) are guesses."""
+    d, c = np.array(RAMP[4]), np.array(RAMP[5])
+    road = (c - d) / np.linalg.norm(c - d)
+    away = np.array((-road[1], road[0]))
+    far = min((np.array(p) - d) @ away for p in (RAMP[0], RAMP[-1]))
+    west, east = (
+        [
+            np.array((*p, ROADSIDE + (PAD - ROADSIDE) * min(max((np.array(p) - d) @ away / far, 0), 1)))
+            for p in curve(side)
+        ]
+        for side in (RAMP[:5], RAMP[:4:-1])
+    )
+    rim = west + east[::-1]
+    K.mat("asphalt").prism([tuple(p[:2]) for p in rim], BELOW, [p[2] for p in rim])
+    K.mat("sand")
+    for top, along, wall in ((west, -road, WALL[0]), (east, road, RAIL[-2])):
+        foot = []
+        for i, p in enumerate(top):
+            t = top[min(i + 1, len(top) - 1)][:2] - top[max(i - 1, 0)][:2]
+            n = np.array((-t[1], t[0])) / np.linalg.norm(t)
+            n = n if n @ along > 0 else -n
+            if i == 0:  # the bank leans against the face of the wall
+                n = unit(V(*wall, 0) - V(*p[:2], 0))[:2]
+            elif i == len(top) - 1:
+                n = along
+            q = p[:2] + n * 1.5 * (p[2] - BELOW) - away * (0.25 if i == 0 else 0)
+            foot.append(np.array((*q, BELOW)))
+        for i in range(len(top) - 1):
+            quad = [top[i], top[i + 1], foot[i + 1], foot[i]]
+            up = np.cross(quad[2] - quad[0], quad[3] - quad[1])[2] > 0
+            K.add(quad if up else quad[::-1], [(0, 1, 2), (0, 2, 3)])
+
+
 def ground(K):
     K.frame()
-    K.mat("asphalt").prism((WALL + curve(RAIL)[1:])[::-1], BELOW, PAD)
-    # ramp down to the roundabout
-    a, b, c, d = WALL[0], RAIL[-1], (481.0, 273.3), (452.5, 267.3)
-    K.hexa([(*p, BELOW) for p in (d, c, b, a)] + [(*d, -0.12), (*c, -0.12), (*b, PAD), (*a, PAD)])
+    K.mat("asphalt").prism(([TURN, *WALL] + curve(RAIL)[1:])[::-1], BELOW, PAD)
+    ramp(K)
     K.mat("pad").prism([(497.8, 338.4), (506.4, 305.5), (537.9, 313.8), (530.3, 345.9)], PAD, PAD + 0.12)
-    K.mat("concL")
-    for a, b in zip(WALL, WALL[1:]):
-        K.beam((*a, (PAD + BELOW) / 2 + 0.5), (*b, (PAD + BELOW) / 2 + 0.5), 0.4, PAD - BELOW + 1.0)
-    K.mat("concD")
-    for a, b in zip(WALL, WALL[1:]):  # joints between the cast sections
-        a, b = V(*a, 0), V(*b, 0)
+    for i, (a, b) in enumerate(zip([TURN, *WALL], WALL)):
+        top = PAD + (LOW if i < 2 else HIGH)
+        t = unit(V(*b, 0) - V(*a, 0)) * 0.2  # closes the corners
+        a, b = V(*a, 0) - (t if i else 0), V(*b, 0) + t
+        K.mat("concL").beam(a + V(0, 0, (top + BELOW) / 2), b + V(0, 0, (top + BELOW) / 2), 0.4, top - BELOW)
+        K.mat("concD")  # joints between the cast sections
         length = np.linalg.norm(b - a)
-        for t in np.arange(6, length - 1, 6):
-            p = a + (b - a) * t / length
-            K.beam(p + V(0, 0, BELOW), p + V(0, 0, PAD + 1.02), 0.12, 0.43)
+        for u in np.arange(6, length - 1, 6):
+            p = a + (b - a) * u / length
+            K.beam(p + V(0, 0, BELOW), p + V(0, 0, top + 0.01), 0.12, 0.43)
     # unfinished wall round the eastern end and along the cooling building: starter bars stick out of its top
     rim, low = curve(RAIL), (PAD + BELOW) / 2 + 0.05
     K.mat("concL")
@@ -222,16 +278,18 @@ def ground(K):
         t = unit(V(*b, 0) - V(*a, 0)) * 0.1
         K.beam(V(*a, low) - t, V(*b, low) + t, 0.4, PAD - BELOW + 0.1)
     rebar(K, rim, PAD + 0.1)
+    rebar(K, [TURN, *WALL[:2]], PAD + LOW)
+    # footing that shows below the wall of the western arm, with the blocks along it
     a, b = V(*WALL[1], 0), V(*WALL[0], 0)
     t = unit(b - a)
     out = V(t[1], -t[0], 0)
-    rebar(K, [tuple((a + t * u)[:2]) for u in (81, 0.3)], PAD + 1.0)
     K.mat("concL")
-    for u in np.arange(2.6, 66, 5.3):  # buttress blocks at the foot
-        p = a + t * u + out * 0.5
-        K.beam(p + V(0, 0, BELOW - 0.6), p + V(0, 0, BELOW + 0.9), 0.7, 0.6, up=(t[0], t[1], 0))
+    K.beam(a - t * 0.4 + out * 0.3 + V(0, 0, -1.25), a + t * 73 + out * 0.3 + V(0, 0, -1.25), 0.2, 1.02)
+    for u in (0, 8.6, 15.3, 20.5, 25.3, 30.9, 36.1, 46.6, 67.5, 72.7):
+        p = a + t * u + out * 0.55
+        K.beam(p + V(0, 0, BELOW - 0.6), p + V(0, 0, -0.68), 0.7, 0.6, up=(t[0], t[1], 0))
     K.mat("steel")  # tube railing on the wall north of the western arm
-    handrail(K, [(*p, PAD + 1.0) for p in WALL[2:7]], h=1.0, post=2.4, foot=0)
+    handrail(K, [(*p, PAD + HIGH) for p in WALL[2:7]], h=1.0, post=2.4, foot=0)
 
 
 def louvre(K, at, hole, bays, pitch=0.36):
@@ -811,15 +869,32 @@ def casing_top(K, z0):
             K.beam((*a, z + 1.3), (*b, z + 1.3), 0.08)
         K.mat("white").pipe([(-0.9, 8.2, z + 0.7), (0.9, 8.2, z + 0.7), (0.9, 8.2, z + 0.05)], 0.12, 16, 1.6)
         valve(K, (-0.2, 8.2, z + 0.7), (1, 0, 0), (0, 0, 1), 0.12, 0.7)
-    # pipe down the east side and away along the ground vessels
+    # pipe down the east side and across to the vent in the corner of the valve frame; below it a thinner one
+    # that ends on the roof beam of that frame. Measured, but the last half metre at the vent is hidden: guess
     K.mat("taupe").pipe(
-        [(3.6, 5.7, 14.0), (4.05, 5.7, 14.0), (4.05, 5.7, 6.3), (4.05, 9.3, 6.3), (8.0, 9.3, 6.3)],
+        [
+            (3.6, 5.7, 14.0),
+            (4.1, 5.7, 14.0),
+            (4.1, 5.7, 6.4),
+            (4.1, 7.55, 6.4),
+            (10.34, 7.55, 6.4),
+            (10.34, 6.95, 6.4),
+        ],
         0.115,
         16,
         1.7,
     )
+    K.pipe(
+        [(4.1, 5.45, 13.0), (4.1, 5.45, 6.0), (4.1, 7.3, 6.0), (9.96, 7.3, 6.0), (9.96, 7.3, 5.15)],
+        0.03,
+        12,
+        2,
+    )
+    K.mat("steel")
+    for y, z in ((5.6, 12.0), (5.6, 9.0), (6.6, 6.2)):  # clips on the casing
+        K.cbox((3.95, y, z), (0.35, 0.5 if z > 7 else 0.06, 0.06 if z > 7 else 0.5))
     for z in (12.6, 9.6, 7.2):
-        flange(K, (4.05, 5.7, z), (0, 0, 1), 0.115)
+        flange(K, (4.1, 5.7, z), (0, 0, 1), 0.115)
 
 
 def cold_boxes(K):
