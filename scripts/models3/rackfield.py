@@ -318,10 +318,12 @@ def exchangers(K):
         K.mat("black")
         for i, j in ((-0.8, -0.8), (0.8, -0.8), (0.8, 0.8), (-0.8, 0.8)):
             K.beam((c[0] + i, c[1] + j, PAD), (c[0] + i, c[1] + j, z - 0.5), 0.16)
-        for lo, hi in ((PAD + 0.2, 4.4), (4.4, z - 0.6)):
-            cross(K, (c[0] - 0.8, c[1] - 0.8), (c[0] + 0.8, c[1] - 0.8), lo, hi, 0.09)
-            cross(K, (c[0] - 0.8, c[1] + 0.8), (c[0] + 0.8, c[1] + 0.8), lo, hi, 0.09)
-            cross(K, (c[0] - 0.8, c[1] - 0.8), (c[0] - 0.8, c[1] + 0.8), lo, hi, 0.09)
+        feet = [(c[0] + i, c[1] + j) for i, j in ((-0.8, -0.8), (0.8, -0.8), (0.8, 0.8), (-0.8, 0.8))]
+        levels = np.linspace(PAD + 0.2, z - 0.6, 6)  # close lacing on all four sides, as in the 1230 s still
+        for p, q in zip(feet, feet[1:] + feet[:1]):
+            for lo, hi in zip(levels, levels[1:]):
+                cross(K, p, q, lo, hi, 0.07)
+                K.beam((*p, hi), (*q, hi), 0.09)
         K.beam((c[0], c[1] - 0.9, z - 0.5), (c[0], c[1] + 0.9, z - 0.5), 0.2)
     # header from the northern shells past the first motor to the tower; its height is a guess
     hz = 8.5
@@ -452,26 +454,19 @@ def exchanger_lines(K):
         (147.7, 149.4, 7.0, 0.42),
     ):
         post(x, y, z, r)
-    # goosenecks: two cold pipes leave the rack, turn over and come down on flanged risers
+    # goosenecks: a pipe of the north rack stops from both sides, turns over, comes down on flanged risers
+    K.frame((*SOUTH, 0), YAW)
     for path in (
-        [
-            (155.75, 164.19, 7.10),
-            (153.23, 163.52, 7.10),
-            (152.45, 162.74, 7.10),
-            (152.24, 161.74, 7.10),
-            (152.94, 161.38, 5.70),
-        ],
-        [
-            (145.99, 162.26, 7.10),
-            (150.13, 163.20, 7.10),
-            (151.15, 163.06, 7.10),
-            (150.97, 162.13, 7.10),
-            (151.46, 161.51, 5.70),
-        ],
+        [(53.2, 30.9), (52.0, 30.9), (51.35, 30.1), (50.97, 29.2), (51.5, 28.65)],
+        [(48.4, 30.9), (49.5, 30.9), (50.2, 30.65), (49.85, 29.85), (50.15, 29.1)],
     ):
-        K.mat("clad").pipe([*path, (*path[-1][:2], PAD)], 0.34, 14, 2)
+        path = [(*c, z) for c, z in zip(path, (7.05, 7.05, 7.05, 7.05, 5.7))]
+        K.mat("clad").pipe([*path, (*path[-1][:2], PAD)], 0.3, 14, 2)
         x, y, z = path[-1]
-        flange(K, (x, y, z - 0.1), (x, y, z + 0.1), 0.34, 18)
+        flange(K, (x, y, z - 0.1), (x, y, z + 0.1), 0.3, 18)
+        a, b = V(*path[0]), V(*path[1])
+        flange(K, a, a + unit(b - a) * 0.2, 0.3, 18)
+    K.frame()
     # three small valve lines
     for path, c, kind in (
         ([(155.18, 160.64), (155.76, 159.78), (156.13, 157.53), (155.31, 157.4)], (155.95, 158.7), "red"),
@@ -922,7 +917,8 @@ def racks(K):
     feed = [
         (1.2, 7.1, 0.3, "cold", 0, 17),
         (0.1, 7.1, 0.3, "cold", 0, 17),
-        (-1.1, 7.05, 0.27, "cold", 0, 17),
+        (-1.1, 7.05, 0.27, "cold", 0, 4.5),  # the gap is where the goosenecks turn down
+        (-1.1, 7.05, 0.27, "cold", 9.1, 17),
         (0.8, 4.75, 0.2, "bare", 0, 17),
         (-0.6, 4.75, 0.27, "cold", 0, 17),
     ]
