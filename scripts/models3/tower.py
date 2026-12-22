@@ -4,7 +4,7 @@ Local frame: origin (-16.7,17.8,0), yaw -7.5, square to the launch mount (south 
 north +y'). Fitted to 320 panel-joint points and 142 column edges in video f1, f150, f300, f500 and f700
 (0.5 px). The dark strip east of the tower in the video is the shaded east face, not a cable tray.
 Base, corner posts, top platform, carriage, catch arms and the shape of the arm's hinge and tip: measured in
-aerial photos of 7 and 13 December 2026, with cameras solved from the tower's own joints (1 to 3 px); each
+aerial photos of 7 and 13 December 2026, with cameras solved from the tower's own joints (1 to 5 px); each
 function says how well. Where the video shows a part, the video decides its place.
 Quick-disconnect arm: deck and gallery lines fitted in the same five frames, shape from a SpaceX still of
 11 Dec 2026, top side from RGV Aerial (25 Nov 2026). East face and risers:
@@ -13,7 +13,9 @@ RGV Aerial (25 Nov and 16 Dec 2026). Height of the carriage: its shadow on the f
 
 import numpy as np
 
-from kit import Kit, V, unit
+from kit import COL, Kit, V, unit
+
+COL.update({"postgrey": (0.67, 0.665, 0.66)})  # corner columns, neutral grey in video f300 and f700
 
 W, DP, P0, PITCH, CW = 6.35, 12.4, 13.14, 5.383, 2.0
 ORIGIN, YAW = (-16.7, 17.8, 0), -7.5
@@ -496,19 +498,19 @@ def tower_to_world(p):
 
 def arm_truss(K):
     """Main truss in its own frame: u along it to the east, v = 0 the front face. Round tubes, one lower
-    chord and three falling diagonals on each side: nodes from video f700, shape from aerial photos of 7 and
-    13 December 2026."""
+    chord and three falling diagonals on each side; the rear chord hangs 0.8 to 1.5 m below the front one.
+    Chords measured in video f300 and f700 (0.3 m), shape from aerial photos of 7 and 13 December 2026."""
     L, D, zt = ARM_L, ARM_D, 83.07
     posts = (ARM_W, 5.9, 11.75, 17.0)
     K.mat("black")
     faces = []
-    for v, low in ((0, (75.2, 76.4, 77.85, 80.2)), (D, (75.2, 76.75, 78.35, 80.2))):
+    for v, low in ((0, (75.5, 77.35, 79.0, 80.35)), (D, (74.35, 75.95, 77.85, 80.2))):
         top = [V(u, v, zt) for u in posts]
         foot = [V(u, v, z) for u, z in zip(posts, low)]
         faces.append((top, foot))
         K.beam((ARM_W, v, zt), (L, v, zt), 0.42)
         K.pipe(foot, 0.22, 18, 1.5)
-        K.tube((ARM_W, v, 74.1), top[0], 0.24, 18)
+        K.tube(foot[0], top[0], 0.24, 18)
         for i in (1, 2, 3):
             K.tube(foot[i], top[i], 0.19, 16)
             K.tube(top[i - 1], foot[i], 0.19, 16)
@@ -658,12 +660,12 @@ def connector(K, P, L, zd):
         "black",
         "tan",
         "black",
-        "red",
+        "black",
         "steelD",
         "black",
         "black",
         "tan",
-        "red",
+        "black",
     )
     mats += ("black", "steelD", "black", "black", "tan", "black", "black")
     size = {"black": 0.075, "red": 0.085, "steelD": 0.04, "tan": 0.032}
@@ -746,7 +748,7 @@ def connector(K, P, L, zd):
     for v, a, b in ((1.2, L - 3.9, L - 5.65), (-1.4, L - 4.3, L - 5.65)):
         railing(K, [P(a, v, zd), P(b, v, zd)], 1.05, 0.9)
     # hoses from the arm's truss into the cage
-    for i, m in enumerate(("black", "red", "black", "steel", "black", "black", "red", "black", "steel")):
+    for i, m in enumerate(("black", "red", "black", "steel", "black", "black", "black", "black", "steel")):
         v = -1.05 + 0.23 * i
         s = tower_to_world(arm_point(ARM_L - 0.2, 1.3 + 0.24 * i, 82.6))
         K.mat(m).pipe(
@@ -885,10 +887,10 @@ def boom(K):
 
 def arm_hinge(K):
     """Frame of round tubes that carries the arm on the tower's west side, its three brackets, and the lines
-    across the hinge. Nodes from video f1, f500 and f700; shape, tube sizes and the run of the pipes read
-    off aerial photos of 7 and 13 December 2026 and scaled with the floor levels (0.3 m)."""
+    across the hinge. Nodes from video f1, f300, f500 and f700; shape, tube sizes and the run of the pipes
+    read off aerial photos of 7 and 13 December 2026 and scaled with the floor levels (0.3 m)."""
     up = V(0, 0, 1)
-    y, low = (-5.65, -1.3, 3.1), (74.1, 73.5, 72.7)
+    y, low = (-5.65, -1.3, 3.1), (75.4, 73.85, 72.35)
     top = 83.07
     K.mat("black")
     rows = []
@@ -1488,7 +1490,7 @@ def corner_posts(K, base, top, lev):
     }
     up = V(0, 0, 1)
     for q in posts.values():
-        K.mat("column").prism(q, base, top)
+        K.mat("postgrey").prism(q, base, top)
         a, b = V(*q[0], 0), V(*q[1], 0)
         d = unit(b - a)
         n = V(d[1], -d[0], 0)
@@ -1516,7 +1518,7 @@ def corner_posts(K, base, top, lev):
             p = a + d * w * t + n * 0.12
             K.beam(p + up * (base + 0.2), p + up * (base + 1.35), 0.24, 0.05, up=d)
     # ladder in the open corner of the north-west post, a deep edge plate behind it
-    K.mat("column").box((-6.1, 11.72, base), (-5.98, 12.4, top))
+    K.mat("postgrey").box((-6.1, 11.72, base), (-5.98, 12.4, top))
     K.mat("steel").ladder((-6.4, 11.78, base + 0.8), 128, 0.46, (0, 1))
     for z in lev[:24]:
         for y in (11.57, 11.99):
