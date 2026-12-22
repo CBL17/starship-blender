@@ -27,6 +27,8 @@ COL = {
     "white": (0.88, 0.88, 0.87),
     "black": (0.055, 0.058, 0.065),
     "dark": (0.13, 0.135, 0.15),
+    "engine": (0.095, 0.098, 0.108),  # Raptor 3: satin dark coating of nozzle, chamber and pipes
+    "inconel": (0.17, 0.135, 0.13),  # Raptor 3: bare, heat-tinted metal of the preburner
     "rust": (0.30, 0.17, 0.12),
     "frost": (0.93, 0.95, 0.97),
     "red": (0.65, 0.06, 0.07),
