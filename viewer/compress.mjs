@@ -14,7 +14,7 @@ const WIDE_STEP = [1 / 256, 1 / 2048, 1 / 256];
 
 // The viewer loads the parts in this order, so the opening view comes first. "rest" gets every model that is not listed.
 const PARTS = {
-  pad: ["tower", "mount", "booster", "site", "apron", "leftside"],
+  pad: ["tower", "mount", "booster", "site", "apron", "leftside", "buildings"],
   farm: ["farm", "rackfield", "farm1", "tower1", "pad1", "asu"],
   rest: null,
 };
