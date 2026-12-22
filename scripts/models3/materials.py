@@ -42,6 +42,8 @@ SURF = {
     # aluminium cladding on insulated pipe: rolled sheet, dulled by salt; bare stainless pipe gone brown
     "alu": surf(0.38, 2, (0.06, 0.06, 0.07), 0.10, metal=0.6, streak=0.10, part=(0.08, 0.03)),
     "taupe": surf(0.50, 3, (0.10, 0.09, 0.08), 0.10, metal=0.25, streak=0.16, part=(0.08, 0.04)),
+    "taupeG": surf(0.50, 3, (0.10, 0.09, 0.08), 0.10, metal=0.25, streak=0.16, part=(0.08, 0.04)),
+    "taupeB": surf(0.50, 3, (0.10, 0.09, 0.08), 0.10, metal=0.25, streak=0.16, part=(0.08, 0.04)),
     "grey": surf(0.55, 3, (0.07, 0.07, 0.08), 0.08, streak=0.14, part=(0.17, 0.06)),
     # paint
     "steelD": surf(0.55, 3, (0.14, 0.12, 0.10), 0.10, streak=0.12),
