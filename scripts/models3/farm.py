@@ -1485,12 +1485,13 @@ def canopy(K, a, b, roof, bays, first, manifold):
     L = np.linalg.norm(b - a)
     K.frame((*a, 0), math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])))
     solid, deep, g, bay = 2.77, 4.3, GRADE, L / bays
-    # grating: solid grey from the side, but the skids show through from above (7 December)
+    # deep-bar grating: solid grey from any side, even 48 degrees down (13 December), but the skids show
+    # through from straight above (7 December)
     K.mat("grey")
     n = round(L / 0.05)
     for i in range(n + 1):
         x = L * i / n
-        K.box((x - 0.013, -solid, roof - 0.04), (x + 0.013, 0, roof))
+        K.box((x - 0.013, -solid, roof - 0.12), (x + 0.013, 0, roof))
     for i in range(7):
         y = -solid * i / 6
         K.box((0, y - 0.01, roof - 0.045), (L, y + 0.01, roof - 0.005))
@@ -2528,43 +2529,26 @@ def main_rack(K):
         )
         for s in (-0.86, 0.56):
             flange(K, at(u + s, -0.66, tier), d, 0.11, 8)
-    # bundles of thin tubes from the front tier down behind each canopy bay, to the control skids
+    # thin tubes and cables from the front tier down behind each canopy bay, to the control skids. The photos
+    # of 25 November and 7 December show them as a dark tangle; the single routes are guesses.
     rg = np.random.default_rng(7)
     for c in (*(1.4 + 2.37 * i for i in range(4)), *(29.95 + 2.35 * i for i in range(3))):
-        for i in range(6):
-            u, s = c + rg.uniform(-0.85, 0.85), rg.uniform(-0.16, 0.16, 3)
-            K.mat(("steel", "tan", "steel", "black")[i % 4]).pipe(
+        for i in range(17):
+            cable = i > 12
+            u, s = c + rg.uniform(-1.1, 1.1), rg.uniform(-0.3, 0.3, 3) * (2.2 if cable else 1)
+            v, low = rg.uniform(-1.12, -0.85), rg.uniform(2.6, 3.3)
+            K.mat("black" if cable else ("steelD", "steel", "black", "steelD", "tan")[i % 5]).pipe(
                 [
-                    at(u, -0.95, tier),
-                    at(u + s[0], -1.15, tier - 0.45),
-                    at(u + s[0] + s[1], -1.22, tier - 0.95),
-                    at(u + s[1], -1.42, tier - 1.5),
-                    at(u + s[2], -1.55, 2.7),
+                    at(u, v, tier - 0.03),
+                    at(u + s[0] * 0.4, v - rg.uniform(0.02, 0.14), tier - rg.uniform(0.25, 0.5)),
+                    at(u + s[0], v - rg.uniform(0.1, 0.3), tier - rg.uniform(0.8, 1.1)),
+                    at(u + s[1], -1.4, tier - 1.55),
+                    at(u + s[2], -1.55, low),
                 ],
-                rg.uniform(0.014, 0.026),
+                0.011 if cable else rg.uniform(0.01, 0.02),
                 8,
-                8,
+                6,
             )
-        # pairs of bent hoses from the thin lines, a small cylinder and line valves (25 and 30 November)
-        for o in (0.0, 1.13):
-            for s in (0, 0.13):
-                K.mat("white").pipe(
-                    [
-                        at(c + o + s, -1.0, tier),
-                        at(c + o + s - 0.04, -1.42, tier - 0.12),
-                        at(c + o + s - 0.02, -1.46, 4.35),
-                        at(c + o + s + 0.14, -1.2, 4.1),
-                    ],
-                    0.028,
-                    8,
-                    5,
-                )
-        K.mat("tan").tube(at(c - 0.4, -1.12, 4.05), at(c - 0.4, -1.12, 4.7), 0.1, 14)
-        K.mat("steel").lathe(
-            at(c - 0.4, -1.12, 4.7), at(c - 0.4, -1.12, tier), [(0, 0.1), (0.3, 0.03), (1, 0.03)], 12
-        )
-        for o, v in ((-0.75, -0.5), (0.3, -1.0), (0.8, -0.5), (1.3, -1.0)):
-            hand_valve(K, at(c + o, v, tier), d, 0.045, "steelD")
     # feeds from the vertical tanks, stack skids and a finned panel north of the rack
     for x, y, u, tank in ((34.52, 112.65, 6.95, (31.68, 115.6)), (53.72, 116.7, 26.38, (55.72, 121.22))):
         p, j = V(x, y, 0), at(u, 0.18, 0)
