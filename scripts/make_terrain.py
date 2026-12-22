@@ -47,7 +47,7 @@ from rasterio.warp import Resampling, reproject
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT + "/scripts/models3")
-from site_plan import FENCE, KERBED, LOT, PAD, RAMP, ROAD  # noqa: E402
+from site_plan import FENCE, KERBED, LOT, LOT_GRAVEL, LOT_PONDS, PAD, RAMP, ROAD  # noqa: E402
 
 CLASSES = ["sea", "beach", "sand", "soil", "scrub", "grass", "mud", "pond", "fill", "foam"]
 SEA, BEACH, SAND, SOIL, SCRUB, GRASS, MUD, POND, FILL, FOAM = range(10)
@@ -432,7 +432,9 @@ def bake(g, dem, lab, graded):
     z = np.where(dry & (~pad | (edge < 6)), np.maximum(z, slope), z)
     z = np.where(pad & (edge >= 6), GROUND_Z, z)
     lot = to_mask_dist(g.mask(LOT))
+    z = np.where(dry, np.maximum(z, -0.14 - np.maximum(lot - 1.5, 0) * 0.12), z)  # banks up to the slab
     z = np.where(lot < 4, np.clip(z, -1.25, -0.12), z)
+    z = np.where(g.mask(LOT_GRAVEL), -0.17, z)
     # sea and beach
     z = np.where((lab == SEA) | (lab == FOAM), SEA_Z, z)
     z = np.where(lab == BEACH, np.maximum(z, SEA_Z + 0.04), z)
@@ -645,6 +647,15 @@ def main():
     lab = tidy(lab, near)
     if layers:
         lab = standing_water(g, lab, layers)
+    # the ponds around the Starhopper lot with scrub on their banks and dry mud beyond, from an aerial photo
+    ponds = np.any([g.mask(p) for p in LOT_PONDS], 0)
+    lot, to_lot, to_pond = g.mask(LOT), to_mask_dist(g.mask(LOT)), to_mask_dist(ponds)
+    lab[(to_lot < 40) & (lab == POND)] = MUD
+    dry = to_pond < 17 + 5 * np.sin(g.X / 9) + 4 * np.sin(g.Y / 6 + g.X / 17)
+    lab[(lab == MUD) & (dry | (to_lot < 38) & (g.Y < 215))] = SCRUB  # brown, not the dark wet mud further out
+    lab[g.mask(LOT_GRAVEL)] = SOIL
+    lab[(rd > 15) & ((to_pond < 4) | (to_pond < 14) & (to_lot < 7)) & ~lot] = SCRUB
+    lab[ponds & ~lot] = POND
     z, water = bake(g, dem, lab, graded)
     shore, (lab, z, water) = extend_coast(g, shore, ((lab, SOIL), (z, -0.6), (water, -1.3)))
     reach = np.hypot(g.X, g.Y).astype(np.float32)

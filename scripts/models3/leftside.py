@@ -8,7 +8,6 @@ import math
 
 import numpy as np
 
-from farm import car
 from kit import COL, Kit, V, unit
 
 UP = V(0, 0, 1)
@@ -250,15 +249,54 @@ def build():
 
 
 def north_yard(K):
-    """Paved yard across the highway: leaning precast barrier, back parapet, SUV. See also hopper.py."""
-    a, b = V(-64.7, 208.5, 0), V(-55.3, 195.3, 0)
-    d = unit(b - a)
-    n = V(-d[1], d[0], 0)
-    lean = n * 0.45 + UP * 2.5
-    K.mat("white").slab([a, b, b + lean, a + lean], 0.2)
-    K.mat("steelD")
-    p = a + (b - a) * 0.98
-    K.beam(p + n * 1.7 + UP * 0.06, p + n * 0.55 + UP * 2.3, 0.14)
-    K.beam(p + n * 1.7 + UP * 0.06, p + n * 0.25 + UP * 0.06, 0.12)
-    K.mat("concL").beam((-62, 225.4, 0.2), (-31.8, 235.5, 0.2), 0.35, 0.7)
-    car(K, -36.8, 230.6, 165, "dark")
+    """Edges of the paved Starhopper lot across the highway: precast wall, parapets, wheel stops.
+
+    Plan and heights from an aerial photo of 7 December 2026 (about 0.5 m); the lean of the wall is within
+    0.3 m, the depth of the loose pieces a guess. The slab is LOT in site_plan.py, the rest in hopper.py."""
+
+    def run(points, step, gap, build):
+        """Equal pieces along a polyline"""
+        points = [V(*p, 0) for p in points]
+        length = np.cumsum([0] + [np.linalg.norm(q - p) for p, q in zip(points, points[1:])])
+        n = max(1, round(length[-1] / step))
+        ends = [
+            V(*(np.interp(length[-1] * i / n, length, [p[k] for p in points]) for k in range(3)))
+            for i in range(n + 1)
+        ]
+        for p, q in zip(ends, ends[1:]):
+            build(p, q - unit(q - p) * gap)
+        return ends[-1]
+
+    def leaning(p, q):
+        inwards = V(*unit(np.cross(UP, q - p))[:2], 0)
+        top = inwards * 0.75 + UP * 2.7
+        K.slab([p, q, q + top, p + top], 0.18)
+
+    K.mat("pad")
+    wall = [(-67.1, 212.5), (-65.9, 208.3), (-63.2, 203.7), (-60.9, 201.2), (-57.2, 195.5)]
+    end = run(wall, 1.66, 0.04, leaning)
+    # open end of the wall: raking prop on a sill, and two bent conduits on the outside
+    n = V(0.84, 0.54, 0)
+    K.beam(end + n * 1.55 + UP * 0.06, end + n * 0.8 + UP * 2.5, 0.12)
+    K.beam(end + n * 1.6 + UP * 0.06, end + n * 0.1 + UP * 0.06, 0.12)
+    K.beam(end + n * 1.25 + UP * 1.0, end + n * 0.35 + UP * 1.0, 0.1)
+    for t in (0.35, 0.95):
+        foot = end + V(-0.54, 0.84, 0) * t - n * 0.12
+        K.pipe([foot, foot + UP * 0.7 + n * 0.12, foot + UP * 1.7 + n * 0.45 + V(-0.2, 0.3, 0)], 0.05, 8, 4)
+
+    def upright(height, width):
+        return lambda p, q: K.beam(p + UP * height / 2, q + UP * height / 2, width, height)
+
+    run([(-63.7, 224.8), (-58.6, 227.4), (-48.7, 232.8), (-39.0, 237.8)], 6.0, 0.03, upright(1.15, 0.35))
+    run([(-36.9, 238.3), (-32.1, 237.95)], 6.0, 0, upright(1.35, 0.5))
+    # loose lengths of parapet along the curve in the west
+    run([(-64.1, 224.8), (-64.3, 222.8), (-65.7, 219.5), (-67.0, 215.2)], 3.5, 0.03, upright(1.1, 0.38))
+    run([(-64.9, 218.9), (-65.2, 216.6), (-65.8, 212.6)], 3.2, 0.03, upright(1.1, 0.3))
+    # wheel stops on the pond side, and the low kerb between the wall and the cabinets
+    run(
+        [(-30.6, 236.5), (-27.2, 232.1), (-25.1, 229.8), (-22.7, 226.9), (-21.0, 224.7)],
+        2.4,
+        0.12,
+        upright(0.2, 0.2),
+    )
+    run([(-55.4, 196.2), (-48.1, 186.3)], 4.0, 0.02, upright(0.14, 0.28))

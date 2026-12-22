@@ -1,6 +1,6 @@
-"""Plan outlines (model frame, metres) shared by ground.py and scripts/make_terrain.py. Pure data, no imports.
+"""Plan outlines (model frame, metres) shared by ground.py and scripts/make_terrain.py. Data without imports.
 
-Traced from the video, except the road and what borders on it (see ROAD)."""
+Traced from the video, except the road and what borders on it (see ROAD) and the Starhopper lot (see LOT)."""
 
 PAD = [
     (-113, 109),
@@ -61,16 +61,118 @@ ROAD = [
     (650, 306.4),
 ]
 FENCE = [(1.6, -104), (13, -119), (25, -137), (37.5, -154), (47, -169), (60, -190)]
+
+
+def meet(a, b, reach=4.7):
+    """Where the line from a through b comes within `reach` metres of the middle of ROAD (its edge: 5)"""
+    ux, uy = b[0] - a[0], b[1] - a[1]
+    hits = []
+    for (px, py), (qx, qy) in zip(ROAD, ROAD[1:]):
+        dx, dy = qx - px, qy - py
+        length = (dx * dx + dy * dy) ** 0.5
+        px, py = px - dy / length * reach - a[0], py + dx / length * reach - a[1]
+        cross = ux * dy - uy * dx
+        ahead, along = (px * dy - py * dx) / cross, (px * uy - py * ux) / cross
+        if ahead > 0 and -0.05 <= along <= 1.05:
+            hits.append((ahead, (a[0] + ux * ahead, a[1] + uy * ahead)))
+    return min(hits)[1]
+
+
+# The Starhopper lot, measured in an aerial photo of 7 December 2026 (about 0.5 m within the lot). The camera
+# was solved from the vehicle and its tilt set with the lot in NAIP 2024; the vehicle's place ties it to the
+# video. Its drive runs on to the edge of ROAD, wherever that is.
 LOT = [
-    (-48.9, 185.7),
-    (-43.5, 155.4),  # driveway down to the road: aerial
-    (-20, 164.1),
-    (-4, 186),
-    (-8.5, 198.6),
-    (-13.6, 213.2),
-    (-21.4, 225.7),
-    (-31.0, 236.3),
-    (-62.6, 226.0),
-    (-67.4, 218.2),
-    (-65.8, 210.0),
+    meet((-43.9, 177.3), (-51.8, 156.4)),
+    meet((-27.9, 183.2), (-21.4, 167.9)),
+    (-27.9, 183.2),
+    (-29.5, 186.5),
+    (-29.6, 189.0),
+    (-28.8, 190.9),
+    (-8.5, 198.0),
+    (-12.0, 207.7),
+    (-20.4, 224.4),
+    (-25.1, 230.1),
+    (-30.8, 236.8),
+    (-31.9, 238.1),
+    (-36.6, 238.6),
+    (-39.0, 238.1),
+    (-48.8, 233.0),
+    (-64.0, 225.0),
+    (-66.0, 222.2),
+    (-67.3, 218.3),
+    (-67.4, 215.8),
+    (-67.1, 212.5),
+    (-65.9, 208.3),
+    (-63.2, 203.7),
+    (-60.9, 201.2),
+    (-57.2, 195.5),
+    (-49.5, 184.6),
+    (-46.6, 185.4),
+    (-43.9, 177.3),
+]
+# Gravel between the lot and the road, east of the drive; its far end fades out along the shoulder
+LOT_GRAVEL = [
+    meet((-27.9, 183.2), (-21.4, 167.9)),
+    (-27.9, 183.2),
+    (-29.5, 186.5),
+    (-29.6, 189.0),
+    (-28.8, 190.9),
+    (-8.5, 198.0),
+    (-4.5, 197.2),
+    (0.5, 194.6),
+    (7.0, 193.4),
+    (14.0, 191.2),
+    (21.0, 190.8),
+    meet((21.0, 190.8), (24.0, 180.0)),
+    meet((-20.0, 190.0), (-19.0, 170.0)),
+]
+# Ponds on both sides of the lot, from the same photo (about 1 m; the far bank of the west one is less sure)
+LOT_PONDS = [
+    [
+        (-46.8, 240.5),
+        (-43.5, 242.4),
+        (-30.8, 243.9),
+        (-27.2, 247.4),
+        (-27.5, 252.0),
+        (-30.2, 253.6),
+        (-36.2, 255.0),
+        (-40.2, 254.0),
+        (-41.5, 251.4),
+        (-53.5, 247.6),
+        (-58.8, 245.7),
+        (-62.8, 241.2),
+        (-70.8, 236.1),
+        (-78.1, 231.0),
+        (-84.1, 224.5),
+        (-87.3, 213.5),
+        (-88.0, 207.1),
+        (-86.3, 201.9),
+        (-83.3, 196.6),
+        (-77.3, 193.4),
+        (-70.6, 191.4),
+        (-66.6, 193.3),
+        (-65.3, 197.2),
+        (-71.3, 205.0),
+        (-72.0, 210.2),
+        (-71.4, 219.9),
+        (-70.1, 225.1),
+        (-60.8, 234.1),
+        (-54.1, 235.3),
+        (-50.8, 236.3),
+    ],
+    [
+        (-19.8, 236.0),
+        (-14.8, 236.6),
+        (-10.1, 234.3),
+        (-6.8, 230.4),
+        (-4.8, 225.9),
+        (-3.4, 219.4),
+        (-2.4, 212.9),
+        (-3.4, 207.1),
+        (-6.7, 208.4),
+        (-9.4, 212.9),
+        (-10.4, 218.1),
+        (-16.8, 228.6),
+        (-18.8, 231.2),
+    ],
 ]
