@@ -32,6 +32,7 @@ def flange(K, p, q, r, n=14):
     p, q = V(*p), V(*q)
     for a, b in ((0, 0.42), (0.58, 1)):
         K.tube(p + (q - p) * a, p + (q - p) * b, r * 1.5, n)
+    K.bolts((p + q) / 2, q - p, r * 1.3, max(8, 2 * round(r * 20)), np.linalg.norm(q - p) / 2 + 0.03)
 
 
 def blind(K, p, d, r):
@@ -39,6 +40,7 @@ def blind(K, p, d, r):
     p, d = V(*p), unit(V(*d))
     K.tube(p - d * 0.16, p, r * 1.45, 16)
     K.tube(p + d * 0.02, p + d * 0.14, r * 1.45, 16)
+    K.bolts(p, d, r * 1.27, max(8, 2 * round(r * 20)), 0.18)
 
 
 def actuated_valve(K, c, d, r, length=2.3, ra=0.2, side=0.42, up=0.5, back=False):
@@ -283,7 +285,7 @@ def tube_bank(K, first, step, length, n, z, r, yaw):
         tops = vessel(K, p, p + d, r, z, mat="pipeB")
         s, e = tops[0], tops[-1]
         u = unit(e - s)
-        K.mat("conc").pipe([s - u * 1.1, e + u * 1.0, e + u * 1.0 - V(0, 0, 1.3)], 0.2, 10)
+        K.mat("taupe").pipe([s - u * 1.1, e + u * 1.0, e + u * 1.0 - V(0, 0, 1.3)], 0.2, 10)
         blind(K, s - u * 1.12, -u, 0.2)
         for t in (0.35, 0.7):
             c = s + (e - s) * t
@@ -296,15 +298,15 @@ def exchangers(K):
     tube_bank(K, (142.6, 166.3), (2.2, 0.55), 8.2, 4, 3.6, 0.85, yaw)
     tube_bank(K, (157.0, 134.1), (2.1, 0.53), 7.7, 4, 3.8, 0.9, yaw)
     # two grey vessels of the northern group
-    big = vessel(K, (162.0, 150.9), (160.6, 161.2), 1.35, 4.8, mat="grey", nozzles=3, rn=0.22)
+    big = vessel(K, (162.0, 150.9), (160.6, 161.2), 1.35, 4.8, mat="grey", nozzles=4, rn=0.24)
     vessel(K, (147.8, 150.9), (147.0, 157.8), 1.2, 4.4, mat="pipeB", nozzles=2)
     # 0.6 m vent line: along the top of the big vessel, over to the heater tower
-    z = 8.4
+    z = 7.7
     for t in big:
-        K.mat("steel").tube(t - V(0, 0, 0.2), (t[0], t[1], z), 0.22, 10)
-    run = [(159.4, 161.6, z), (160.6, 149.6, z), (145.0, 145.4, z), (143.6, 147.2, z), (143.2, 149.2, z)]
-    K.mat("conc").pipe(run, 0.42, 16)
-    blind(K, (159.4, 161.7, z), (0, 1, 0), 0.42)
+        K.mat("taupe").tube(t - V(0, 0, 0.2), (t[0], t[1], z), 0.24, 12)
+    run = [(160.5, 160.5, z), (161.75, 149.5, z), (145.7, 145.3, z), (144.3, 147.0, z), (143.9, 149.1, z)]
+    K.mat("taupe").pipe(run, 0.42, 16)
+    blind(K, (160.49, 160.6, z), (-0.11, 1, 0), 0.42)
     a, b = V(*run[1]), V(*run[2])
     for t in (0.06, 0.5, 0.94):
         c = a + (b - a) * t
@@ -316,10 +318,12 @@ def exchangers(K):
         K.mat("black")
         for i, j in ((-0.8, -0.8), (0.8, -0.8), (0.8, 0.8), (-0.8, 0.8)):
             K.beam((c[0] + i, c[1] + j, PAD), (c[0] + i, c[1] + j, z - 0.5), 0.16)
-        for lo, hi in ((PAD + 0.2, 4.4), (4.4, z - 0.6)):
-            cross(K, (c[0] - 0.8, c[1] - 0.8), (c[0] + 0.8, c[1] - 0.8), lo, hi, 0.09)
-            cross(K, (c[0] - 0.8, c[1] + 0.8), (c[0] + 0.8, c[1] + 0.8), lo, hi, 0.09)
-            cross(K, (c[0] - 0.8, c[1] - 0.8), (c[0] - 0.8, c[1] + 0.8), lo, hi, 0.09)
+        feet = [(c[0] + i, c[1] + j) for i, j in ((-0.8, -0.8), (0.8, -0.8), (0.8, 0.8), (-0.8, 0.8))]
+        levels = np.linspace(PAD + 0.2, z - 0.6, 6)  # close lacing on all four sides, as in the 1230 s still
+        for p, q in zip(feet, feet[1:] + feet[:1]):
+            for lo, hi in zip(levels, levels[1:]):
+                cross(K, p, q, lo, hi, 0.07)
+                K.beam((*p, hi), (*q, hi), 0.09)
         K.beam((c[0], c[1] - 0.9, z - 0.5), (c[0], c[1] + 0.9, z - 0.5), 0.2)
     # header from the northern shells past the first motor to the tower; its height is a guess
     hz = 8.5
@@ -331,7 +335,7 @@ def exchangers(K):
         (142.35, 152.63, hz),
         (144.12, 151.07, hz),
     ]
-    K.mat("conc").pipe(path, 0.33, 14)
+    K.mat("taupe").pipe(path, 0.33, 14)
     blind(K, path[0], V(*path[0]) - V(*path[1]), 0.33)
     for a, b in zip(path, path[1:]):
         a, b = V(*a), V(*b)
@@ -366,32 +370,135 @@ def exchangers(K):
         K.mat("steelD").tube((0, s * 4.1, 4), (0, s * 4.3, 4), 0.55, 12)
         K.mat("black").cbox((0, s * 3.0, PAD + 0.7), (1.6, 1.8, 1.4))
     K.frame()
-    # pipes and valves between the vessels: black cold lines on the upper level, bare lines with valves below
-    for p, q, z, r in (
-        ((148.1, 159.6), (150.1, 148.9), 6.0, 0.26),
-        ((146.4, 157.0), (149.0, 146.6), 7.0, 0.26),
-        ((156.4, 158.0), (152.8, 166.0), 6.0, 0.26),
-        ((158.0, 158.4), (154.4, 166.6), 5.4, 0.22),
+    exchanger_lines(K)
+
+
+def exchanger_lines(K):
+    """Pipes round the grey vessel and the valve lines beside it, traced on the 1230 s still.
+
+    One still gives no heights: these are fitted to the nozzles of the vessel and to the racks."""
+
+    def post(x, y, z, r):
+        K.mat("black").beam((x, y, PAD), (x, y, z - r), 0.18)
+        K.cbox((x, y, z - r - 0.05), (0.5, 0.5, 0.1))
+
+    # two loops from head to head, one above the other: clad bends, black jackets on the straight runs
+    for z, r, west, north, south in ((4.5, 0.4, 157.35, 162.4, 148.9), (3.6, 0.28, 156.95, 162.1, 149.3)):
+        a, b = V(west, 160.1, z), V(west + 1.95, 150.8, z)
+        d = unit(b - a)
+        K.mat("alu").pipe([(160.6, 160.9, z), (160.45, north, z), (west - 0.35, north - 0.35, z), a], r, 16)
+        K.pipe([b, b + d * 1.6, (162.2, south, z), (162.05, 151.2, z)], r, 16)
+        jacketed(K, [a, b], r * 0.96, 2.4)
+        for c, u in ((a, d), (b, d), (V(160.55, 161.45, z), V(-0.1, 1, 0)), (V(162.1, 150.6, z), V(0, 1, 0))):
+            K.mat("alu")
+            flange(K, c - u * 0.1, c + u * 0.1, r, 16)
+        for t in (0.12, 0.5, 0.88):
+            c = a + (b - a) * t
+            post(c[0], c[1], z, r)
+    # line from the vessel's belly, under the loops
+    K.mat("alu").pipe(
+        [(161.3, 155.6, 3.7), (161.3, 155.6, 3.1), (160.1, 155.4, 3.1), (160.45, 153.5, 3.1)], 0.33, 14
+    )
+    jacketed(K, [(160.45, 153.5, 3.1), (160.95, 150.9, 3.1)], 0.31, 1.8)
+    # branch off the upper loop, sweeping west and down; a second branch joins it from the cold header
+    K.mat("alu").lathe((157.75, 157.6, 4.5), (158.0, 156.2, 4.5), [(0, 0.46), (1, 0.46)], 16)
+    K.pipe(
+        [
+            (157.9, 156.7, 4.5),
+            (155.76, 156.5, 4.5),
+            (153.7, 155.5, 4.4),
+            (151.9, 153.75, 4.2),
+            (151.9, 153.75, PAD),
+        ],
+        0.3,
+        14,
+        3,
+    )
+    K.pipe([(148.85, 154.85, 6.0), (151.6, 155.7, 6.0), (153.6, 155.45, 4.4)], 0.3, 14, 3)
+    K.pipe(
+        [
+            (148.6, 155.2, 6.0),
+            (149.6, 156.4, 6.0),
+            (150.2, 153.6, 6.0),
+            (149.9, 152.3, 6.0),
+            (149.8, 152.2, 3.6),
+        ],
+        0.26,
+        12,
+        3,
+    )
+    flange(K, (149.1, 154.95, 6.0), (149.3, 155.0, 6.0), 0.3, 16)
+    flange(K, (150.05, 154.3, 6.0), (150.1, 154.1, 6.0), 0.26, 14)
+    # lower return beside it
+    K.mat("alu").pipe(
+        [
+            (158.9, 154.0, 3.6),
+            (157.6, 153.7, 3.0),
+            (156.6, 154.1, 3.0),
+            (155.2, 157.9, 3.0),
+            (155.2, 157.9, PAD),
+        ],
+        0.25,
+        12,
+        3,
+    )
+    # cold header and the capped bare header beside it, over the pump row's end
+    jacketed(K, [(148.1, 159.6, 6.0), (150.1, 148.9, 6.0), (150.1, 148.9, 4.4)], 0.3, 1.8)
+    K.mat("alu").lathe((148.65, 155.6, 6.0), (148.95, 154.1, 6.0), [(0, 0.36), (1, 0.36)], 16)
+    K.mat("taupe").pipe([(146.35, 156.3, 7.0), (148.2, 146.8, 7.0), (148.2, 146.8, 5.4)], 0.42, 16)
+    blind(K, (146.33, 156.4, 7.0), (-0.19, 1, 0), 0.42)
+    for x, y, z, r in (
+        (148.4, 158.0, 6.0, 0.3),
+        (149.6, 151.6, 6.0, 0.3),
+        (146.6, 155.2, 7.0, 0.42),
+        (147.7, 149.4, 7.0, 0.42),
     ):
-        jacketed(K, [(*p, z), (*q, z), (*q, z - 1.6)], r, 1.8)
-        K.mat("black")
-        for t in (0.15, 0.6):
-            c = V(*p) + (V(*q) - V(*p)) * t
-            K.beam((*c, PAD), (*c, z - r), 0.2)
-    for i, (x, y) in enumerate(
-        ((151.8, 157.9), (153.5, 158.4), (155.2, 158.8), (152.4, 154.6), (154.6, 155.2))
+        post(x, y, z, r)
+    # goosenecks: a pipe of the north rack stops from both sides, turns over, comes down on flanged risers
+    K.frame((*SOUTH, 0), YAW)
+    for path in (
+        [(53.2, 30.9), (52.0, 30.9), (51.35, 30.1), (50.97, 29.2), (51.5, 28.65)],
+        [(48.4, 30.9), (49.5, 30.9), (50.2, 30.65), (49.85, 29.85), (50.15, 29.1)],
     ):
-        K.mat("steel").pipe(
-            [(x, y + 2.6, 2.2), (x, y + 2.6, 3.6), (x + 0.6, y - 2.2, 3.6), (x + 0.6, y - 2.2, 2.0)], 0.2, 10
-        )
-        d = unit(V(0.6, -4.8, 0))
-        c = V(x, y + 2.6, 3.6) + d * 2.2
-        actuated_valve(K, c, d, 0.2, 1.2, 0.16, 0.1, 0.6)
+        path = [(*c, z) for c, z in zip(path, (7.05, 7.05, 7.05, 7.05, 5.7))]
+        K.mat("alu").pipe([*path, (*path[-1][:2], PAD)], 0.3, 14, 2)
+        x, y, z = path[-1]
+        flange(K, (x, y, z - 0.1), (x, y, z + 0.1), 0.3, 18)
+        a, b = V(*path[0]), V(*path[1])
+        flange(K, a, a + unit(b - a) * 0.2, 0.3, 18)
+    K.frame()
+    # three small valve lines
+    for path, c, kind in (
+        ([(155.18, 160.64), (155.76, 159.78), (156.13, 157.53), (155.31, 157.4)], (155.95, 158.7), "red"),
+        ([(153.75, 160.4), (153.5, 159.73), (153.92, 156.75), (153.2, 156.7)], (153.7, 158.2), "hand"),
+        ([(151.4, 159.72), (152.2, 159.85), (152.75, 156.27), (152.0, 156.2)], (152.44, 158.1), "red"),
+    ):
+        path = [(*p, 3.2) for p in path]
+        K.mat("alu").pipe([(*path[0][:2], PAD), *path, (*path[-1][:2], PAD)], 0.2, 12)
+        d = unit(V(*path[2]) - V(*path[1]))
+        c = V(*c, 3.2)
+        if kind == "red":
+            actuated_valve(K, c, d, 0.2, 1.2, 0.16, 0.1, 0.6)
+        else:
+            for s in (-0.55, 0.45):
+                hand_valve(K, c + d * s, d, 0.17)
         K.mat("steel")
-        flange(K, c + d * 1.1, c + d * 1.28, 0.2, 12)
-        K.mat("black").beam((*(c - d * 0.9)[:2], PAD), (*(c - d * 0.9)[:2], 3.4), 0.12)
-        if i % 2:
-            K.mat("steel").tube((x + 1, y - 1, 2.0), (x + 1, y - 1, 3.4), 0.3, 12)
+        for s in (-1.0, 1.05):
+            flange(K, c + d * (s - 0.08), c + d * (s + 0.08), 0.2, 12)
+        post(*(c - d * 0.75)[:2], 3.2, 0.2)
+    # bare line with gate valves south of them, with a short bypass
+    a, b = V(158.1, 152.2, 3.0), V(152.9, 151.0, 3.0)
+    d = unit(b - a)
+    K.mat("alu").pipe([(*a[:2], PAD), a, b, (*b[:2], PAD)], 0.24, 12)
+    K.pipe(
+        [a + d * 0.9, a + d * 0.9 + V(-0.3, -1.2, 0), a + d * 2.9 + V(-0.3, -1.2, 0), a + d * 2.9],
+        0.15,
+        10,
+        2,
+    )
+    for t in (1.7, 4.2):
+        hand_valve(K, a + d * t, d, 0.21)
+    post(*(a + d * 2.3)[:2], 3.0, 0.24)
 
 
 def booster_exchanger(K, o, yaw):
@@ -810,7 +917,8 @@ def racks(K):
     feed = [
         (1.2, 7.1, 0.3, "cold", 0, 17),
         (0.1, 7.1, 0.3, "cold", 0, 17),
-        (-1.1, 7.05, 0.27, "cold", 0, 17),
+        (-1.1, 7.05, 0.27, "cold", 0, 4.5),  # the gap is where the goosenecks turn down
+        (-1.1, 7.05, 0.27, "cold", 9.1, 17),
         (0.8, 4.75, 0.2, "bare", 0, 17),
         (-0.6, 4.75, 0.27, "cold", 0, 17),
     ]
