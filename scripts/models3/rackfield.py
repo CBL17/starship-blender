@@ -59,9 +59,9 @@ def actuated_valve(K, c, d, r, length=2.3, ra=0.2, side=0.42, up=0.5, back=False
 
 
 def jacketed(K, pts, r, pitch=1.35, body="black"):
-    """Black-jacketed cold pipe with bright clamp bands."""
+    """Cold pipe in a black jacket with bright clamp bands, or in a brown one with dark bands."""
     K.mat(body).pipe(pts, r, 14)
-    K.mat("steel")
+    K.mat("steel" if body == "black" else "dark")
     for a, b in zip(pts, pts[1:]):
         a, b = V(*a), V(*b)
         length = np.linalg.norm(b - a)
@@ -211,8 +211,9 @@ def pump_row(K, o, yaw, n, pitch, big):
     # discharge headers: the west one steps outside the east one, which starts with a blind flange
     zh = Z_DISCHARGE
     west = [(-1.3, -7.2, zh), (13.7, -7.2, zh), (16.6, -8.0, zh), (xe + 2, -8.0, zh)]
-    jacketed(K, west, 0.3)
-    jacketed(K, [(14.75, -6.9, zh), (xe + 2, -6.9, zh)], 0.3)
+    # brown jackets with dark bands: 30 November still
+    jacketed(K, west, 0.3, body="pipeB")
+    jacketed(K, [(14.75, -6.9, zh), (xe + 2, -6.9, zh)], 0.3, body="pipeB")
     K.mat("steel")
     blind(K, (-1.36, -7.2, zh), (-1, 0, 0), 0.3)
     blind(K, (14.7, -6.9, zh), (-1, 0, 0), 0.3)
@@ -274,15 +275,15 @@ def vessel(K, a, b, r, z, legs=(0.22, 0.78), mat="steel", nozzles=4, rn=0.14):
 
 
 def tube_bank(K, first, step, length, n, z, r, yaw):
-    """n parallel tan exchanger shells, each with its own top header pipe on four nozzles."""
+    """n parallel brown exchanger shells, each with its own top header pipe on four nozzles."""
     a = math.radians(yaw)
     d = V(-math.sin(a), math.cos(a)) * length
     for i in range(n):
         p = V(*first) + V(*step) * i
-        tops = vessel(K, p, p + d, r, z, mat="tan")
+        tops = vessel(K, p, p + d, r, z, mat="pipeB")
         s, e = tops[0], tops[-1]
         u = unit(e - s)
-        K.mat("steel").pipe([s - u * 1.1, e + u * 1.0, e + u * 1.0 - V(0, 0, 1.3)], 0.2, 10)
+        K.mat("conc").pipe([s - u * 1.1, e + u * 1.0, e + u * 1.0 - V(0, 0, 1.3)], 0.2, 10)
         blind(K, s - u * 1.12, -u, 0.2)
         for t in (0.35, 0.7):
             c = s + (e - s) * t
@@ -295,14 +296,14 @@ def exchangers(K):
     tube_bank(K, (142.6, 166.3), (2.2, 0.55), 8.2, 4, 3.6, 0.85, yaw)
     tube_bank(K, (157.0, 134.1), (2.1, 0.53), 7.7, 4, 3.8, 0.9, yaw)
     # two grey vessels of the northern group
-    big = vessel(K, (162.0, 150.9), (160.6, 161.2), 1.35, 4.8, mat="steel", nozzles=3, rn=0.22)
-    vessel(K, (147.8, 150.9), (147.0, 157.8), 1.2, 4.4, mat="steel", nozzles=2)
+    big = vessel(K, (162.0, 150.9), (160.6, 161.2), 1.35, 4.8, mat="grey", nozzles=3, rn=0.22)
+    vessel(K, (147.8, 150.9), (147.0, 157.8), 1.2, 4.4, mat="pipeB", nozzles=2)
     # 0.6 m vent line: along the top of the big vessel, over to the heater tower
     z = 8.4
     for t in big:
         K.mat("steel").tube(t - V(0, 0, 0.2), (t[0], t[1], z), 0.22, 10)
     run = [(159.4, 161.6, z), (160.6, 149.6, z), (145.0, 145.4, z), (143.6, 147.2, z), (143.2, 149.2, z)]
-    K.mat("steel").pipe(run, 0.42, 16)
+    K.mat("conc").pipe(run, 0.42, 16)
     blind(K, (159.4, 161.7, z), (0, 1, 0), 0.42)
     a, b = V(*run[1]), V(*run[2])
     for t in (0.06, 0.5, 0.94):
@@ -320,6 +321,24 @@ def exchangers(K):
             cross(K, (c[0] - 0.8, c[1] + 0.8), (c[0] + 0.8, c[1] + 0.8), lo, hi, 0.09)
             cross(K, (c[0] - 0.8, c[1] - 0.8), (c[0] - 0.8, c[1] + 0.8), lo, hi, 0.09)
         K.beam((c[0], c[1] - 0.9, z - 0.5), (c[0], c[1] + 0.9, z - 0.5), 0.2)
+    # header from the northern shells past the first motor to the tower; its height is a guess
+    hz = 8.5
+    path = [
+        (149.33, 168.88, hz),
+        (139.93, 166.08, hz),
+        (141.5, 161.89, hz),
+        (141.21, 156.5, hz),
+        (142.35, 152.63, hz),
+        (144.12, 151.07, hz),
+    ]
+    K.mat("conc").pipe(path, 0.33, 14)
+    blind(K, path[0], V(*path[0]) - V(*path[1]), 0.33)
+    for a, b in zip(path, path[1:]):
+        a, b = V(*a), V(*b)
+        c, u = (a + b) / 2, unit(b - a)
+        flange(K, c - u * 0.12, c + u * 0.12, 0.33, 16)
+    for x, y, _ in (path[1], path[3]):
+        K.mat("black").beam((x, y, PAD), (x, y, hz - 0.35), 0.24)
     # heater tower: louvred frame, blue fans on both sides, three open stacks
     K.frame((143.1, 150.8, 0), yaw)
     K.mat("black")
@@ -383,7 +402,7 @@ def booster_exchanger(K, o, yaw):
     # shell, 7.7 m long, east of the row (30 Nov still + NOAA)
     zv, r = 4.5, 1.35
     p, q = V(42.7, -2.1, zv), V(43.2, 5.6, zv)
-    K.mat("tan").tank(p, q, r, 0.55, 28)
+    K.mat("pipeB").tank(p, q, r, 0.55, 28)
     for t in (0.14, 0.4, 0.66, 0.88):
         c = p + (q - p) * t
         K.lathe(c - V(0, 0.04, 0), c + V(0, 0.04, 0), [(0, r * 1.015), (1, r * 1.015)], 28, False)
