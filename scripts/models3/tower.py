@@ -309,16 +309,23 @@ def hoist(K, dz):
             K.tube(r, V(r[0], r[1], 136.6), 0.028, 8)
 
 
-def carriage(K, dz):
-    """Catch-arm carriage and arms. The arms point east as in stills of 16 Dec 2026; dz lifts everything from
-    where it was measured to where its shadow falls in video f700. Both arms turn on one post at the tower's
-    south-east corner. Their joints are triangulated in aerial photos of 7 and 13 December 2026 (0.1 m; the
-    lower chords 0.3 m); tube sizes are read off, the ties between the chords are partly guessed."""
+HINGE = (8.3, -1.5)  # plan of the post both catch arms turn on, in the tower's frame
+ARMS = {-1: -93.0, 1: 4.0}  # heading of the south and the north catch arm, degrees from the tower's x'
+
+
+def carriage(K, dz, arms=ARMS):
+    """Catch-arm carriage and arms. dz lifts everything from where it was measured to where its shadow falls in
+    video f700. Both arms turn on one post at the tower's south-east corner. Headings: the north arm stands
+    3 to 5 deg north of the tower's x' in three aerial photos; the south arm lies beside it when the carriage
+    is down (7 December 2026) and was swung out to -93 deg on 13 December. The shadow on the flats in video
+    f300, f320 and f330 shows that second position: the ground a closed south arm would shade is sunlit, the
+    north arm's is dark. Between -75 and -110 deg the shadow cannot tell. Joints: triangulated in aerial
+    photos of 7 and 13 December 2026 (0.1 m; the lower chords 0.3 m); tube sizes are read off, the ties
+    between the chords are partly guessed."""
     up = V(0, 0, 1)
     carriage_rings(K, dz)
     hoist(K, dz)
-    mid = -1.5  # y' of the line between the arms, through the hinge post
-    post = V(8.3, mid, dz)
+    post = V(*HINGE, dz)
     K.mat("black").tube(post + up * 13.3, post + up * 31.2, 0.45, 24)
     for z in (13.6, 15.4, 28.6, 30.6):
         K.tube(post + up * (z - 0.25), post + up * (z + 0.25), 0.62, 24)
@@ -337,149 +344,163 @@ def carriage(K, dz):
             p, q = (a, b) if j % 2 else (b, a)
             K.beam(p + up * z, q + up * (z + 15.5 / 9), 0.09)
             K.beam(a + up * z, b + up * z, 0.09)
-    star = {}
-    for s in (-1, 1):
+    for s, heading in arms.items():
+        K.frame(tower_to_world(V(*HINGE, 0)), YAW + heading)
+        catch_arm(K, s, dz)
+        K.frame(ORIGIN, YAW)
+        swing_cylinder(K, s, dz, heading)
 
-        def P(x, off, z):
-            return V(x, mid + s * off, z + dz)
 
-        def T(a, b, r, n=16):
-            K.tube(P(*a), P(*b), r, n)
+def catch_arm(K, s, dz):
+    """One catch arm in its own frame: origin at the hinge post, x along the arm. s = -1 the south arm, 1 the
+    north one, its mirror image. x is counted as in the tower's frame while the arm points along x'."""
+    up = V(0, 0, 1)
 
-        K.mat("black")
-        foot, head = (8.3, 0.0, 13.7), (8.3, 0.0, 30.4)
-        hub, west = (12.1, 1.7, 30.6), (10.3, 4.6, 30.7)
-        bend, east, tip = (14.3, 8.2, 30.6), (27.0, 8.3, 30.6), (30.4, 5.0, 30.4)
-        inner = (16.4, 4.9, 30.3)
-        b1, b2, b3, b4 = (14.7, 5.5, 22.5), (17.2, 5.45, 24.0), (21.9, 5.4, 23.9), (27.1, 5.3, 23.6)
-        star[s] = P(*hub)
-        # root: from the post to the hub and to the outer chord
-        for a, b, r in (
-            (head, hub, 0.38),
-            (head, west, 0.36),
-            (foot, hub, 0.42),
-            (foot, west, 0.42),
-            (hub, inner, 0.38),
-            (hub, (12.9, 6.9, 30.6), 0.34),
-            (hub, b1, 0.36),
-        ):
-            T(a, b, r, 18)
-        # chords
-        K.pipe([P(*q) for q in (west, bend, east, tip)], 0.36, 18, 1.5)
-        T(inner, tip, 0.34, 18)
-        K.pipe([P(*q) for q in (foot, b1, b2, b3, b4)], 0.38, 18, 1.5)
-        # web: posts up to both chords, diagonals falling outwards
-        for a, b, r in (
-            (b1, (12.4, 6.5, 30.6), 0.3),
-            (b1, (14.6, 8.2, 30.6), 0.27),
-            (b1, (15.2, 4.0, 30.4), 0.27),
-            (b2, (17.2, 8.2, 30.6), 0.27),
-            (b2, (17.2, 4.9, 30.3), 0.3),
-            (b2, (14.9, 8.2, 30.6), 0.25),
-            (b2, (14.9, 3.8, 30.4), 0.28),
-            (b3, (21.7, 8.2, 30.6), 0.25),
-            (b3, (21.9, 4.9, 30.3), 0.3),
-            (b3, (17.9, 4.9, 30.3), 0.28),
-            (b3, (18.0, 8.2, 30.6), 0.25),
-            (b4, (26.9, 8.3, 30.6), 0.25),
-            (b4, (27.0, 4.9, 30.3), 0.3),
-            (b4, (22.6, 4.9, 30.3), 0.28),
-            (b4, (22.6, 8.2, 30.6), 0.25),
-            (b4, tip, 0.27),
-            ((17.4, 4.9, 30.3), (20.8, 8.2, 30.6), 0.22),
-            ((22.3, 4.9, 30.3), (25.8, 8.2, 30.6), 0.22),
-        ):
-            T(a, b, r)
-        for x in np.arange(12.4, 27, 2.05):
-            K.beam(P(x, 5.4 if x > 14 else 3.2, 30.85), P(x, 8.4 if x > 14 else 6.6, 30.85), 0.2, 0.26)
-        # catch rail along the inner edge, 9.1 m clear between the two, on stiffened seats; its end piece
-        # carries a cylinder with a pale end
-        K.beam(P(17.0, 4.95, 30.95), P(27.8, 4.95, 30.95), 0.75, 1.0)
-        K.beam(P(28.05, 4.95, 30.85), P(30.5, 4.95, 30.85), 0.8, 0.85)
-        K.tube(P(27.8, 4.95, 30.9), P(28.05, 4.95, 30.9), 0.3, 16)
-        for x in np.arange(17.6, 27.8, 1.2):
-            K.beam(P(x, 4.54, 30.5), P(x, 4.54, 31.4), 0.05, 0.1)
-        for x in (17.3, 21.9, 27.0):
-            for o in (-0.25, 0.25):
-                K.beam(P(x + o, 4.95, 29.6), P(x + o, 4.95, 30.5), 0.08, 0.7)
-        K.lathe(
-            P(27.9, 5.35, 31.55),
-            P(30.5, 5.35, 31.55),
-            [(0, 0.26), (0.06, 0.26), (0.07, 0.22), (0.9, 0.22), (0.91, 0.28), (1, 0.28)],
-            18,
-        )
-        K.mat("white").tube(P(30.5, 5.35, 31.55), P(30.85, 5.35, 31.55), 0.15, 16)
-        K.mat("steelD").beam(P(17.0, 4.95, 31.49), P(27.8, 4.95, 31.49), 0.6, 0.08)
-        # grating walkway beside the rail, timber boards, cross boards at the end
-        K.mat("steelD").beam(P(12.6, 5.65, 31.2), P(26, 5.65, 31.2), 0.6, 0.08)
-        K.mat("tan")
-        for x in np.arange(12.4, 24.4, 0.3):
-            if abs(x - 21.3) > 0.3:
-                K.beam(P(x - 0.13, 6.3, 31.24), P(x + 0.13, 6.3, 31.24), 0.62, 0.07)
-        for o in np.arange(5.6, 8.1, 0.3):
-            K.beam(P(24.9, o, 31.24), P(25.8, o, 31.24), 0.26, 0.07)
-        # outer walkway on ribs, close-set railing posts
-        edge = [P(10.4, 4.7, 31.15), P(14.3, 8.25, 31.15), P(26.9, 8.4, 31.15)]
-        K.mat("steelD")
-        for a, b in zip(edge, edge[1:]):
-            K.beam(a, b, 0.8, 0.06)
-        K.mat("black")
-        for a, b in zip(edge, edge[1:]):
-            d = unit(b - a)
-            n = V(-d[1], d[0], 0) * s
-            for t in np.arange(0.4, np.linalg.norm(b - a), 0.95):
-                q = a + d * t - up * 0.08
-                K.beam(q - n * 0.45, q + n * 0.62, 0.08, 0.12)
-        railing(K, [V(x, y + s * 0.42, z) for x, y, z in edge], 1.1, 0.95)
-        # cable trays from the hinge along the outer walkway
-        for i in range(4):
-            K.mat("steel" if i % 2 else "dark")
-            K.pipe(
-                [
-                    P(8.9, 1.2 + 0.1 * i, 31.35),
-                    P(10.5, 4.3 + 0.1 * i, 31.3),
-                    P(12.3, 6.0 + 0.09 * i, 31.3),
-                    P(24.5, 6.75 + 0.09 * i, 31.3),
-                ],
-                0.03,
-                12,
-                5,
-            )
-        # studded post hanging under the end of the arm, held back by a hydraulic strut
-        K.mat("black").beam(P(27.0, 5.3, 24.0), P(27.0, 5.3, 19.0), 0.3, 0.34)
-        K.mat("tan")
-        for z in np.arange(19.3, 23.6, 0.36):
-            K.beam(P(26.96, 5.02, z), P(26.96, 5.58, z), 0.07, 0.09)
-        a, b = P(21.4, 5.4, 23.3), P(26.9, 5.3, 19.8)
-        c = a + (b - a) * 0.3
-        K.mat("black").tube(a, c, 0.13, 16)
-        K.mat("white").tube(c, c + unit(b - a) * 0.3, 0.16, 16)
-        K.mat("steel").tube(c + unit(b - a) * 0.3, b, 0.07, 14)
-        # swing cylinder below the walkways: white bolted cover at its root, flanged barrel, bright rod
-        a = V(6.6, -2.9, 29.1 + dz) if s < 0 else V(9.0, 0.45, 29.1 + dz)
-        b = P(12.6, 5.6, 29.3)
+    def P(x, off, z):
+        return V(x - HINGE[0], s * off, z + dz)
+
+    def T(a, b, r, n=16):
+        K.tube(P(*a), P(*b), r, n)
+
+    K.mat("black")
+    foot, head = (8.3, 0.0, 13.7), (8.3, 0.0, 30.4)
+    hub, west = (12.1, 1.7, 30.6), (10.3, 4.6, 30.7)
+    bend, east, tip = (14.3, 8.2, 30.6), (27.0, 8.3, 30.6), (30.4, 5.0, 30.4)
+    inner = (16.4, 4.9, 30.3)
+    b1, b2, b3, b4 = (14.7, 5.5, 22.5), (17.2, 5.45, 24.0), (21.9, 5.4, 23.9), (27.1, 5.3, 23.6)
+    # root: from the post to the hub and to the outer chord
+    for a, b, r in (
+        (head, hub, 0.38),
+        (head, west, 0.36),
+        (foot, hub, 0.42),
+        (foot, west, 0.42),
+        (hub, inner, 0.38),
+        (hub, (12.9, 6.9, 30.6), 0.34),
+        (hub, b1, 0.36),
+    ):
+        T(a, b, r, 18)
+    # chords
+    K.pipe([P(*q) for q in (west, bend, east, tip)], 0.36, 18, 1.5)
+    T(inner, tip, 0.34, 18)
+    K.pipe([P(*q) for q in (foot, b1, b2, b3, b4)], 0.38, 18, 1.5)
+    # web: posts up to both chords, diagonals falling outwards
+    for a, b, r in (
+        (b1, (12.4, 6.5, 30.6), 0.3),
+        (b1, (14.6, 8.2, 30.6), 0.27),
+        (b1, (15.2, 4.0, 30.4), 0.27),
+        (b2, (17.2, 8.2, 30.6), 0.27),
+        (b2, (17.2, 4.9, 30.3), 0.3),
+        (b2, (14.9, 8.2, 30.6), 0.25),
+        (b2, (14.9, 3.8, 30.4), 0.28),
+        (b3, (21.7, 8.2, 30.6), 0.25),
+        (b3, (21.9, 4.9, 30.3), 0.3),
+        (b3, (17.9, 4.9, 30.3), 0.28),
+        (b3, (18.0, 8.2, 30.6), 0.25),
+        (b4, (26.9, 8.3, 30.6), 0.25),
+        (b4, (27.0, 4.9, 30.3), 0.3),
+        (b4, (22.6, 4.9, 30.3), 0.28),
+        (b4, (22.6, 8.2, 30.6), 0.25),
+        (b4, tip, 0.27),
+        ((17.4, 4.9, 30.3), (20.8, 8.2, 30.6), 0.22),
+        ((22.3, 4.9, 30.3), (25.8, 8.2, 30.6), 0.22),
+    ):
+        T(a, b, r)
+    for x in np.arange(12.4, 27, 2.05):
+        K.beam(P(x, 5.4 if x > 14 else 3.2, 30.85), P(x, 8.4 if x > 14 else 6.6, 30.85), 0.2, 0.26)
+    # catch rail along the inner edge, 9.1 m clear between the two, on stiffened seats; its end piece
+    # carries a cylinder with a pale end
+    K.beam(P(17.0, 4.95, 30.95), P(27.8, 4.95, 30.95), 0.75, 1.0)
+    K.beam(P(28.05, 4.95, 30.85), P(30.5, 4.95, 30.85), 0.8, 0.85)
+    K.tube(P(27.8, 4.95, 30.9), P(28.05, 4.95, 30.9), 0.3, 16)
+    for x in np.arange(17.6, 27.8, 1.2):
+        K.beam(P(x, 4.54, 30.5), P(x, 4.54, 31.4), 0.05, 0.1)
+    for x in (17.3, 21.9, 27.0):
+        for o in (-0.25, 0.25):
+            K.beam(P(x + o, 4.95, 29.6), P(x + o, 4.95, 30.5), 0.08, 0.7)
+    K.lathe(
+        P(27.9, 5.35, 31.55),
+        P(30.5, 5.35, 31.55),
+        [(0, 0.26), (0.06, 0.26), (0.07, 0.22), (0.9, 0.22), (0.91, 0.28), (1, 0.28)],
+        18,
+    )
+    K.mat("white").tube(P(30.5, 5.35, 31.55), P(30.85, 5.35, 31.55), 0.15, 16)
+    K.mat("steelD").beam(P(17.0, 4.95, 31.49), P(27.8, 4.95, 31.49), 0.6, 0.08)
+    # grating walkway beside the rail, timber boards, cross boards at the end
+    K.mat("steelD").beam(P(12.6, 5.65, 31.2), P(26, 5.65, 31.2), 0.6, 0.08)
+    K.mat("tan")
+    for x in np.arange(12.4, 24.4, 0.3):
+        if abs(x - 21.3) > 0.3:
+            K.beam(P(x - 0.13, 6.3, 31.24), P(x + 0.13, 6.3, 31.24), 0.62, 0.07)
+    for o in np.arange(5.6, 8.1, 0.3):
+        K.beam(P(24.9, o, 31.24), P(25.8, o, 31.24), 0.26, 0.07)
+    # outer walkway on ribs, close-set railing posts
+    edge = [P(10.4, 4.7, 31.15), P(14.3, 8.25, 31.15), P(26.9, 8.4, 31.15)]
+    K.mat("steelD")
+    for a, b in zip(edge, edge[1:]):
+        K.beam(a, b, 0.8, 0.06)
+    K.mat("black")
+    for a, b in zip(edge, edge[1:]):
         d = unit(b - a)
-        n = unit(np.cross(d, up))
-        K.mat("black").tube(a, a + d * 3.4, 0.34, 18)
-        K.mat("steelD").tube(a + d * 3.4, b, 0.19, 16)
-        for t in (1.0, 3.3):
-            K.mat("black").tube(a + d * t, a + d * (t + 0.16), 0.5, 20)
-            K.mat("steelD").bolts(a + d * (t + 0.08), d, 0.43, 14, 0.08, 0.06)
-        an = np.radians(np.arange(-30, 211, 30))
-        ring = [n * 0.72 * np.cos(t) + up * 0.72 * np.sin(t) for t in an]
-        m = len(ring)
-        lid = [a - d * 0.55 + q for q in ring] + [a + d * 0.75 + q for q in ring]
-        K.mat("white").add(
-            lid,
-            [(i, i + 1, i + 1 + m, i + m) for i in range(m - 1)]
-            + [tuple(range(m)), tuple(range(2 * m - 1, m - 1, -1))],
+        n = V(-d[1], d[0], 0) * s
+        for t in np.arange(0.4, np.linalg.norm(b - a), 0.95):
+            q = a + d * t - up * 0.08
+            K.beam(q - n * 0.45, q + n * 0.62, 0.08, 0.12)
+    railing(K, [q + V(0, s * 0.42, 0) for q in edge], 1.1, 0.95)
+    # cable trays from the hinge along the outer walkway
+    for i in range(4):
+        K.mat("steel" if i % 2 else "dark")
+        K.pipe(
+            [
+                P(8.9, 1.2 + 0.1 * i, 31.35),
+                P(10.5, 4.3 + 0.1 * i, 31.3),
+                P(12.3, 6.0 + 0.09 * i, 31.3),
+                P(24.5, 6.75 + 0.09 * i, 31.3),
+            ],
+            0.03,
+            12,
+            5,
         )
-        for q in ring[1:-1]:
-            bolt_heads(K, [a + q - d * 0.42, a + q + d * 0.62], q, 0.07)
-    # tie between the two hubs, flanged in the middle
-    c = (star[-1] + star[1]) / 2
-    K.mat("black").tube(star[-1], star[1], 0.32, 18)
-    K.tube(c - V(0, 0.09, 0), c + V(0, 0.09, 0), 0.4, 18)
+    # studded post hanging under the end of the arm, held back by a hydraulic strut
+    K.mat("black").beam(P(27.0, 5.3, 24.0), P(27.0, 5.3, 19.0), 0.3, 0.34)
+    K.mat("tan")
+    for z in np.arange(19.3, 23.6, 0.36):
+        K.beam(P(26.96, 5.02, z), P(26.96, 5.58, z), 0.07, 0.09)
+    a, b = P(21.4, 5.4, 23.3), P(26.9, 5.3, 19.8)
+    c = a + (b - a) * 0.3
+    K.mat("black").tube(a, c, 0.13, 16)
+    K.mat("white").tube(c, c + unit(b - a) * 0.3, 0.16, 16)
+    K.mat("steel").tube(c + unit(b - a) * 0.3, b, 0.07, 14)
+    # half of the tie between the two hubs, with its flange; the halves meet when both arms are closed
+    K.mat("black").tube(P(*hub), P(12.1, 0.01, 30.6), 0.32, 18)
+    K.tube(P(12.1, 0.1, 30.6), P(12.1, 0.01, 30.6), 0.4, 18)
+
+
+def swing_cylinder(K, s, dz, heading):
+    """Hydraulic cylinder that turns a catch arm, below the walkways: white bolted cover at its root on the
+    carriage, flanged barrel, bright rod pinned to the arm"""
+    up = V(0, 0, 1)
+    a = V(6.6, -2.9, 29.1 + dz) if s < 0 else V(9.0, 0.45, 29.1 + dz)
+    c, t = np.cos(np.radians(heading)), np.sin(np.radians(heading))
+    u, v = 12.6 - HINGE[0], s * 5.6
+    b = V(HINGE[0] + c * u - t * v, HINGE[1] + t * u + c * v, 29.3 + dz)
+    d = unit(b - a)
+    n = unit(np.cross(d, up))
+    K.mat("black").tube(a, a + d * 3.4, 0.34, 18)
+    K.mat("steelD").tube(a + d * 3.4, b, 0.19, 16)
+    for t in (1.0, 3.3):
+        K.mat("black").tube(a + d * t, a + d * (t + 0.16), 0.5, 20)
+        K.mat("steelD").bolts(a + d * (t + 0.08), d, 0.43, 14, 0.08, 0.06)
+    an = np.radians(np.arange(-30, 211, 30))
+    ring = [n * 0.72 * np.cos(t) + up * 0.72 * np.sin(t) for t in an]
+    m = len(ring)
+    lid = [a - d * 0.55 + q for q in ring] + [a + d * 0.75 + q for q in ring]
+    K.mat("white").add(
+        lid,
+        [(i, i + 1, i + 1 + m, i + m) for i in range(m - 1)]
+        + [tuple(range(m)), tuple(range(2 * m - 1, m - 1, -1))],
+    )
+    for q in ring[1:-1]:
+        bolt_heads(K, [a + q - d * 0.42, a + q + d * 0.62], q, 0.07)
 
 
 ARM_W, ARM_L, ARM_D = -0.7, 17.25, 3.9  # u of the west and east ends, depth
