@@ -1,5 +1,5 @@
-"""West side of Pad 2: painted highway wall, OLM service structure, wash bay, block building, lift
-station, containers, gate wall and the north yard across the highway.
+"""West side of Pad 2: painted highway wall, OLM service structure, lift station,
+containers, gate wall and the north yard across the highway.
 
 Shapes come from RGV Aerial Photography flyovers of 19-26 October and 25 November 2026, positions from
 frames 1, 150, 300 and 700 of the target video with the ground at z = 0."""
@@ -142,24 +142,6 @@ def service_structure(K, c, yaw):
     K.beam(h + UP * 1.45, h + UP * 1.75 - out * 0.9, 0.1)
 
 
-def building_and_wash_bay(K):
-    """Block building with a flat lid; on its west side the truck wash slab with a sump trough."""
-    K.frame((-50.1, 116.5, 0), 10.5)
-    K.mat("concL").box((0, 0, 0), (5.8, 13.6, 3.45))
-    K.mat("dark").box((-0.08, -0.08, 3.4), (5.88, 13.68, 3.6))
-    K.mat("steel").box((0.04, 0.04, 3.5), (5.76, 13.56, 3.63))
-    K.mat("concL").box((-8.8, 0, 0), (0, 18.2, 0.05))
-    K.mat("concD").box((-8.75, 5.95, 0), (0, 6.03, 0.06))
-    K.mat("concL")
-    K.box((-11.5, 6.0, 0), (-11.2, 18.5, 0.6))
-    K.box((-11.2, 18.2, 0), (-0.8, 18.5, 0.6))
-    K.box((-9.05, 0.4, 0), (-8.75, 10.2, 0.6))
-    K.box((-9.05, 11.9, 0), (-8.75, 18.2, 0.6))
-    K.mat("dark").box((-11.2, 6.4, 0), (-9.05, 18.2, 0.04))
-    K.mat("concD").box((-11.2, 5.4, 0), (-9.05, 6.4, 0.03))
-    K.frame()
-
-
 def lift_station(K):
     """Blue pump set on a round slab by the gate, with four manholes behind it."""
     K.frame((-102.1, 109.7, 0), 10.5)
@@ -219,7 +201,6 @@ def build():
     K.mat("black")
     wall(K, [(-99.2, 50, 1.05), (-102.6, 53.2, 4.2), (-126, 75.4, 4.2)], 0.45, -1.3)
     service_structure(K, (-73.3, 120.0), -57)
-    building_and_wash_bay(K)
     lift_station(K)
     # two open-top containers with corner posts
     for x, y in ((-44.1, 140.9), (-37.75, 143.6)):

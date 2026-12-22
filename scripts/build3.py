@@ -20,6 +20,7 @@ for m in a[1:] or [
     "farm",
     "rackfield",
     "leftside",
+    "buildings",
     "tower1",
     "apron",
     "ground",
