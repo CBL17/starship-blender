@@ -39,10 +39,10 @@ EDGE = [
     (487, 122, 4),
     (470, 160, 4),
     (464, 225, 4),
-    (456, 249, 2),
-    (420, 243.5, 2),
-    (260, 217.5, 2),
-    (239, 213.5, 2),
+    (456, 260.3, 2),  # along the road, see site_plan.py
+    (420, 252.7, 2),
+    (260, 219, 2),
+    (239, 214.6, 2),
     (239, 111, 2),  # joins the Pad 2 slab
     (182, 99.5, 2),
     (172, 86, 20),
@@ -117,7 +117,7 @@ def smooth(t):
 def height(x, y):
     """Yard surface: highest round the tower, level with the Pad 2 slab and the road at their edges."""
     west = smooth((x - 242) / 50)
-    road = smooth((214 + (x - 239) * 0.16 - y) / 30)
+    road = smooth((214.6 + (x - 239) * 0.2107 - y) / 30)
     south = 0.35 + 0.65 * smooth((y + 60) / 70)  # guess: the filled south half drains to the flat
     return -0.12 + (YARD + 0.12) * west * road * south
 
@@ -251,17 +251,7 @@ def trench(K):
 
 
 def walls(K):
-    # blast wall in front of the road entrance, and what is left of the old pad's kerb
-    line = [(406, 176.5), (423.5, 180.5), (441, 165.5)]
-    for a, b in zip(line, line[1:]):
-        z = height(*a)
-        K.mat("concL").beam((*a, z + 2.4), (*b, z + 2.4), 0.6, 5.0)
-        length = math.dist(a, b)
-        K.mat("concD")
-        for t in np.arange(3, length, 3):
-            p = V(*a) + (V(*b) - V(*a)) * t / length
-            side = unit(V(*b) - V(*a)) * 0.05
-            K.beam((*(p - side), z + 2.4), (*(p + side), z + 2.4), 0.63, 4.96)
+    # what is left of the old pad's kerb
     kerb = [(282, 34), (299, 31), (322, 15)]
     for a, b in zip(kerb, kerb[1:]):
         K.mat("concL").beam((*a, height(*a) + 0.2), (*b, height(*b) + 0.2), 0.5, 0.7)
