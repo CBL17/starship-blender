@@ -1,16 +1,16 @@
-"""Starhopper, the 2019 test vehicle, on its lot across the road behind Pad 2, as it stood in 2026: bare steel.
-Its cladding, leg fairings, masts, cameras, radar and engine are gone.
+"""Starhopper, the 2019 test vehicle, on its lot across the road behind Pad 2, as it stood in 2026.
+
+It is bare steel now: its cladding, leg fairings, masts, cameras, radar and engine are gone.
 
 Sources, all used for measuring only:
-- drone video, frames 300 to 700: position (the west leg shows beside the tower) and outline of the lot
-- NOAA aerial, early 2026 (public domain): the three feet, the four tanks on the dome, painted bays
-- six ground photos, November 2024 to July 2026: cameras solved together from the 9 m body, the sheet joints and the legs
-  (2 to 5 px in 2300 to 4100 px wide pictures, about 5 cm). The body was then unrolled into azimuth and height, and
-  dome parts were triangulated from two to four pictures. Two more of 2026 (May, October) show the same state.
+- drone video, frames 300 to 700: position (the west leg shows beside the tower)
+- NOAA aerial, early 2026 (public domain): the three feet and the four tanks on the dome
+- six ground photos, November 2024 to July 2026: cameras solved together from the 9 m body, the sheet
+  joints and the legs (2 to 5 px in 2300 to 4100 px wide pictures, about 5 cm). The body was then unrolled
+  into azimuth and height, and dome parts were triangulated from two to four pictures.
 Azimuths are in the model frame. The legs are P = 198, Q = 318 and T = 78 degrees.
-Pictures disagree by 0.2 m on the gooseneck vent (dome_pipes) and on the fourth tank, which only one shows.
-Marked "guess" below = not measured. The lot is empty in the video, so vehicles are left out. It has no kerb on the
-east side: photos of 2025 and 2026 show the bare edge of the slab. Its walls are in leftside.py."""
+Marked "guess" below = not measured. The lot is empty in the video, so vehicles are left out.
+Its walls are in leftside.py."""
 
 import math
 
@@ -77,7 +77,7 @@ def sheet(K, rows, tone):
 
 
 def oval(K, deg, z, half, lift):
-    """rings of an ellipse that follows the body: half = [(half width, half height)], lift = [height above it]"""
+    """rings of an ellipse on the body: half = [(half width, half height)], lift = [height above it]"""
     n, points = 48, []
     for (a, b), up in zip(half, lift):
         points += [
@@ -162,7 +162,7 @@ def underside(K):
         for k in (33, 51, 69, 87):
             slot(K, leg + k - 7.6, leg + k + 7.6, lambda a, s: polar(RIM - 0.006, a, 4.44 + 0.115 * s))
             slot(K, leg + k - 8.2, leg + k + 8.2, lambda a, s: polar(4.23 + 0.14 * s, a, bottom - 0.004))
-    # inside: bare wall, tank bottom and the two pipes behind the ports. Height and shape are a guess: it is dark
+    # inside: wall, tank bottom and two pipes behind the ports. Height and shape are a guess: it is dark
     K.mat("dark").lathe((0, 0, top), (0, 0, 6.5), [(0, R - 0.03), (1, R - 0.03)], 48, False)
     K.lathe(
         (0, 0, 5.5), (0, 0, 6.5), [(0, 0.02), (0.05, 1.3), (0.3, 2.7), (0.65, 3.8), (1, R - 0.03)], 48, False
@@ -309,7 +309,7 @@ def lugs(K):
 
 
 def manhole(K, deg, z, pins):
-    """oval cover with 24 bolts on a wide pad, handles and hinge blocks; pins = side of the two pins beside it"""
+    """oval cover with 24 bolts on a wide pad, handles, hinge blocks; pins = side of the two pins beside it"""
     K.mat("hopWeld")
     oval(K, deg, z, [(0.79, 0.61), (0.755, 0.575)], [0.0, 0.012])
     K.mat("steelD")
