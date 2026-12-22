@@ -2217,6 +2217,11 @@ def gas_front(K):
         x, y = 24.25 - 1.1444 * k, 117.87 - 0.2 * k
         g = ground(x, y)
         K.mat("white").tube((x, y, g), (x, y, g + 1.05), 0.08, 14)
+    for k in range(5):  # and from the south-west corner along the south end, with dark caps
+        x, y = 9.7 + 1.17 * k, 106.15 + 0.17 * k
+        g = ground(x, y)
+        K.mat("white").tube((x, y, g), (x, y, g + 1.02), 0.08, 14)
+        K.mat("dark").lathe((x, y, g + 1.02), (x, y, g + 1.09), [(0, 0.085), (0.6, 0.085), (1, 0.05)], 14)
 
 
 RACK_W, RACK_E = V(28.34, 108.0, 0), V(62.94, 115.25, 0)  # front chord of the pipe rack behind the canopies
@@ -3629,16 +3634,24 @@ def wall_tanks(K):
 
 
 def pipe_stands(K):
-    """Row of 14 filling connections along the west side of the first tank: a pipe out of the ground, an elbow
-    and a ribbed coupling that points west, with a black support and a white bollard in front.
+    """Row of 13 filling connections along the west side of the first tank: a pipe out of the ground, an elbow
+    and a ribbed coupling that points west, with a black support and a white bollard in front. A cabinet on a
+    post stands at the north end; what is in it is not known.
 
     Row and pitch from an aerial of 13 December 2026, heights and shapes from 17 and 25 November. The
     joints low on the east side, into a header pipe, are only seen as bright spots; their form is a guess."""
     d = unit(V(-0.2077, 1.0, 0))
     w = V(-d[1], d[0], 0)  # to the west
     first, pitch = V(12.25, 76.5, 0), 1.461
-    for k in range(14):
+    for k in range(15):
         end = first + d * pitch * k
+        if k not in (4, 5, 6):
+            q = end + V(-0.33, -0.98, 0)
+            g = ground(*q[:2])
+            K.mat("white").tube(q + UP * g, q + UP * (g + 1.05), 0.08, 14)
+            K.lathe(q + UP * (g + 1.05), q + UP * (g + 1.1), [(0, 0.08), (0.6, 0.06), (1, 0.01)], 14)
+        if k > 12:
+            continue
         p = end - w * 0.66
         g = ground(*p[:2])
         z = g + 1.5
@@ -3665,11 +3678,20 @@ def pipe_stands(K):
         K.mat("bareF").tube(c, c - w * 0.42, 0.05, 14)
         for s in (0.12, 0.27):
             flange(K, c - w * s, w, 0.05, 6)
-        if k not in (4, 5, 6):
-            q = end + V(-0.33, -0.98, 0)
-            g = ground(*q[:2])
-            K.mat("white").tube(q + UP * g, q + UP * (g + 1.05), 0.08, 14)
-            K.lathe(q + UP * (g + 1.05), q + UP * (g + 1.1), [(0, 0.08), (0.6, 0.06), (1, 0.01)], 14)
+    # the northernmost stand carries a cabinet with a small light on top instead of a connection
+    q = first + d * pitch * 13 - w * 0.45
+    g = ground(*q[:2])
+    K.mat("steelD").beam(q + UP * g, q + UP * (g + 2.2), 0.09)
+    K.cbox(q + UP * (g + 0.015), (0.28, 0.28, 0.03))
+    c = q + w * 0.17 + UP * (g + 1.4)
+    K.mat("alu").beam(c - UP * 0.42, c + UP * 0.42, 0.42, 0.22, d)
+    K.beam(c + w * 0.115 - UP * 0.36, c + w * 0.115 + UP * 0.36, 0.36, 0.012, d)
+    for s in (-0.3, 0.3):  # brackets to the post
+        K.mat("steelD").beam(c + UP * s - d * 0.18 - w * 0.12, c + UP * s + d * 0.18 - w * 0.12, 0.04, 0.03)
+    K.tube(c - UP * 0.42, c - UP * 1.36, 0.02, 10)  # conduit down to the ground
+    K.mat("alu").lathe(
+        q + UP * (g + 2.2), q + UP * (g + 2.36), [(0, 0.05), (0.2, 0.09), (0.8, 0.09), (1, 0.03)], 16
+    )
     axis = [first - w * 1.08 + d * s for s in (-0.45, *np.arange(1, 14, 3) * pitch, 13 * pitch + 3.4)]
     line = [p + UP * (ground(*p[:2]) + 0.3) for p in axis]
     turn = line[-1] - w * 2.4  # the header turns east under the first tank; where it ends is not seen
