@@ -28,6 +28,7 @@ COL.update(
         "gravelB": (0.62, 0.60, 0.58),  # blue-grey gravel
         "castG": (0.70, 0.69, 0.665),  # fresh grey concrete of the trench
         "rubble": (0.60, 0.59, 0.575),
+        "roofP": (0.80, 0.70, 0.60),
         "damp": (0.52, 0.455, 0.39),  # dark moist earth
     }
 )
@@ -483,10 +484,12 @@ WINDSCREEN = [(472, 143), (487.5, 112), (512.5, 70)]  # dark fabric fence on the
 # visitor building: corners of its triangular roof, and of the walls under it (set back, most in the west)
 ROOF = [(195.4, 39.9), (228.2, 24.4), (223.9, 45.9)]
 ROOF_Z = 4.7
-ROOM = [(202.5, 37.8), (226.3, 26.8), (222.8, 44.4), (204.5, 40.7)]
-PATIO = [(196, 40), (194.4, 26.2), (204.2, 23.8), (209.2, 26.9), (223, 21.9), (233, 26.8)]  # railing
+ROOM = [(207.9, 35.6), (226.5, 26.9), (222.9, 44.4), (206.6, 41.2)]
+PORCH = [((206.6, 41.2), (199.0, 39.7)), ((199.0, 39.7), (199.9, 38.6))]  # its back wall and its end
 PLANTERS = [((198.8, 37.4), (207.3, 33.2)), ((211.6, 31.4), (223.6, 25.6))]
-TABLES = [(196.7, 33.3), (200.6, 31.4), (197.3, 29.8), (201, 28.1), (203.8, 36.6)]
+TABLES = [(196.7, 33.3), (200.6, 31.4), (197.3, 29.8), (201, 28.1), (201.3, 38.6), (204.4, 37.2)]
+# striped areas: first corner, along a stripe, from stripe to stripe, number
+HATCHED = [((183.6, 38.8), (5.4, 7.4), (0.98, 0.16), 11), ((222.0, 47.4), (1.9, 4.2), (0.98, 0.24), 5)]
 TANK_YARD = [(227, 46.3), (228.5, 37.9), (236, 38.3), (235.4, 47.8)]  # 3 m walls round three tanks
 MAST = (183.5, 51.5, 29.5)  # x, y, height
 
@@ -909,16 +912,56 @@ def walls(K):
 
 
 def visitor_building(K):
-    z = height(210, 40)
-    K.mat("tan").prism(ROOF, ROOF_Z - 0.12, ROOF_Z)
-    K.mat("concD").prism(ROOF, ROOF_Z - 0.55, ROOF_Z - 0.12)
-    K.mat("tan").prism(ROOM, z, ROOF_Z - 0.5)
+    """Triangular roof over a room and, in the west, an open porch; behind it the yard with two dark tanks.
+
+    Plan, roof, porch, planters and door are measured; the wall joints and the strip window are a guess."""
+    z, under = height(210, 40), ROOF_Z - 0.5
+    K.mat("roofP").prism(ROOF, ROOF_Z - 0.4, ROOF_Z)
+    K.mat("concD").prism(ROOF, under, ROOF_Z - 0.4)
+    K.mat("castG").prism(ROOM, z, under)
+    for a, b in PORCH:
+        K.beam((*a, (z + under) / 2), (*b, (z + under) / 2), 0.35, under - z)
+    K.mat("concD")
+    for a, b in zip(ROOM, ROOM[1:] + ROOM[:1]):  # joints between the wall panels
+        a, b = V(*a), V(*b)
+        n = round(math.dist(a, b) / 3)
+        for k in range(1, n):
+            p = a + (b - a) * k / n
+            d = unit(b - a) * 0.02
+            K.beam((*(p - d), (z + under) / 2), (*(p + d), (z + under) / 2), 0.03, under - z)
+    a, b = V(*ROOM[0]), V(*ROOM[1])
+    d = unit(b - a)
+    K.mat("steelD").beam((*(a + d * 4.1), z + 1.05), (*(a + d * 5.1), z + 1.05), 0.12, 2.1)
+    a, b = V(*PORCH[0][0]), V(*PORCH[0][1])
+    K.mat("glass").beam((*(a + (b - a) * 0.15), under - 0.7), (*(a + (b - a) * 0.6), under - 0.7), 0.4, 0.5)
+    # conduit, two small cameras and an aerial on the roof
+    line = [(210.1, 34.9), (212.1, 38.0), (215.8, 38.4), (222.3, 39.8), (222.1, 45.2)]
+    K.mat("grey").pipe([(*p, ROOF_Z + 0.08) for p in line], 0.05, 6)
+    for x, y in ((210.1, 34.8), (219.1, 42.4)):
+        K.tube((x, y, ROOF_Z), (x, y, ROOF_Z + 0.9), 0.05, 6)
+        K.mat("white").box((x - 0.25, y - 0.18, ROOF_Z + 0.7), (x + 0.35, y + 0.18, ROOF_Z + 1.05))
+        K.mat("grey")
+    K.tube((216.1, 38.8, ROOF_Z), (216.1, 38.8, ROOF_Z + 2.4), 0.04, 6)
+    for h in (1.6, 2.2):
+        K.beam((215.4, 38.8, ROOF_Z + h), (216.8, 38.8, ROOF_Z + h), 0.04)
+
     for a, b in PLANTERS:
         a, b = V(*a), V(*b)
         d = unit(b - a)
-        K.mat("tan").beam((*a, z + 0.38), (*b, z + 0.38), 1.3, 0.76)
-        K.mat("grass").beam((*(a + d * 0.3), z + 0.85), (*(b - d * 0.3), z + 0.85), 0.8, 0.3)
-    K.mat("steelD").rail([(*p, z) for p in PATIO], h=1.1, r=0.03, post=2.4)
+        side = V(-d[1], d[0]) * 0.6
+        K.mat("castG")
+        for s in (-1, 1):
+            K.beam((*(a + side * s), z + 0.38), (*(b + side * s), z + 0.38), 0.15, 0.76)
+        for p in (a, b):
+            K.beam((*(p - side), z + 0.38), (*(p + side), z + 0.38), 0.15, 0.76)
+        K.mat("mud").beam((*a, z + 0.3), (*b, z + 0.3), 1.1, 0.6)
+        rng = np.random.default_rng(3)
+        K.mat("grass")
+        for t in np.arange(0.5, math.dist(a, b) - 0.3, 0.55):  # shrubs
+            p = a + d * t + side * rng.uniform(-0.4, 0.4)
+            r = rng.uniform(0.22, 0.36)
+            shrub = [(0, r * 0.6), (0.4, r), (0.8, r * 0.7), (1, 0.02)]
+            K.lathe((*p, z + 0.55), (*p, z + 0.6 + 2.2 * r), shrub, 7)
     K.mat("grey")
     for x, y in TABLES:
         K.frame((x, y, z), -26)
@@ -927,17 +970,36 @@ def visitor_building(K):
             K.box((-0.9, s * 0.7 - 0.14, 0.42), (0.9, s * 0.7 + 0.14, 0.47))
             K.box((s * 0.6 - 0.05, -0.7, 0), (s * 0.6 + 0.05, 0.7, 0.42))
         K.frame()
-    # yard with three tanks, and the cabinets beside it
-    K.mat("concL")
-    for a, b in zip(TANK_YARD, TANK_YARD[1:] + TANK_YARD[:1]):
+    # painted areas without parking, and the low wall from the roof's tip to the mast
+    K.mat("white")
+    for corner, along_, across, n in HATCHED:
+        for k in range(n):
+            a = V(*corner) + V(*across) * k
+            b = a + V(*along_) * min(1.0, 0.25 + 0.75 * (n - k) / n)
+            K.beam((*a, height(*a) + 0.004), (*b, height(*b) + 0.004), 0.12, 0.01)
+    K.mat("concL").beam((197.4, 42.1, z + 0.45), (184.4, 51.9, z + 0.45), 0.3, 0.9)
+
+    # yard with two tanks, open towards the building
+    K.mat("castG")
+    for a, b in zip(TANK_YARD[1:], TANK_YARD[2:] + TANK_YARD[:1]):
         K.beam((*a, z + 1.5), (*b, z + 1.5), 0.3, 3.0)
     K.mat("steelD")
-    for x, y, r in ((232.6, 44.4, 1.45), (232.8, 40.9, 1.45), (229.7, 42.6, 0.9)):
-        K.lathe((x, y, z), (x, y, z + 3.3), [(0, r), (0.78, r), (0.93, r * 0.7), (1, 0.05)], 20)
-    K.mat("white")
-    for x, y, w, d, h in ((237.4, 46.6, 1.6, 2.2, 2.0), (237.5, 42.4, 1.7, 1.9, 2.2)):
-        K.box((x - w / 2, y - d / 2, z), (x + w / 2, y + d / 2, z + h))
-    K.mat("tan").box((232.0, 33.6, z), (236.4, 35.9, z + 2.3))
+    for x, y in ((232.2, 44.6), (232.9, 40.8)):
+        K.lathe((x, y, z), (x, y, z + 3.3), [(0, 1.45), (0.78, 1.45), (0.93, 1.0), (1, 0.05)], 20)
+    K.mat("blue")
+    for y in (39.4, 40.3):
+        K.lathe((229.6, y, z), (229.6, y, z + 1.6), [(0, 0.34), (0.8, 0.34), (0.95, 0.2), (1, 0.05)], 12)
+    # generator behind a leaning concrete panel
+    K.frame((234.4, 35.2, z), 12)
+    K.mat("dark").box((-2.0, -0.7, 0.1), (2.0, 0.7, 0.4))
+    K.mat("concL").box((-1.95, -0.68, 0.4), (1.95, 0.68, 2.1))
+    K.mat("steelD")
+    for h in np.arange(0.7, 1.8, 0.16):
+        for s in (-1, 1):
+            K.box((0.7, s * 0.69 - 0.01, h), (1.8, s * 0.69 + 0.01, h + 0.08))
+    K.tube((-1.2, 0, 2.1), (-1.2, 0, 2.6), 0.08, 8)
+    K.mat("castG").beam((-0.2, -1.9, 1.35), (3.4, -1.9, 1.35), 0.2, 2.9, V(0, 0.42, 0.9))
+    K.frame()
     # drain across the paving
     K.mat("dark")
     for a, b in (((231, 50), (246.5, 63)), ((246.5, 63), (291.5, 61.4))):

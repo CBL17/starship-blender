@@ -64,10 +64,13 @@ VIEWS = {  # camera x,y,z, target x,y,z, field of view
     "pad1": [
         "pad1:330,-190,190,335,60,0,60",
         "pad1-trench:395,-10,75,352,82,-4,50",
+        "pad1-building:185,-22,26,212,37,2,42",
     ],
     "works1": [
         "works1-cranes:470,-60,70,350,75,8,55",
         "works1-store:455,-45,45,405,20,0,55",
+        "works1-yellow:428,52,16,398,79,8,50",
+        "works1-blue:292,48,18,262,80,6,50",
     ],
     "hopper": [
         "hopper:-62,160,16,-24,205,6,42",
