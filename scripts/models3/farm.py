@@ -2923,6 +2923,8 @@ def grade(K):
             pts.append(Vector(p[:2]))
     pts += [Vector((x, y)) for x in np.arange(-44, 76, 6.0) for y in np.arange(54, 162, 9.0)]
     lines = [(i, (i + 1) % n) for i in range(n)] + [(n + i, n + (i + 1) % 4) for i in range(4)]
+    # closer points where the ground starts and stops falling, so that slabs and feet meet it
+    pts += [Vector((x, y)) for x in (8.0, 11.0, 14.0) for y in np.arange(57.5, 120, 3.0)]
     P, _, F, *_ = delaunay_2d_cdt(pts, lines, [list(range(n))], 1, 1e-4)
     a = math.radians(HALL_YAW)
 
@@ -3569,25 +3571,102 @@ def lid(K, x, y, r, m="column"):
         K.cbox((x + 0.6 * r * i, y, g + 0.026), (0.12, 0.05, 0.006))
 
 
-def farm_ground(K):
-    """Ground details round the pipe hall: ribbed slab with its brown steel edge, covers, bollards, and the
-    line that leaves the west rack for a red valve group. All places from the aerial of 13 December."""
-    corner = [V(-1.7, 90.1, 0), V(-1.75, 82.7, 0), V(9.39, 85.05, 0), V(7.86, 92.35, 0)]
-    rows = 11
-    for i in range(rows):  # strips of different grey, across the short side
-        s, t = i / rows + 0.002, (i + 1) / rows - 0.002
-        q = [
-            corner[1] * (1 - s) + corner[2] * s,
-            corner[1] * (1 - t) + corner[2] * t,
-            corner[0] * (1 - t) + corner[3] * t,
-            corner[0] * (1 - s) + corner[3] * s,
+COL["slabT"], COL["slabRust"] = (0.605, 0.59, 0.565), (0.565, 0.505, 0.45)  # cast slab, its stained edge
+
+
+def cast_slab(K):
+    """Two lanes of cast concrete west of the first tank: joints, tyre marks and stained edges.
+
+    Corners, joints and dark bands from aerials of 17 November and 13 December. The marks are drawn as soft
+    bands, not one by one; the west end of both lanes is a guess."""
+
+    def quad(q, z, m, cells=(1, 1), shade=None):
+        """Patch between four corners (SW, SE, NE, NW) laid on the ground; shade(x, y) = 0 dark .. 1 light."""
+        n, k = cells
+        q = [V(*p, 0) for p in q]
+        v = []
+        for j in range(k + 1):
+            a, b = q[0] + (q[3] - q[0]) * j / k, q[1] + (q[2] - q[1]) * j / k
+            v += [a + (b - a) * i / n for i in range(n + 1)]
+        tone = [float(np.clip(shade(*p[:2]), 0, 1)) for p in v] if shade else [0.5] * len(v)
+        faces = [
+            (i + j * (n + 1), i + 1 + j * (n + 1), i + 1 + (j + 1) * (n + 1), i + (j + 1) * (n + 1))
+            for j in range(k)
+            for i in range(n)
         ]
-        K.mat(("ribF1", "ribF2", "ribF1", "concD")[i * 7 % 4]).slab(
-            [p + UP * (ground(*p[:2]) + 0.02) for p in q], 0.05
-        )
-    K.mat("column")
-    for p, q in zip(corner, corner[1:] + corner[:1]):
-        K.beam(p + UP * (ground(*p[:2]) + 0.01), q + UP * (ground(*q[:2]) + 0.01), 0.14, 0.05)
+        K.mat(m).add([(p[0], p[1], ground(*p[:2]) + z) for p in v], faces, tone)
+
+    def strip(a, b, w, z, m):
+        """Line of width w along the ground, cut where the ground bends."""
+        a, b = V(*a, 0), V(*b, 0)
+        n = unit(b - a) @ np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1]]) * w / 2
+        k = max(1, round(2 * np.linalg.norm(b - a)))
+        for i in range(k):
+            p, q = a + (b - a) * i / k, a + (b - a) * (i + 1) / k
+            quad([(p + n)[:2], (q + n)[:2], (q - n)[:2], (p - n)[:2]], z, m)
+
+    def bands(s, rows):
+        return sum(d * math.exp(-(((s - c) / w) ** 6)) for c, w, d in rows)
+
+    def patchy(x, y, k):  # uneven wear, the same every time
+        a, b = math.sin(1.7 * x + 2.3 * y + k), math.sin(4.1 * y - 2.9 * x + 2 * k)
+        return a * b + 0.6 * math.sin(7.3 * x + k)
+
+    def south(x, y):  # tyre marks run north-south, so they depend on the distance along the lane
+        s = x + 0.2 * (y - 82) + 0.06 * math.sin(1.3 * y)
+        rows = ((2.6, 0.4, 0.13), (3.9, 0.2, 0.16), (5.2, 0.15, 0.12), (7.3, 0.55, 0.15), (0.2, 0.9, 0.1))
+        return 0.66 - bands(s, rows) + 0.035 * patchy(x, y, 1)
+
+    def north(x, y):
+        s = x + 0.2 * (y - 82) + 0.05 * math.sin(1.7 * y)
+        v = y - 0.19 * x  # across the lane, from joint to joint
+        far = min(1.0, max(0.05, (v - 85.2) / 2.8))
+        rows = ((1.1, 0.75, 0.62), (2.6, 0.24, 0.55), (3.55, 0.3, 0.62), (4.75, 0.36, 0.66), (6.6, 0.6, 0.45))
+        light = bands(v, ((88.75, 0.3, 0.4), (90.0, 0.14, 0.25)))
+        broken = 0.75 + 0.25 * math.sin(5.2 * v) * math.sin(2.1 * v + 1)
+        tone = 0.74 - far * broken * (0.14 + bands(s, rows))
+        return tone + light * far * (0.7 - tone) / 0.4 + 0.045 * patchy(x, y, 4)
+
+    def stain(x, y):
+        return 0.5 + 0.35 * patchy(0.6 * x, 0.6 * y, 2)
+
+    m = "slabT"
+    quad([(-2.5, 78.3), (14.3, 81.74), (14.3, 86.43), (-2.5, 83.4)], 0.014, m, (100, 20), south)
+    quad([(0.1, 83.9), (9.5, 85.6), (8.1, 92.5), (-1.1, 91.05)], 0.018, m, (110, 70), north)
+    strip((0.1, 83.92), (14.3, 86.43), 0.045, 0.021, "asphalt")
+    joints = ((84.0, 86.22), (85.18, 87.05), (85.8, 87.72), (87.38, 89.1), (87.6, 89.7), (90.2, 91.3))
+    for y0, y1 in joints:  # sealed joints across the north lane, from edge to edge
+        a, b = V(-1.75, y0, 0), V(8.75, y1, 0)
+        t = [(b - a) * k / 100 for k in range(-5, 106)]
+        t = [a + q for q in t]
+        t = [q for q in t if 0.1 - 0.168 * (q[1] - 83.9) < q[0] < 9.4 - 0.203 * (q[1] - 85.6)]
+        strip(t[0][:2], t[-1][:2], 0.035, 0.027, "conc")
+    for x0, x1, m in (
+        (9.34, 9.95, "asphalt"),
+        (7.72, 8.42, "conc"),
+        (5.17, 6.0, "conc"),
+        (2.6, 3.4, "conc"),
+    ):
+        strip((x1, 80.02 + 0.2068 * (x1 - 6)), (x0, 84.96 + 0.1726 * (x0 - 6)), 0.035, 0.022, m)
+    for a, b, t in (  # brown strips along the edges, each with a pale curb line outside
+        ((9.66, 85.5), (8.26, 92.45), 0.3),
+        ((9.5, 85.72), (14.3, 86.6), 0.24),
+        ((-2.5, 78.12), (14.3, 81.56), 0.26),
+        ((-0.05, 83.85), (-1.25, 91.0), 0.26),
+        ((-1.25, 91.2), (8.2, 92.68), 0.26),
+        ((-2.5, 83.52), (-0.05, 83.96), 0.26),
+    ):
+        a, b = V(*a, 0), V(*b, 0)
+        n = V(b[1] - a[1], a[0] - b[0], 0) / np.linalg.norm(b - a) * t / 2
+        quad([(a - n)[:2], (b - n)[:2], (b + n)[:2], (a + n)[:2]], 0.016, "slabRust", (24, 2), stain)
+    strip((-2.5, 77.92), (14.3, 81.36), 0.09, 0.02, "concL")
+    strip((9.88, 85.55), (8.48, 92.5), 0.09, 0.02, "concL")
+
+
+def farm_ground(K):
+    """Ground details round the pipe hall: cast slab, covers, bollards, and the line that leaves the west rack
+    for a red valve group. All places from the aerial of 13 December."""
+    cast_slab(K)
     for x, y in ((4.72, 99.8), (-2.03, 98.3), (7.2, 113.25)):
         lid(K, x, y, 0.5)
     lid(K, 1.31, 99.0, 0.5, "conc")

@@ -69,6 +69,8 @@ SURF = {
     "concD": surf(0.92, 5, (0.13, 0.14, 0.15), 0.05, streak=0.20, part=(0.08, 0.03)),
     "concL": surf(0.88, 5, (0.08, 0.09, 0.11), 0.05, streak=0.18, part=(0.10, 0.04)),
     "pad": surf(0.92, 14, (0.24, 0.24, 0.26), 0.05, part=(0, 0)),
+    "slabT": surf(0.90, 4, (0.14, 0.14, 0.14), 0.05, part=(0.72, -0.06)),
+    "slabRust": surf(0.93, 2.5, (0.20, 0.22, 0.24), 0.05, part=(0.30, 0.05)),
     "asphalt": surf(0.90, 12, (0.14, 0.13, 0.12), 0.06, part=(0, 0)),
     # flame trench. The wall sheet of mount.py sets its own tone per vertex: 0.5 is clean plate, 0 is soot
     "trenchW": surf(0.60, 3, (0.10, 0.11, 0.13), 0.10, streak=0.16, part=(0.9, 0.0)),
