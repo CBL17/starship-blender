@@ -1,21 +1,23 @@
-"""Build yard south of the Megabays: water tanks, nitrogen tank farm, small buildings, carport, garden,
-fences.
+"""Fixed parts of the build lot south of the Megabays: water tank, nitrogen tank farm, small buildings,
+carport and the restaurant's garden. Streets, plots, fences and equipment are in buildlot.py.
 
 Plan: OpenStreetMap (small buildings from work/sat/build_yard.json) and the satellite image of November
 2025; shapes from RGV Aerial Photography's picture of 12 June 2026. Heights are estimates by eye, except
-the tents and sheds that OpenStreetMap gives. Left out because they move: vehicles, rocket parts,
-transport stands, test tanks."""
+the tents and sheds that OpenStreetMap gives. Garden and patio: RGV's picture of 29 March 2026, straight down.
+Its picture of 27 October 2026 shows only the eastern of the two water tanks that were there in June."""
 
 import json
 import math
 
 import numpy as np
 
+from frontage import leaves, palm
 from kit import COL, Kit, V, unit
-from production_plan import APRON_WEST, COLOURS, GROUND, ROOT, highway, offset
+from production_plan import APRON_WEST, COLOURS, GROUND, LOT_YAW, ROOT, highway, offset, site
+from village import tree
 
 COL.update(COLOURS)
-WATER_TANKS = [(-2337.8, -2461.3), (-2321.2, -2467.5)]
+WATER_TANKS = [(-2321.2, -2467.5)]
 FUEL_TANKS = [(-2328.4, -2602.5, 4.6, 4.0), (-2339.9, -2598.5, 4.6, 4.0)]  # OpenStreetMap height
 FUEL_TANKS += [(-2317.6, -2588.6, 2.4, 6.0), (-2319.9, -2594.9, 2.4, 6.0)]
 CRYO_TANK = ((-2307.9, -2476.4), (-2299.1, -2452.3))  # long horizontal tank
@@ -28,20 +30,10 @@ RESTAURANT = [  # centre, length, width, direction, eaves, ridge
     ((-2266.4, -2406.0), 15.5, 8.0, 21, 3.4, 6.4, "tile"),
     ((-2278.2, -2416.6), 16.5, 7.0, 164, 3.2, 5.8, "tile"),
 ]
-FENCES = [  # plots with a dark screen fence
-    [
-        (-2354, -2438),
-        (-2311, -2424),
-        (-2297, -2447),
-        (-2284, -2443),
-        (-2271, -2482),
-        (-2302, -2493),
-        (-2333, -2480),
-    ],
-    [(-2150, -2543), (-2212, -2521)],
-    [(-2421, -2553), (-2399, -2549), (-2296, -2583)],
-    [(-2391, -2640), (-2377, -2680), (-2345, -2668)],
-]
+PALMS = [(e, 47.5) for e in range(-134, -82, 6)] + [(e, 25.0) for e in range(-134, -82, 6)]
+PALMS += [(-80, 28), (-79, 34), (-79, 40)]
+SHADE_TREES = [(-46, 29, 5.0), (-37, 34, 4.6), (-49, 71, 4.2), (-40, 50, 3.4)]  # e, n, radius; March 2026
+PATIO = [(-80, 29), (-68, 29), (-68, 58), (-80, 58)]
 
 
 def gable(K, centre, length, width, angle, eaves, ridge, m, wall="white"):
@@ -54,6 +46,11 @@ def gable(K, centre, length, width, angle, eaves, ridge, m, wall="white"):
         q = [lo - along, lo + along, hi + along, hi - along]
         K.mat(m).slab(q if s < 0 else q[::-1], 0.2)
     K.frame()
+
+
+def boxes():
+    with open(ROOT + "/work/sat/build_yard.json") as f:
+        return json.load(f)["boxes"]
 
 
 def small_buildings(K):
@@ -139,13 +136,25 @@ def garden(K):
         K.prism(area, GROUND, GROUND + 0.25)
     for r in RESTAURANT:
         gable(K, *r)
-    for (x0, y0), (x1, y1) in ((GARDEN[2], GARDEN[3]), (GARDEN[0], GARDEN[1])):
-        for t in np.linspace(0.05, 0.95, 9):
-            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
-            K.mat("pipeB").tube((x, y, GROUND), (x, y, GROUND + 2.0), 0.12, 6)
-            K.mat("palm").lathe(
-                (x, y, GROUND + 1.6), (x, y, GROUND + 4.4), [(0, 0.4), (0.35, 1.4), (0.75, 1.1), (1, 0.1)], 9
-            )
+    K.mat("patio").prism([site(*p) for p in PATIO], GROUND, GROUND + 0.33)
+    g = np.random.default_rng(17)
+    for i in range(12):  # tables with benches
+        x, y = site(-77.5 + 3.8 * (i % 3), 32 + 6.5 * (i // 3))
+        K.frame((x, y, GROUND + 0.33), LOT_YAW)
+        K.mat("tan").box((-0.9, -0.4, 0.7), (0.9, 0.4, 0.78))
+        K.box((-0.9, -0.95, 0.4), (0.9, -0.65, 0.46))
+        K.box((-0.9, 0.65, 0.4), (0.9, 0.95, 0.46))
+        K.mat("steelD").box((-0.1, -0.8, 0), (0.1, 0.8, 0.7))
+    K.frame()
+    for e, n in PALMS:
+        palm(K, *site(e + g.uniform(-0.6, 0.6), n), GROUND + 0.2, g)
+    for e, n, r in SHADE_TREES:
+        x, y = site(e, n)
+        tree(K, x, y, GROUND, r * 0.62, r * 1.35, g)
+        for _ in range(9):  # clumps of foliage round the crown
+            d = V(*g.normal(size=2), 0)
+            c = V(x, y, GROUND + r * g.uniform(0.7, 1.1)) + unit(d) * r * g.uniform(0.2, 0.62)
+            leaves(K, c, V(r * 0.45, r * 0.45, r * 0.33), 150, g, 0.5)
 
 
 def fence(K, line, height=2.4, post=3.0):
@@ -163,12 +172,10 @@ def build():
     tanks(K)
     carport(K)
     garden(K)
-    for line in FENCES:
-        fence(K, line)
     west = offset(APRON_WEST[2:], [3.0] * (len(APRON_WEST) - 2))
     fence(K, west, 2.0, 4.0)
     # in front of the Gigabay, open at the driveways
     edge = offset(highway(), [-11.5] * len(highway()))
-    for y0, y1 in ((-2345, -2285), (-2475, -2375)):
+    for y0, y1 in ((-2345, -2285),):
         fence(K, [p for p in edge if y0 < p[1] < y1 and p[0] < -1950])
     return K.done()

@@ -75,8 +75,8 @@ def seamed_roof(shape, base, seed):
     return grey(base, a * (1 - 0.10 * lines(h, 2, 2))[:, None]) * (1 - dirt) + tint * dirt
 
 
-def membrane(shape, base, seed):
-    """White roof sheets: welded seams, brown dirt that collects in patches"""
+def membrane(shape, base, seed, amount=0.42, rust=0.30):
+    """White roof sheets: welded seams, brown dirt that collects in patches, rusty run-off"""
     h, w = shape
     a = (
         1
@@ -84,8 +84,18 @@ def membrane(shape, base, seed):
         + 0.025 * noise(shape, (4, 4), seed)
         + 0.03 * noise(shape, (90, 6), seed + 1)
     )
-    dirt, tint = stains(shape, base, seed + 2, 0.33, (0.78, 0.70, 0.58))
-    return grey(base, a * (1 - 0.05 * lines(h, 3, 1.5))[:, None]) * (1 - dirt) + tint * dirt
+    dirt, tint = stains(shape, base, seed + 2, amount, (0.78, 0.70, 0.58))
+    roof = grey(base, a * (1 - 0.05 * lines(h, 3, 1.5))[:, None]) * (1 - dirt) + tint * dirt
+    run = np.clip(noise(shape, (70, 2.5), seed + 6) + noise(shape, (90, 90), seed + 7) - 0.75, 0, 1)
+    run = run[..., None] * rust
+    return roof * (1 - run) + np.asarray(base) * (0.72, 0.50, 0.34) * run
+
+
+def yard(shape, base, seed):
+    """Slabs of the build lot: oil, tyre marks and a few dark damp patches"""
+    b = slabs(shape, base, seed, 8, 0.06, 0.45)
+    damp = np.clip((noise(shape, (28, 34), seed + 8) - 0.55) * 2.6, 0, 1)[..., None]
+    return b * (1 - 0.24 * damp)
 
 
 def slabs(shape, base, seed, across=8, patchy=0.05, dirt=0.35):
@@ -101,10 +111,10 @@ def slabs(shape, base, seed, across=8, patchy=0.05, dirt=0.35):
 
 
 def patched_deck(shape, base, seed):
-    """The Gigabay's roof slab: pale and dark pours with hard edges"""
+    """The Gigabay's roof: slabs with slightly paler and darker patches"""
     b = slabs(shape, base, seed, 4, 0.03, 0.15)
     pour = noise(shape, (26, 40), seed + 7) > 0.18
-    return b * np.where(pour, 1.10, 0.93)[..., None]
+    return b * np.where(pour, 1.012, 0.988)[..., None]
 
 
 def asphalt(shape, base, seed):
@@ -175,15 +185,24 @@ TEXTURES = {
     "bandGlass": (panes, (32, 1, 2, 0.35, 0.10, 0.10, 0.22), (64, 4.5), G + 3.0, (256, 2048), 0.06, 0.0),
     "officeGlass": (panes, (24, 4, 2, 1.7, 0.13, 0.16), (36, 13.8), G + 4.0, (512, 1536), 0.05, 0.0),
     "navy": (panes, (8, 4, 2, 1.7, 0.12, 0.18), (12, 14.6), G + 0.5, (512, 512), 0.06, 0.0),
-    "window": (panes, (6, 1, 2, 0.5, 0.12, 0.20, 0.2), (17.9, 4.7), G + 88.7, (256, 768), 0.06, 0.0),
+    "window": (panes, (6, 2, 2, 0.5, 0.12, 0.10, 0.2), (17.9, 5.7), G + 87.8, (256, 768), 0.06, 0.0),
+    "gigaGlass": (panes, (16, 2, 2, 2.0, 0.10, 0.05), (27.2, 5.4), G + 103.0, (256, 1536), 0.06, 0.0),
+    "gigaStrip": (panes, (16, 1, 2, 1.8, 0.08, 0.05), (27.2, 1.5), G + 94.2, (64, 1536), 0.06, 0.0),
     "clad": (cladding, (), (19.2, 9.6), G + 5.0, (512, 768), 0.42, 0.0),
     "bay": (ribs, (), (6, 9.25), G, (512, 512), 0.55, 0.0),
     "bayDoor": (ribs, (6, 0.04, 0.06), (14.6, 9), G, (512, 512), 0.55, 0.0),
     "panelW": (ribs, (12, 0.05, 0.05), (6, 12), G, (512, 512), 0.55, 0.0),
     "bayRoof": (seamed_roof, (), (20, 20), 0, (512, 512), 0.5, 0.0),
+    "bayRoofD": (seamed_roof, (), (20, 20), 0, (512, 512), 0.5, 0.0),
     "roofG": (seamed_roof, (), (24, 24), 0, (512, 512), 0.5, 0.0),
     "roofW": (membrane, (), (42, 42), 0, (1024, 1024), 0.8, 0.0),
+    "roofWorn": (membrane, (0.65, 0.35), (42, 42), 0, (1024, 1024), 0.85, 0.0),
+    "yard": (yard, (), (64, 64), 0, (1024, 1024), 0.9, 0.0),
+    "yardSoil": (grit, (), (16, 16), 0, (512, 512), 0.95, 0.0),
+    "patio": (slabs, (16, 0.05, 0.1), (16, 16), 0, (512, 512), 0.9, 0.0),
+    "scrubLot": (growth, ((1.25, 1.08, 0.95),), (36, 36), 0, (512, 512), 0.95, 0.0),
     "deck": (patched_deck, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
+    "deckD": (patched_deck, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
     "garageRoof": (slabs, (6, 0.03, 0.25), (36, 36), 0, (768, 768), 0.9, 0.0),
     "paving": (slabs, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
     "layby": (slabs, (4, 0.04, 0.3), (36, 36), 0, (512, 512), 0.9, 0.0),
