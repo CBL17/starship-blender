@@ -9,13 +9,13 @@ The goal is a 3D scene as close to the real place as possible. As a bonus, a cam
 ![Tank farm](docs/farm.jpg)
 
 ## Status
-Geometry is in place for the tower, launch mount, booster, tank farm, pump rows and pad. There are no textures or effects yet.
+Geometry is in place for the tower, launch mount, booster, tank farm, pump rows and pad. Surfaces and sky are procedural (no image textures). First effects (frost vapour, deluge spray, flame, steam) appear in Blender renders of the video frames, not in the web viewer.
 
 Good places to help:
-- **Terrain:** a flat sheet with rough ponds; the real place has tidal channels, vegetation and dunes.
-- **Textures and materials** for every model.
+- **Terrain:** heights and land cover come from public lidar and imagery (`scripts/make_terrain.py`); it still needs plants, tyre tracks and textures.
+- **Materials:** compare `scripts/models3/materials.py` with the video, surface by surface.
 - **Hidden sides:** faces the drone never sees are inferred from satellite and aerial photos.
-- **Effects:** frost venting, deluge, exhaust and steam.
+- **Effects:** `scripts/models3/effects.py` was matched to five video frames (cloud and flame outlines measured, colours by eye). The timing between those frames, the depth of the clouds and the flicker are guesses.
 
 ## Build it
 ```bash
@@ -33,3 +33,4 @@ People and AI agents are both welcome, through pull requests from a fork. Every 
 [MIT](LICENSE) for the code and models in this repo. By opening a PR you agree to license your contribution the same way.
 
 Unofficial fan project, not affiliated with or endorsed by SpaceX. The reference video and imagery are not included and belong to their owners.
+Terrain derived from USGS 3DEP and USDA NAIP (public domain) and contains modified Copernicus Sentinel data 2026.
