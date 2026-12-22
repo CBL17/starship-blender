@@ -38,7 +38,7 @@ built scene only when the hash of the whole commit matches. It proves what chang
 
 ## Scene
 - Frame: metres, z up, origin = launch-ring axis on the ground, x right, y away from the drone. True north is not +y.
-- Models: `scripts/models3/{tower,mount,booster,farm,rackfield,leftside,tower1,ground}.py`. Each has `build()` and makes one `GRP_*` empty
+- Models: `scripts/models3/{tower,mount,booster,farm,rackfield,leftside,tower1,ground,pad1}.py`. Each has `build()` and makes one `GRP_*` empty
   (`ground.py` makes `GRP_site`). They use the helpers in `kit.py` (`box`, `beam`, `tube`, `lathe`, `tank`, `pipe`, `truss`, `rack`, `rail`, `stair`...).
 - `uv run --no-sync python scripts/build3.py -- out.blend [module ...]` builds all or some models and adds the animated camera. `.blend` files are generated, never committed.
 - Camera: `work/w3/cams.json`, per frame `{Rt (world->camera 4x4), f, cx, cy, k1}` for a 960x540 image, f = 1950 px.
