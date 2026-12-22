@@ -13,12 +13,25 @@ Marked "guess" below = not measured. The lot is empty in the video, so vehicles 
 Its walls are in leftside.py."""
 
 import math
+import os
 
 import numpy as np
 
 from kit import COL, Kit, V, unit
+from site_plan import LOT, LOT_PONDS, ROAD, meet
 
-COL.update({"hopSkin": (0.66, 0.67, 0.68), "hopLeg": (0.61, 0.60, 0.58), "hopWeld": (0.40, 0.38, 0.36)})
+COL.update(
+    {
+        "hopSkin": (0.53, 0.51, 0.48),
+        "hopDome": (0.66, 0.68, 0.70),
+        "hopLeg": (0.61, 0.59, 0.55),
+        "hopSeam": (0.43, 0.41, 0.38),
+        "hopWeld": (0.38, 0.36, 0.34),
+        "hopSlab": (0.84, 0.83, 0.80),
+        "hopPaint": (0.80, 0.60, 0.20),
+        "hopScrub": (0.27, 0.29, 0.18),
+    }
+)
 
 C = (-19.5, 206.0)
 GROUND = -0.03  # top of the lot in ground.py
@@ -655,6 +668,202 @@ def dome_pipes(K):
         K.beam(tip, polar(1.6, a, dome(1.6)), 0.035)
 
 
+# Ends of the white lines between the parking bays, from the aerial photo of 7 December 2026
+BAYS = [((x - 2.6, y + 5.6), (x, y)) for x, y in ((-36.4, 231.5), (-39.2, 230.3), (-41.9, 228.9))]
+BAYS += [((x - 2.6, y + 5.6), (x, y)) for x, y in ((-44.7, 227.7), (-47.4, 226.2), (-50.1, 224.6))]
+BAYS += [((-36.4 + 1.42 * i, 231.5 - 1.55 * i), (-30.8 + 1.42 * i, 236.4 - 1.68 * i)) for i in range(9)]
+BAYS += [((-42.2 + 1.62 * i, 221.0 - 2.7 * i), (-36.9 + 1.62 * i, 224.2 - 2.7 * i)) for i in range(7)]
+BAYS += [((x - 4.7, y - 2.75), (x, y)) for x, y in ((-46.8, 199.6), (-45.2, 196.9), (-43.7, 194.2))]
+BAYS += [((-29.8, 200.3), (-24.6, 203.4)), ((-17.1, 205.3), (-13.1, 207.6)), ((-15.8, 202.6), (-11.4, 205.1))]
+BAYS += [((-15.8, 202.6), (-13.6, 196.5)), ((-26.6, 195.0), (-21.4, 198.1)), ((-21.4, 198.1), (-19.2, 194.6))]
+BAYS += [((-19.3, 200.3), (-16.3, 195.6))]
+# Area by the road that is kept clear with yellow hatching: new, lighter concrete
+CLEAR = [meet((-43.9, 177.3), (-51.8, 156.4)), meet((-35.9, 182.8), (-28.2, 165.6)), (-35.9, 182.8)]
+CLEAR += [(-37.6, 186.4), (-38.4, 187.5), (-40.1, 187.6), (-45.9, 185.5), (-46.4, 185.0), (-43.9, 177.3)]
+
+
+def stripe(K, p, q, w, z=0.012):
+    """painted line on the slab"""
+    p, q = V(*p, z), V(*q, z)
+    d = unit(q - p)
+    n = V(-d[1], d[0], 0) * w / 2
+    K.add([p - n, q - n, q + n, p + n], [(0, 1, 2, 3)])
+
+
+def crossings(poly, p, d):
+    """pieces of the line p + t d inside a polygon"""
+    ts = []
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        e = (b[0] - a[0], b[1] - a[1])
+        c = d[0] * e[1] - d[1] * e[0]
+        if abs(c) > 1e-9:
+            w = (a[0] - p[0], a[1] - p[1])
+            if 0 <= (w[0] * d[1] - w[1] * d[0]) / c < 1:
+                ts.append((w[0] * e[1] - w[1] * e[0]) / c)
+    ts.sort()
+    return [
+        ((p[0] + d[0] * s, p[1] + d[1] * s), (p[0] + d[0] * t, p[1] + d[1] * t))
+        for s, t in zip(ts[::2], ts[1::2])
+    ]
+
+
+def lot(K):
+    """Paint, trailers and small things on the lot, as on 7 December 2026 without its cars and lifts"""
+    K.frame((0, 0, GROUND)).mat("white")
+    for p, q in BAYS:
+        stripe(K, p, q, 0.11)
+    K.mat("hopSlab").add([V(*p, 0.005) for p in CLEAR], [tuple(range(len(CLEAR)))])
+    K.mat("hopPaint")
+    for p, q in zip(CLEAR[:7], CLEAR[1:7]):
+        stripe(K, p, q, 0.14)
+    d = (math.cos(math.radians(60.3)), math.sin(math.radians(60.3)))
+    for i in range(-60, 60):
+        for p, q in crossings(CLEAR, (-40 + 0.87 * i * d[1], 175 - 0.87 * i * d[0]), d):
+            stripe(K, p, q, 0.11)
+    trailer(K, (-59.65, 214.8), 30.3, 10.5, 2.65, 2.9, "white", "white")
+    trailer(K, (-58.4, 220.5), 30.5, 10.6, 2.65, 2.9, "dark", "black")
+    cabin(K)
+    # charging posts with their cable, and two cabinets at the end of the kerb
+    for x, y in ((-52.6, 191.9), (-49.4, 187.3)):
+        K.mat("dark").box((x - 0.12, y - 0.1, 0), (x + 0.12, y + 0.1, 1.25))
+        ring = [
+            (x + 0.45 * math.cos(a), y - 0.5 + 0.4 * math.sin(a), 0.03) for a in np.linspace(1.6, 7.6, 12)
+        ]
+        K.mat("black").pipe([(x, y - 0.1, 0.9), (x, y - 0.25, 0.3), *ring], 0.025, 5, 2)
+    K.frame((-47.35, 185.35, GROUND), 21).mat("grey")
+    for x in (-0.5, 0.5):
+        K.box((x - 0.44, -0.2, 0.1), (x + 0.44, 0.2, 1.45))
+        K.box((x - 0.36, -0.22, 0.2), (x + 0.36, -0.2, 1.35))
+    K.frame()
+    cable_yard(K)
+    bushes(K)
+
+
+def trailer(K, at, deg, length, w, h, side, trim):
+    """Box trailer on three axles, with two roof units, two doors at its east end and a step"""
+    K.frame((*at, GROUND), deg)
+    x0, x1, y0, y1 = -length / 2, length / 2, -w / 2, w / 2
+    K.mat(side).box((x0, y0, 0.45), (x1, y1, h - 0.05))
+    K.mat("alu").box((x0 + 0.04, y0 + 0.04, h - 0.05), (x1 - 0.04, y1 - 0.04, h))
+    K.mat(trim)
+    for y in (y0, y1):
+        K.beam((x0, y, h - 0.06), (x1, y, h - 0.06), 0.07, 0.12)
+        K.beam((x0, y, 0.45), (x1, y, 0.45), 0.06, 0.12)
+    K.mat("white")
+    for x in (-1.7, 3.85):
+        K.box((x - 0.45, -0.38, h), (x + 0.45, 0.38, h + 0.28))
+    for x in (-1.9, -0.8, 0.3):
+        K.mat("dark").box((x - 0.5, y0 - 0.02, 0.3), (x + 0.5, y0 + 0.1, 0.98))
+        K.mat("black").tube((x, y0 - 0.03, 0.38), (x, y0 + 0.22, 0.38), 0.38, 18)
+        K.mat("grey").tube((x, y0 - 0.05, 0.38), (x, y0 + 0.02, 0.38), 0.2, 12)
+    K.mat("grey" if side == "white" else "steelD").box((2.35, y0 - 0.02, 0.6), (3.2, y0 + 0.02, 2.55))
+    K.mat("black").box((3.4, y0 - 0.02, 0.6), (4.1, y0 + 0.02, 2.55))
+    K.mat("yellow" if side == "white" else "rust").box((3.0, y0 - 0.85, 0.0), (4.1, y0 - 0.05, 0.28))
+    K.box((3.0, y0 - 0.4, 0.28), (4.1, y0 - 0.05, 0.52))
+    K.mat("steelD")  # drawbar at the west end
+    for y in (-0.7, 0.7):
+        K.beam((x0, y, 0.45), (x0 - 1.1, 0, 0.45), 0.1)
+    K.tube((x0 - 0.9, 0, 0), (x0 - 0.9, 0, 0.8), 0.05, 8)
+    K.frame()
+
+
+def cabin(K):
+    """Small black cargo trailer beside the parapet"""
+    K.frame((-54.9, 227.4, GROUND), 25.5)
+    K.mat("black").box((-1.9, -0.98, 0.35), (1.9, 0.98, 2.15))
+    K.mat("alu").box((-1.92, -1.0, 2.15), (1.92, 1.0, 2.2))
+    K.mat("steelD")
+    for x in (0.95, 1.75):
+        K.beam((x, -1.0, 0.45), (x, -1.0, 2.05), 0.05)
+    K.mat("dark").tube((-0.2, -1.12, 0.33), (-0.2, 1.12, 0.33), 0.33, 16)
+    K.frame()
+
+
+def land():
+    """points of the terrain that ground.py builds, in the model frame"""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    data = np.load(root + "/work/sat/terrain.npz")
+    points = np.cumsum(data["verts"], 0) * (0.1, 0.1, 0.01)
+    points[:, :2] = points[:, :2] @ data["rotation"].T
+    return points[np.hypot(points[:, 0] + 45, points[:, 1] - 205) < 90]
+
+
+def cable_yard(K):
+    """Cable drums and covered shafts on the bare ground between the lot and the road"""
+    near = land()
+
+    def level(x, y):
+        return float(near[np.argmin(np.hypot(near[:, 0] - x, near[:, 1] - y)), 2])
+
+    axis = V(-0.16, 0.987, 0)
+    for x, y in ((-55.8, 174.7), (-52.65, 175.3), (-53.2, 177.4)):
+        c = V(x, y, level(x, y) + 1.0)
+        for s in (-1, 1):
+            K.mat("tan").tube(c + axis * s * 0.5, c + axis * s * 0.58, 1.02, 28)
+            K.mat("steelD").tube(c + axis * s * 0.57, c + axis * s * 0.61, 0.14, 12)
+        K.mat("black").tube(c - axis * 0.5, c + axis * 0.5, 0.62, 24)
+    for pad, cover in (
+        ([(-49.3, 175.3), (-48.5, 172.7), (-46.0, 174.3), (-46.5, 176.2)], (-47.5, 174.5)),
+        ([(-50.6, 171.3), (-49.5, 169.5), (-47.6, 170.8), (-48.7, 172.1)], (-48.7, 170.7)),
+        ([(-47.7, 179.2), (-46.5, 176.3), (-45.4, 176.6), (-46.6, 179.4)], None),
+    ):
+        z = max(level(*p) for p in pad)
+        K.mat("concL").prism(pad, z - 0.6, z + 0.1)
+        if cover:
+            K.mat("rust").tube((*cover, z + 0.1), (*cover, z + 0.17), 0.55, 20)
+
+
+def distance(line, points):
+    """distance of points to a closed polyline"""
+    a, b = np.array(line), np.roll(np.array(line), -1, 0)
+    e, w = b - a, points[:, None] - a
+    t = np.clip((w * e).sum(-1) / (e * e).sum(-1), 0, 1)
+    return np.linalg.norm(w - t[..., None] * e, axis=-1).min(1)
+
+
+def inside(poly, points):
+    a, b = np.array(poly), np.roll(np.array(poly), -1, 0)
+    x, y = points[:, None, 0], points[:, None, 1]
+    cut = (a[:, 1] > y) != (b[:, 1] > y)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        at = a[:, 0] + (y - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1])
+    return (cut & (x < at)).sum(1) % 2 == 1
+
+
+def bushes(K):
+    """Scrub on the banks of the two ponds: where it grows is measured, each single bush is a guess"""
+    rng = np.random.default_rng(8)
+    p = rng.uniform((-95, 180), (8, 262), (5200, 2))
+    pond = np.min([distance(q, p) for q in LOT_PONDS], 0)
+    wet = np.any([inside(q, p) for q in LOT_PONDS], 0)
+    slab, paved = distance(LOT, p), inside(LOT, p)
+    keep = ~wet & ~paved & (slab > 1.0) & (pond > 0.3) & ((pond < 3.6) | (pond < 13) & (slab < 6.5))
+    side = [np.hypot(*(p - q).T) for q in ROAD]
+    keep &= np.min(side, 0) > 14
+    p = p[keep]
+    near = land()
+    points, faces, tone = [], [], []
+    for x, y in p:
+        z = near[np.argmin(np.hypot(near[:, 0] - x, near[:, 1] - y)), 2]
+        r, h, shade, turn_ = rng.uniform(0.6, 1.25), rng.uniform(0.5, 1.35), rng.random(), rng.uniform(0, 1)
+        n, base = 7, len(points)
+        for up, wide in ((-0.25, 0.8), (0.45, 1.0), (0.85, 0.6)):
+            for k in range(n):
+                a, s = 2 * math.pi * (k + turn_) / n, wide * r * rng.uniform(0.75, 1.2)
+                points.append(
+                    (x + s * math.cos(a), y + s * math.sin(a), z + h * up * rng.uniform(0.85, 1.15))
+                )
+        points.append((x, y, z + h))
+        for j in (0, n):
+            faces += [
+                (base + j + k, base + j + (k + 1) % n, base + j + n + (k + 1) % n, base + j + n + k)
+                for k in range(n)
+            ]
+        faces += [(base + 2 * n + k, base + 2 * n + (k + 1) % n, base + 3 * n) for k in range(n)]
+        tone += [shade] * (3 * n + 1)
+    K.mat("hopScrub").add(points, faces, tone)
+
+
 def build():
     K = Kit("GRP_hopper")
     turn(K, 0)
@@ -666,5 +875,6 @@ def build():
     side_qt(K)
     side_tp(K)
     dome_parts(K)
+    lot(K)
     K.frame()
     return K.done()

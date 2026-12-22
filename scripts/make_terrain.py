@@ -47,7 +47,7 @@ from rasterio.warp import Resampling, reproject
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT + "/scripts/models3")
-from site_plan import FENCE, KERBED, LOT, PAD, RAMP, ROAD  # noqa: E402
+from site_plan import FENCE, KERBED, LOT, LOT_PONDS, PAD, RAMP, ROAD  # noqa: E402
 
 CLASSES = ["sea", "beach", "sand", "soil", "scrub", "grass", "mud", "pond", "fill", "foam"]
 SEA, BEACH, SAND, SOIL, SCRUB, GRASS, MUD, POND, FILL, FOAM = range(10)
@@ -645,6 +645,12 @@ def main():
     lab = tidy(lab, near)
     if layers:
         lab = standing_water(g, lab, layers)
+    # the ponds around the Starhopper lot with scrub on their banks and dry mud beyond, from an aerial photo
+    ponds = np.any([g.mask(p) for p in LOT_PONDS], 0)
+    lot, to_lot, to_pond = g.mask(LOT), to_mask_dist(g.mask(LOT)), to_mask_dist(ponds)
+    lab[(to_lot < 40) & (lab == POND)] = MUD
+    lab[(rd > 15) & ((to_pond < 4) | (to_pond < 14) & (to_lot < 7)) & ~lot] = SCRUB
+    lab[ponds & ~lot] = POND
     z, water = bake(g, dem, lab, graded)
     shore, (lab, z, water) = extend_coast(g, shore, ((lab, SOIL), (z, -0.6), (water, -1.3)))
     reach = np.hypot(g.X, g.Y).astype(np.float32)
