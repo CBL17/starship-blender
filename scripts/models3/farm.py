@@ -1456,17 +1456,22 @@ def canopies(K):
 
 
 def cryo_tank(K, x, y, top, r, shoulder, tall):
-    """Upright tank on four plate legs. Legs, lugs and nozzles read from a ground photo taken north-east of
-    the farm; the south side is not in it."""
-    z0, z1, rim = shoulder - 0.45 * r, GRADE + 0.15, top - 0.45 * r
+    """Upright tank on four plate legs. Legs and the ports of the north side are read from a ground photo;
+    the rim, the shallow head inside it, lifting lugs and nozzles from the aerials of November and December
+    2026."""
+    z0, z1, rim = shoulder - 0.45 * r, GRADE + 0.15, top - 0.3
     c = V(x, y, 0)
 
     def ray(deg):
         a = math.radians(deg)
         return V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
 
-    K.mat("white").tank((x, y, z0), (x, y, top), r, 0.45, 40)
-    for z in (shoulder, *np.arange(shoulder + 2.9, rim - 1, 2.95), rim):
+    bowl = [(z0 + (shoulder - z0) * (1 - math.cos(a)), r * math.sin(a)) for a in np.linspace(0.05, 1.5708, 9)]
+    fall, inner = top - rim + 0.07, r - 0.05
+    head = [(top - fall * q * q, inner * q) for q in (1, 0.96, 0.88, 0.75, 0.6, 0.45, 0.3, 0.12)]
+    shape = [*bowl, (rim, r), (rim, r - 0.045), (rim - 0.07, r - 0.05), *head]
+    K.mat("white").lathe((x, y, z0), (x, y, top), [((z - z0) / (top - z0), q) for z, q in shape], 40)
+    for z in (shoulder, *np.arange(shoulder + 2.9, rim - 1, 2.95)):
         K.lathe((x, y, z - 0.02), (x, y, z + 0.02), [(0, r + 0.012), (1, r + 0.012)], 40, False)
     for k in range(4):
         n, t = ray(57 + 90 * k)
@@ -1487,36 +1492,49 @@ def cryo_tank(K, x, y, top, r, shoulder, tall):
         for s in (-1, 1):
             K.tube(q + t * 0.23 * s + UP * z1, q + t * 0.23 * s + UP * (z1 + 0.12), 0.025, 6)
 
-    def lug(deg, z, h, w, out):
+    def lug(deg, w, h):
+        """Lifting lug: plate against the shell, its round head with the eye above the rim."""
         n, t = ray(deg)
-        K.beam(c + n * (r - 0.03) + UP * z, c + n * (r + out) + UP * z, w, h, up=UP)
+        p, up = c + n * (r + 0.035), 0.24
+        K.beam(p + UP * (rim + up - h), p + UP * (rim + up - 0.06), w, 0.07, up=n)
+        K.beam(p - n * 0.02 + UP * (rim - h * 0.6), p - n * 0.02 + UP * (rim - 0.08), w + 0.12, 0.04, up=n)
+        eye, half = p + UP * (rim + up), n * 0.035
+        K.lathe(
+            eye - half, eye + half, [(0, 0.055), (0, w / 2), (1, w / 2), (1, 0.055), (0, 0.055)], 20, False
+        )
 
-    def nozzle(deg, z, q=0.1):
+    def port(deg, z, q=0.1, out=0.07):
         n, _ = ray(deg)
-        K.tube(c + n * (r - 0.05) + UP * z, c + n * (r + 0.07) + UP * z, q, 16)
+        K.tube(c + n * (r - 0.05) + UP * z, c + n * (r + out) + UP * z, q, 18)
+
+    def nozzle(deg, away, q):
+        n, _ = ray(deg)
+        p = c + n * away + UP * (top - 0.37 * (away / r) ** 2)
+        K.tube(p - UP * 0.05, p + UP * 0.1, q * 0.8, 18)
+        K.tube(p + UP * 0.1, p + UP * 0.15, q, 18)
 
     K.mat("white")
     if tall:
-        lug(55, rim - 0.12, 1.15, 0.3, 0.16)
-        for z in (rim - 0.95, shoulder + 1.28):
-            nozzle(55, z, 0.13)
-            nozzle(-2, z, 0.07)
-        side = 237
+        for deg in (53, 233):
+            lug(deg, 0.32, 1.25)
+            port(deg, rim - 1.25, 0.15)
+        port(294, rim - 1.2, 0.13)
+        port(233, shoulder + 1.28, 0.16)
+        for z in (rim - 1.25, shoulder + 1.28):
+            port(-2, z, 0.07)
+        port(55, shoulder + 1.28, 0.13)
+        nozzle(103, 0.0, 0.17)
+        nozzle(103, 0.82, 0.17)
     else:
-        for z in (rim - 0.62, shoulder + 0.84):
-            n, _ = ray(27)
-            K.tube(c + n * (r - 0.05) + UP * z, c + n * (r + 0.42) + UP * z, 0.1, 14)
-            lug(87, z, 0.24, 0.22, 0.1)
-        nozzle(27, rim - 1.15, 0.09)
-        nozzle(27, shoulder + 1.35, 0.09)
-        side = 147
-    K.tube(c + UP * (top - 0.08), c + UP * (top + 0.1), 0.2, 16)
-    n, _ = ray(side)  # level gauge line on stand-offs
-    K.mat("steel").tube(
-        c + n * (r + 0.1) + UP * (shoulder - 0.4), c + n * (r + 0.1) + UP * (rim + 0.55), 0.035, 8
-    )
-    for z in np.linspace(shoulder + 0.5, rim - 0.2, 6):
-        K.beam(c + n * (r - 0.02) + UP * z, c + n * (r + 0.13) + UP * z, 0.05, 0.03)
+        for deg in (146, 327):
+            lug(deg, 0.28, 1.15)
+        for z in (rim - 0.45, shoulder + 0.84):
+            port(12, z, 0.1, 0.36)
+            port(12, z, 0.14, 0.05)
+        port(27, rim - 1.15, 0.09)
+        port(27, shoulder + 1.35, 0.09)
+        port(255, rim - 1.45, 0.12)
+        nozzle(103, 0.2, 0.17)
 
 
 def gas_feed(K):
@@ -2275,6 +2293,12 @@ def rack_pipes(K):
         2.2,
     )
     flange(K, at(0.68, 1.42, 6.78), n, 0.084, 8)
+    for u, v in ((0.87, 8.85), (0.83, 6.9)):  # its posts; the foot of the second one is hidden
+        K.mat("black").beam(at(u, v, GRADE), at(u, v, 6.62), 0.2)
+        K.beam(at(u - 0.2, v, 6.65), at(u + 0.2, v, 6.65), 0.12, 0.08)
+        K.beam(at(u, v, GRADE), at(u, v, GRADE + 0.04), 0.45)
+        K.mat("steelD").tube(at(u, v - 0.03, 6.78), at(u, v + 0.03, 6.78), 0.095, 14)
+
     K.mat("pipeB")
     for v in (2.5, 5.6):
         weld(K, at(0.7 + 0.03 * v, v, 6.78), n, 0.084, 14)
@@ -3504,8 +3528,8 @@ def build():
     for x, y, t, r, z in (
         (31.68, 115.6, 22.6, 1.8, 3.35),
         (36.96, 116.8, 22.6, 1.8, 3.35),
-        (50.5, 119.95, 17.05, 1.48, 2.93),
-        (55.2, 120.95, 17.05, 1.48, 2.93),
+        (50.5, 119.95, 17.05, 1.5, 2.93),
+        (55.2, 120.95, 17.05, 1.5, 2.93),
     ):
         cryo_tank(K, x, y, t, r, z, t > 20)
         K.mat("concL").box((x - r - 0.5, y - r - 0.5, 0), (x + r + 0.5, y + r + 0.5, GRADE + 0.15))
