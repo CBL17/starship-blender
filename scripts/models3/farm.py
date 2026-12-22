@@ -611,13 +611,15 @@ def pit(K):
     # north manifolds: bank A drops to the skid between the banks, B1-B3 to a low pipe beside it,
     # B4-B6 to the east skid. clamps = bolted joints, as distances from the closed end
     for end, drop, foot, tap, clamps, h in (
-        ((12.2, 96.16), (31.0, 99.63), RUN_Z, west, (3.87, 18.2), HEADER_A),
+        ((12.2, 96.16), (30.89, 99.63), RUN_Z, west, (3.87, 18.2), HEADER_A),
         ((48.6, 98.8), (37.05, 96.35), RUN_Z, tees[:3], (3.85, 8.9), HEADER_Z),
         ((51.24, 99.34), (62.55, 101.74), RUN_Z, tees[3:], (9.75,), HEADER_Z),
     ):
         e, g = V(*end, h), V(*drop, h)
         d = unit(g - e)
-        K.mat("taupe").pipe([e, g, V(*drop, foot - 0.36)], 0.36, 16, 3)
+        K.mat("taupe").pipe([e, g, V(*drop, foot + 0.6 if tap is west else foot - 0.36)], 0.36, 16, 3)
+        if tap is west:  # elbow into the pipe of the skid, which starts a little further south
+            K.pipe([V(*drop, foot + 0.62), V(*drop, foot), (30.99, 99.0, foot)], 0.36, 16, 1.5)
         for c, n in ((g - d * 1.1, d), (g - d * 2.9, d), (g - UP * 1.1, UP), (g - UP * 3.1, UP)):
             weld(K, c, n, 0.36)
         blind(K, e, -d, 0.36)
