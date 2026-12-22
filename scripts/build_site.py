@@ -22,6 +22,7 @@ GROUPS = [
     "apron",
     "site",
     "pad1",
+    "works1",
     "hopper",
     "asu",
     "production",
