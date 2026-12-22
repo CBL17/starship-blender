@@ -191,8 +191,8 @@ def rebar(K, pts, z, step=0.3):
         for u in np.arange(0, np.linalg.norm(b - a), step):
             for off, tall in ((0, 1.0), (0.17, 0.45)):
                 p = a + t * (u + off / 2) + side * (0.085 - off)
-                lean = V(*(rng.normal(0, 0.03, 2)), 0)
-                K.beam(p, p + V(0, 0, tall * rng.uniform(0.85, 1.12)) + lean * tall, 0.032)
+                lean = V(*(rng.normal(0, 0.02, 2)), 0)
+                K.beam(p, p + V(0, 0, tall * rng.uniform(0.85, 1.12)) + lean * tall, 0.026)
 
 
 def ground(K):
@@ -222,11 +222,13 @@ def ground(K):
     a, b = V(*WALL[1], 0), V(*WALL[0], 0)
     t = unit(b - a)
     out = V(t[1], -t[0], 0)
-    rebar(K, [tuple((a + t * u)[:2]) for u in (48, 0.3)], PAD + 1.0)
+    rebar(K, [tuple((a + t * u)[:2]) for u in (81, 0.3)], PAD + 1.0)
     K.mat("concL")
-    for u in np.arange(2.6, 46, 5.3):  # buttress blocks at the foot
+    for u in np.arange(2.6, 66, 5.3):  # buttress blocks at the foot
         p = a + t * u + out * 0.5
         K.beam(p + V(0, 0, BELOW), p + V(0, 0, BELOW + 1.0), 0.7, 0.6, up=(t[0], t[1], 0))
+    K.mat("steel")  # tube railing on the wall north of the western arm
+    handrail(K, [(*p, PAD + 1.0) for p in WALL[2:7]], h=1.0, post=2.4, foot=0)
 
 
 def louvre(K, at, hole, bays, pitch=0.36):
@@ -1175,7 +1177,7 @@ def absorbers(K):
             c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
             K.tube((c * 2.07, s * 2.07, 0.05), (c * 2.07, s * 2.07, 0.2), 0.03, 6)
         K.mat("steel")
-        for z in (2.5, 4.3, 5.9, 7.55):
+        for z in (2.5, 7.55):
             r = 1.955 if z == 2.5 else 2.105
             K.lathe((0, 0, z), (0, 0, z + 0.05), [(0, r + 0.01), (1, r + 0.01)], 48)
         K.tube((0, 0, 8.6), (0, 0, 9.15), 0.45, 28)
@@ -1291,40 +1293,86 @@ def rack(K):
 
 
 def electrical(K):
-    """Dark electrical building on the western arm, its transformers and the new concrete building."""
+    """Dark electrical building on piers on the western arm, its transformers and the concrete building.
+
+    Outlines, piers, stairs, cooler and openings are measured in the aerial photos of 7 and 13 December 2026.
+    The piers on the north side and the faces that no photo shows are guesses."""
     K.frame((417.6, 306.2, PAD), -24.2)
-    x, y, h = 10.4, 4.0, 3.9
-    K.mat("dark").box((-x, -y, 0.4), (x, y, h - 0.2))
-    K.mat("roof").box((-x - 0.12, -y - 0.12, h - 0.2), (x + 0.12, y + 0.12, h))
-    K.mat("concD").box((-x, -y, 0), (x, y, 0.4))
+    x0, x1, y0, y1, z0, low, high = -5.1, 12.5, -3.15, 4.15, 1.45, 5.35, 5.65
+    K.mat("concL").box((-6.4, -4.1, 0), (17.4, 10.6, 0.1))
+    for x in (-4.95, -0.65, 3.65, 8.0, 12.35):
+        for y in (y0 + 0.15, y1 - 0.15):
+            K.cbox((x, y, 0.7), (0.6, 0.65, 1.2))
+    K.mat("steelD")
+    for y in (y0 + 0.2, (y0 + y1) / 2, y1 - 0.2):
+        K.ibeam((x0, y, z0 - 0.12), (x1, y, z0 - 0.12), 0.18, 0.24)
+    K.mat("dark").prism([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, [low, low, high, high])
+    K.mat("roof")
+    q = [
+        (x0 - 0.15, y0 - 0.15, low),
+        (x1 + 0.15, y0 - 0.15, low),
+        (x1 + 0.15, y1 + 0.15, high),
+        (x0 - 0.15, y1 + 0.15, high),
+    ]
+    K.hexa(q + [(a, b, c + 0.14) for a, b, c in q])
     K.mat("black")
-    for t in np.arange(-x + 1.7, x, 1.7):
-        for s in (-1, 1):
-            K.cbox((t, s * y, 2.0), (0.04, 0.04, 3.2))
-    for t in (-7, 6.2):
-        K.mat("grey").cbox((t, y, 1.5), (1.0, 0.06, 2.1))
-    K.mat("steel").stair((x + 2.3, -2.0, 0), (x + 0.15, -2.0, 0.8))
-    K.mat("concL").box((-5.0, y + 0.9, 0), (7.3, y + 4.3, 0.15))
-    for t in (-2.9, 1.1, 5.1):  # three transformers with radiators
-        c = y + 2.6
-        K.mat("dark").box((t - 0.85, c - 0.75, 0.2), (t + 0.85, c + 0.75, 1.9))
-        for i in np.linspace(-0.7, 0.7, 7):
-            for s in (-1, 1):
-                K.cbox((t + i, c + s * 1.02, 1.1), (0.05, 0.46, 1.3))
-        K.mat("grey")
-        for i in (-0.45, 0, 0.45):
-            K.tube((t + i, c, 1.9), (t + i, c, 2.4), 0.08, 8)
-    # concrete building finished in November, seen from the ground and from above; size is a guess
+    for s, y, top in ((-1, y0, low), (1, y1, high)):  # frames of the two halves
+        for x in (x0 + 0.08, 4.2, 4.4, x1 - 0.08):
+            K.cbox((x, y + s * 0.04, (z0 + top) / 2), (0.12, 0.12, top - z0))
+        for z in (z0 + 0.08, top - 0.08):
+            K.cbox(((x0 + x1) / 2, y + s * 0.04, z), (x1 - x0, 0.12, 0.14))
+    for y in np.arange(y0 + 0.05, y1, 1.2):
+        K.cbox((x0 - 0.02, y, (z0 + low) / 2), (0.06, 0.08, low - z0))
+    # east end: door with stairs, and an air cooler with two fans on top
+    K.mat("grey").cbox((x1 + 0.02, 0.1, z0 + 1.08), (0.08, 0.95, 2.1))
+    K.mat("steel").box((x1, -0.75, z0 - 0.08), (x1 + 1.1, 0.95, z0))
+    K.stair((x1 + 2.9, 0.1, 0.1), (x1 + 1.1, 0.1, z0), 1.5)
+    for y in (-0.75, 0.95):
+        handrail(K, [(x1 + 0.1, y, z0), (x1 + 1.1, y, z0), (x1 + 2.9, y, 0.15)], foot=0.1, post=1.0)
+        K.beam((x1 + 1.05, y, 0.1), (x1 + 1.05, y, z0), 0.08)
+    K.mat("steelD").box((x1, 1.45, 1.9), (x1 + 1.25, 3.45, 4.5))
+    for y in (1.95, 2.95):
+        p = V(x1 + 0.65, y, 4.5)
+        K.mat("steel").lathe(p, p + V(0, 0, 0.12), [(0, 0.44), (1, 0.44), (1, 0.4), (0.1, 0.4)], 20, False)
+        K.mat("black").tube(p, p + V(0, 0, 0.03), 0.41, 20)
+        K.mat("steelD")
+        for a in (0, 60, 120):
+            c, s = math.cos(math.radians(a)) * 0.38, math.sin(math.radians(a)) * 0.38
+            K.beam(p + V(-c, -s, 0.08), p + V(c, s, 0.08), 0.1, 0.02)
+    K.mat("black")
+    for z in np.arange(2.1, 4.3, 0.16):
+        K.cbox((x1 + 1.26, 2.45, z), (0.03, 1.8, 0.07))
+    # three transformers: body, bank of radiators, bushing box
+    for x in (-4.2, 0.0, 4.15):
+        K.mat("concL").box((x - 1.4, 7.7, 0.1), (x + 1.4, 10.5, 0.2))
+        K.mat("dark").box((x - 1.1, 8.0, 0.25), (x + 1.1, 9.35, 2.2))
+        K.mat("steelD").box((x - 1.15, 7.95, 2.2), (x + 1.15, 9.4, 2.27))
+        K.box((x - 0.95, 7.9, 0.45), (x - 0.05, 8.0, 2.0))
+        K.box((x + 0.05, 7.9, 0.45), (x + 0.95, 8.0, 2.0))
+        for z in (0.5, 1.95):
+            K.tube((x - 1.0, 9.55, z), (x + 1.0, 9.55, z), 0.05, 12)
+        for t in np.linspace(-1.0, 1.0, 14):
+            K.mat("dark").cbox((x + t, 9.95, 1.22), (0.035, 0.75, 1.6))
+        K.mat("steel").tube((x + 0.6, 8.7, 2.27), (x + 0.6, 8.7, 2.42), 0.12, 14)
+    # concrete building finished in November
     K.frame((432.4, 301.3, PAD), -24.2)
-    a, b, h = 3.8, 3.7, 4.3
-    K.mat("concL").box((-a, -b, 0), (a, b, h))
-    for p, q in (((-a, -b), (a, -b)), ((a, -b), (a, b)), ((a, b), (-a, b)), ((-a, b), (-a, -b))):
-        K.beam((*p, h + 0.25), (*q, h + 0.25), 0.25, 0.6)
-    K.mat("glass")
-    for t in (-1.6, 0.6, 2.6):
-        K.cbox((t, b, 2.4), (1.2, 0.08, 0.9))
-        K.cbox((a, t - 0.4, 2.4), (0.08, 1.2, 0.9))
-    K.cbox((-3.0, b, 1.05), (0.9, 0.08, 2.1))
+    x0, x1, y0, y1, h = 4.7, 10.9, -4.7, 4.3, 3.5
+    K.mat("concL").box((x0, y0, 0), (x1, y1, h))
+    K.mat("white").box((x0 - 0.12, y0 - 0.12, h), (x1 + 0.12, y1 + 0.12, h + 0.12))
+    K.mat("concD")
+    for x in np.linspace(x0, x1, 6)[1:-1]:
+        for y in (y0, y1):
+            K.cbox((x, y, h / 2), (0.03, 0.03, h))
+    for y in np.linspace(y0, y1, 8)[1:-1]:
+        K.cbox((x0, y, h / 2), (0.03, 0.03, h))
+    for y, z in ((2.2, 2.6), (0.4, 2.5), (0.4, 1.3)):
+        K.mat("black").tube((x0 - 0.01, y, z), (x0 + 0.1, y, z), 0.12, 16)
+    for a, b, c, d, mat in (
+        (-4.0, -2.4, 0.9, 2.1, "glass"), (-2.1, -1.2, 0.05, 2.15, "steel"),
+        (-0.9, 0.7, 1.2, 2.2, "glass"), (1.6, 3.2, 1.0, 2.1, "glass"),
+    ):  # fmt: skip
+        K.mat("steel").box((x1, a - 0.07, c - 0.07), (x1 + 0.05, b + 0.07, d + 0.07))
+        K.mat(mat).box((x1, a, c), (x1 + 0.07, b, d))
 
 
 def fan_unit(K, x, y, z):
