@@ -84,6 +84,8 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
   return {
     stop,
     settle,
+    // The page stops calling update() when nothing happens. Call this first when it starts again, or the pause counts as flying time.
+    resume() { last = performance.now(); },
     // For the Fly button: also hides the mouse pointer, so looking needs no dragging
     startLocked() { start(); dom.requestPointerLock?.()?.catch?.(() => {}); },
     get active() { return active; },
@@ -102,6 +104,7 @@ export function makeFly({ camera, controls, dom, scene, onStart }) {
       }
       if (wish.lengthSq()) wish.normalize().multiplyScalar(this.speed);
       velocity.lerp(wish, 1 - Math.exp(-10 * dt));   // ease in and out
+      if (!wish.lengthSq() && velocity.length() < 0.01) velocity.set(0, 0, 0);
       camera.position.addScaledVector(velocity, dt);
       camera.position.y = Math.max(camera.position.y, MIN_HEIGHT);
       controls.target.copy(camera.position).addScaledVector(forward(), 50);
