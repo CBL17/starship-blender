@@ -1,13 +1,17 @@
 // A person on foot: stands on the models, climbs stairs, falls off edges and is stopped by walls. fly.js handles the mouse and keys.
 import * as THREE from "three";
 
-const HEIGHT = 1.83, EYES = 1.71, RADIUS = 0.25;   // metres: 6 ft tall
+// Metres. Measured on a person in a hard hat who stands on the pipes of Pad 2's flame deflector (SpaceX's episode of 10 July 2026,
+// 6:07), scaled by the pipes under their feet, 0.219 m apart: top of the hat 1.81 to 1.86, eyes 1.63 to 1.67.
+const HEIGHT = 1.83, EYES = 1.65, RADIUS = 0.25;
 const STEP = 0.45;           // the highest step taken without jumping: a stair, a kerb, a pipe on the ground
 const WALK = 2.4, RUN = 9;   // m/s: brisk, because the site is kilometres long
 const GRAVITY = 9.81, FASTEST_FALL = 50;
+const JUMP = 1.2;             // metres: twice what most people manage, to get over kerbs, pipes and low walls
+const EARLY = 0.15;           // seconds: a jump asked for just before landing still counts
 const STRIDE = 0.12;         // longest move between two collision checks; shorter than RADIUS, so no wall is skipped
 // How the head moves, walking and running: metres up and down, metres to each side, and radians of roll and nod
-const GAIT = { walk: [0.028, 0.022, 0.004, 0.003], run: [0.045, 0.035, 0.010, 0.007] };
+const GAIT = { walk: [0.020, 0.015, 0.0028, 0.0021], run: [0.032, 0.025, 0.0070, 0.0049] };
 const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;   // some people get sick from this: then keep the head still
 const CHUNK = 64;            // triangles per bounding box
 const SOFT = /^(vLeaf|vPalm|frShrub|frFrond|frGrassy)$/;   // materials of plants, which you walk through
@@ -67,7 +71,7 @@ function slice(low, high) {
 export function makeWalker(meshes) {
   const solids = new Map(), around = new THREE.Box3();
   const feet = new THREE.Vector3();
-  let landed = false, fall = 0, eyes = 0;   // eyes: the camera's height, which follows the feet smoothly up a stair
+  let landed = false, fall = 0, wanted = 0, eyes = 0;   // fall: m/s, negative on the way up. wanted: seconds a jump is still asked for. eyes: the camera's height, which follows the feet smoothly up a stair
 
   // The gait follows the distance really covered, so walking into a wall does not bob
   let phase = 0, effort = 0, pace = 0, covered = 0;   // phase: 2 pi for a left and a right step. effort: 0 standing, 1 moving. pace: m/s
@@ -198,7 +202,7 @@ export function makeWalker(meshes) {
       landed = !!spot;
       if (!spot) return false;
       feet.copy(spot);
-      fall = 0;
+      fall = wanted = 0;
       stand();
       eyes = feet.y + EYES;
       camera.set(feet.x, eyes, feet.z);
@@ -206,6 +210,7 @@ export function makeWalker(meshes) {
     },
     get landed() { return landed; },
     speed: running => running ? RUN : WALK,
+    jump() { wanted = EARLY; },
     // Moves the camera for one frame. velocity: metres per second, level.
     move(camera, velocity, dt) {
       const { x, z } = feet;
@@ -214,10 +219,16 @@ export function makeWalker(meshes) {
         if (velocity.x || velocity.z) stride(velocity.x * dt / steps, velocity.z * dt / steps);
         const floor = ground(feet.x, feet.z, feet.y + STEP).highest;
         if (floor === -Infinity) { fall = 0; continue; }   // the ground is switched off: stay level
+        if (wanted > 0 && !fall && feet.y - floor <= STEP) {
+          fall = -Math.sqrt(2 * GRAVITY * JUMP);
+          wanted = 0;
+        }
         if (feet.y - floor <= STEP && !fall) feet.y = floor;   // a step down, not a fall
         else {
           fall = Math.min(fall + GRAVITY * dt / steps, FASTEST_FALL);
-          feet.y -= fall * dt / steps;
+          const up = -fall * dt / steps;
+          if (up > 0 && blocked(feet.x, feet.y + up, feet.z) && !blocked(feet.x, feet.y, feet.z)) fall = 0.01;   // hit the head: come down
+          else feet.y += up;
           if (feet.y <= floor) {
             feet.y = floor;
             dipSpeed -= Math.min(0.65 * fall, 9);
@@ -225,6 +236,7 @@ export function makeWalker(meshes) {
           }
         }
       }
+      wanted -= dt;
       const gap = feet.y + EYES - eyes;
       eyes = fall || Math.abs(gap) < 0.001 || Math.abs(gap) > 1 ? feet.y + EYES : eyes + gap * (1 - Math.exp(-14 * dt));
       camera.set(feet.x, eyes, feet.z);

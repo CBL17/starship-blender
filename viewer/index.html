@@ -98,6 +98,7 @@
       <table>
         <tr><td>W A S D</td><td>Walk</td></tr>
         <tr><td>Shift</td><td>Hold to run</td></tr>
+        <tr><td>Space</td><td>Jump</td></tr>
         <tr><td>Mouse</td><td>Look around</td></tr>
       </table>
       <h3>Shortcuts</h3>
@@ -573,7 +574,7 @@ function showMode() {
 }
 const ORBIT_HINT = PHONE ? "Drag to orbit · two fingers to pan and zoom" : "Drag to orbit · right-drag to pan · scroll to zoom · double-click to focus";
 const statusText = () => fly.walking
-  ? `Walking · WASD to move · hold Shift to run · ${fly.locked ? "" : "drag to look · "}Esc to exit`
+  ? `Walking · WASD to move · hold Shift to run · Space to jump · ${fly.locked ? "" : "drag to look · "}Esc to exit`
   : fly.active
   ? `Flying at ${fly.speed.toFixed(0)} m/s · WASD to move · Space/Shift for up/down · ${fly.locked ? "" : "drag to look · "}scroll for speed · Esc to exit`
   : ORBIT_HINT;
