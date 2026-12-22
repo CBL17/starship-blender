@@ -152,6 +152,10 @@ def highway_side(K):
         if a != SOUTH_VALLEY:
             K.mat("bandGlass")  # flush panes: their joints are in the texture
             edge_strip(K, a, b, 3.0, 7.5, 0.05)
+    # dark trim on the edges of the roof steps, as in the pictures
+    K.mat("steelD")
+    for a, b, z in ((STEP, VALLEY, HIGH), (VALLEY, SOUTH_VALLEY, HIGH), (STEP, SCREEN, STRIP)):
+        K.beam((*a, z + 0.1), (*b, z + 0.1), 0.35, 0.3)
     # screen on the step, braced from the highway side
     a, b = V(*SCREEN, 0), V(*SOUTH_STEP, 0)
     d = unit(b - a)
@@ -164,14 +168,29 @@ def highway_side(K):
         K.beam(p + side * 4 + V(0, 0, STRIP), p + V(0, 0, HIGH + 0.6), 0.16)
 
 
+def roof_height(p):
+    return next(
+        (h for poly, h in ((TALL, HIGH), (MIDDLE, STRIP), (SIDE_HALL, ANNEX)) if within(p, poly)), LOW
+    )
+
+
+def off_the_steps(p, wide, length):
+    """The nearest place across the building where a whole unit (and 0.4 m) fits on the roof under p."""
+    side = V(-wide[1], wide[0], 0)
+    for shift in sorted(np.arange(-6, 6.1, 0.25), key=abs):
+        q = p + wide * shift
+        corners = [q + wide * i * (length / 2 + 0.4) + side * j * 1.65 for i in (-1, 1) for j in (-1, 1)]
+        if all(roof_height(c[:2]) == roof_height(p[:2]) for c in corners):
+            return q
+    raise ValueError(f"no room for the rooftop unit at {p}")
+
+
 def units(K):
     wide = unit(V(91.3, -31.7, 0))  # they stand along the building's short axis
     for x, y, large in UNITS:
-        z = next(
-            (h for poly, h in ((TALL, HIGH), (MIDDLE, STRIP), (SIDE_HALL, ANNEX)) if within((x, y), poly)),
-            LOW,
-        )
         length, height = (7.0, 2.5) if large else (3.8, 1.7)
+        z = roof_height((x, y))
+        x, y, _ = off_the_steps(V(x, y, 0), wide, length)
         a = V(x, y, z) - wide * length / 2
         b = V(x, y, z) + wide * length / 2
         up = V(0, 0, 0.4 + height / 2)
