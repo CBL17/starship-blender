@@ -69,6 +69,8 @@ SURF = {
     "pond": surf(0.24, 20, (0.10, 0.10, 0.10), 0.05, part=(0, 0)),
     "scrub": surf(0.95, 12, (0.30, 0.22, 0.14), 0.03, part=(0, 0)),
     "fill": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0)),
+    # polished aluminium of the village's travel trailers
+    "vAlu": surf(0.36, 2, (0.03, 0.03, 0.03), 0.06, metal=0.55, part=(0.04, 0.0)),
     "glass": surf(0.06, 5, (0, 0, 0), 0.02),
 }
 DEFAULT = surf(0.75)  # a colour added to kit.COL works before it is described here
