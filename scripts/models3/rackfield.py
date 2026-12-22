@@ -415,7 +415,7 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
         K.mat("black").rail([(a, d, Z_LOW), (a, c, Z_LOW), (b, c, Z_LOW), (b, d, Z_LOW)], 1.1, 0.03, 1.3)
         K.mat("steelD").stair(((a + b) / 2, c + 0.1, PAD), ((a + b) / 2, d - 0.05, Z_LOW), b - a - 0.1)
     deck(K, -1.4, xe, -2.1, 2.3, Z_HIGH)
-    deck(K, -2.1, xe, -8.5, -2.1, Z_HIGH, holes=[(13.8, 14.6, -8.15, -7.25), (17.85, 18.65, -8.4, -7.55)])
+    deck(K, -2.1, xe, -8.55, -2.1, Z_HIGH, holes=[(13.8, 14.6, -8.1, -7.3), (17.85, 18.65, -8.2, -7.4)])
     K.mat("black")
     K.rail([(-1.7, 2.6, Z_LOW), (-1.7, 10.15, Z_LOW), (xe, 10.15, Z_LOW), (xe, 2.6, Z_LOW)], 1.1, 0.03, 2)
     K.rail(
@@ -425,7 +425,7 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
         2,
     )
     K.rail(
-        [(-2.05, -2.1, Z_HIGH), (-2.05, -8.45, Z_HIGH), (xe, -8.45, Z_HIGH), (xe, 2.25, Z_HIGH)],
+        [(-2.05, -2.1, Z_HIGH), (-2.05, -8.5, Z_HIGH), (xe, -8.5, Z_HIGH), (xe, 2.25, Z_HIGH)],
         1.1,
         0.025,
         2,
@@ -436,23 +436,23 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
     down, rise = 14.2, 18.25
     tees = [i * pitch + 0.6 for i in range(n)]
     header(K, [(-1.3, -7.7, zh), (down - 0.75, -7.7, zh)], 0.3, [x for x in tees if x < down - 1])
-    header(K, [(rise + 1.35, -8.0, zh), (stop, -8.0, zh)], 0.3)
+    header(K, [(rise + 1.35, -7.8, zh), (stop, -7.8, zh)], 0.3)
     header(K, [(15.0, -6.9, zh), (stop, -6.9, zh)], 0.3, [x for x in tees if x > mid])
     K.mat("weathered")
     swept(K, [(down - 0.85, -7.7, zh), (down, -7.7, zh), (down, -7.7, 6.05)], 0.31, 0.75, 22, 10)
-    swept(K, [(rise, -8.0, 6.05), (rise, -8.0, zh), (rise + 1.0, -8.0, zh)], 0.31, 0.75, 22, 10)
-    swept(K, [(down, -7.7, 4.3), (down, -7.7, low), (down + 1.0, -7.77, low)], 0.31, 0.75, 22, 10)
-    swept(K, [(rise - 1.0, -7.93, low), (rise, -8.0, low), (rise, -8.0, 4.7)], 0.31, 0.75, 22, 10)
+    swept(K, [(rise, -7.8, 6.05), (rise, -7.8, zh), (rise + 1.0, -7.8, zh)], 0.31, 0.75, 22, 10)
+    swept(K, [(down, -7.7, 4.3), (down, -7.7, low), (down + 1.0, -7.71, low)], 0.31, 0.75, 22, 10)
+    swept(K, [(rise - 1.0, -7.79, low), (rise, -7.8, low), (rise, -7.8, 4.7)], 0.31, 0.75, 22, 10)
     K.mat("black")
     K.tube((down, -7.7, 6.1), (down, -7.7, 4.25), 0.3, 22)
-    K.tube((rise, -8.0, 6.1), (rise, -8.0, 4.65), 0.3, 22)
-    K.tube((down + 0.9, -7.76, low), (rise - 0.9, -7.94, low), 0.3, 22)
-    K.mat("weathered").tube((16.1, -7.81, low), (17.0, -7.88, low), 0.32, 22)
+    K.tube((rise, -7.8, 6.1), (rise, -7.8, 4.65), 0.3, 22)
+    K.tube((down + 0.9, -7.71, low), (rise - 0.9, -7.79, low), 0.3, 22)
+    K.mat("weathered").tube((16.1, -7.74, low), (17.0, -7.76, low), 0.32, 22)
     K.mat("flangegrey")
-    flange(K, (rise + 1.1, -8.0, zh), (rise + 1.3, -8.0, zh), 0.3, 22)
+    flange(K, (rise + 1.1, -7.8, zh), (rise + 1.3, -7.8, zh), 0.3, 22)
     # pipe stands under the headers, one beside every collar
     for x in np.arange(-0.5, stop - 0.5, pitch / 2):
-        for y in (-7.7 if x < down - 0.8 else -8.0, -6.9):
+        for y in (-7.7 if x < down - 0.8 else -7.8, -6.9):
             if (y == -6.9 and x < 15.2) or (y != -6.9 and down - 0.8 < x < rise + 0.7):
                 continue
             K.mat("flangegrey").tube((x, y, Z_HIGH), (x, y, zh - 0.36), 0.055, 12)
@@ -468,7 +468,7 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
     K.mat("flangegrey")
     blind(K, (-1.36, -7.7, zh), (-1, 0, 0), 0.3)
     blind(K, (14.95, -6.9, zh), (-1, 0, 0), 0.3)
-    for y in (-8.0, -6.9):
+    for y in (-7.8, -6.9):
         flange(K, (stop - 0.02, y, zh), (stop + 0.16, y, zh), 0.3, 20)
     K.mat("black")
     for i in range(n):
@@ -477,7 +477,7 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
         # trestle under the discharge deck: pairs of legs with X bracing, straight from the 1230 s still
         a, b = x - 1.37, x + 0.75
         K.mat("black")
-        ys = (1.35, -0.75, -2.5, -8.2)
+        ys = (1.35, -0.75, -2.5, -8.4)
         top = Z_HIGH - 0.45
         for u in (a, b):
             for y in ys:
@@ -486,12 +486,12 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
                     (u, y, PAD + (0.52 if y == ys[-1] else 0.04)),
                     (0.34, 0.34, 0.06) if y == ys[-1] else (0.42, 0.42, 0.06),
                 )
-        for y in (1.35, -8.2):
+        for y in (1.35, -8.4):
             cross(K, (a, y), (b, y), PAD + 0.55, top - 0.2, 0.09)
             K.beam((a, y, 3.75), (b, y, 3.75), 0.13)
-        cross(K, (a, -2.5), (a, -8.2), PAD + 0.3, top - 0.2, 0.13)
+        cross(K, (a, -2.5), (a, -8.4), PAD + 0.3, top - 0.2, 0.13)
         cross(K, (a, 1.35), (a, -0.75), PAD + 0.3, top - 0.2, 0.14)
-        K.beam((a, -2.5, 3.75), (a, -8.2, 3.75), 0.13)
+        K.beam((a, -2.5, 3.75), (a, -8.4, 3.75), 0.13)
         if i < n - 1:
             K.beam((b + 0.1, ys[-1], top - 0.2), (b + pitch - 2.25, ys[-1], PAD + 0.6), 0.12)
         K.mat("concL")
@@ -2262,10 +2262,10 @@ def rack_pipes(K):
     cold_line(
         K,
         [
-            (31.7, -8.0, Z_DISCHARGE),
-            (33.0, -8.0, Z_DISCHARGE),
-            (34.2, -8.0, 6.72),
-            (36.8, -8.0, 6.72),
+            (31.7, -7.8, Z_DISCHARGE),
+            (33.0, -7.8, Z_DISCHARGE),
+            (34.2, -7.8, 6.72),
+            (36.8, -7.8, 6.72),
             (36.8, -9.4, 6.72),
             (36.8, -9.4, 2.4),
             (33.9, -9.4, 2.4),
@@ -2383,7 +2383,7 @@ def feed_pipes(K):
         r,
         (0, 4),
     )
-    y0 = 24.86
+    y0 = 25.06
     cold_line(
         K,
         [
