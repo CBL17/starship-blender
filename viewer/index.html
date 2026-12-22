@@ -237,6 +237,7 @@ const WEATHER = `
 function weather(m) {
   const s = M.surfaces[m.name];
   m.side = THREE.DoubleSide;
+  if (m.map) m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();   // drawn by scripts/models3/textures.py, dirt included
   if (!s) return;
   m.onBeforeCompile = sh => {
     const u = { uSize: s.size, uRoughVary: s.rough_vary, uStreak: s.streak, uRing: s.ring_vary, uSkin: m.name in SK ? 1 : 0,

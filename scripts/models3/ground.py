@@ -167,9 +167,10 @@ def build():
         K.mat("concL").tube(p - up * 0.4, p + up * 1.25, 0.13, 10)  # the outer ones stand on the ramp
         if i in (5, 10):
             K.mat("dark").cbox(p + up * 1.25, (0.3, 0.3, 0.3))
-    # road
+    # road; west of the third point highway.py carries it on along the mapped route
+    road = ROAD[2:]
     K.mat("asphalt")
-    for a, b in zip(ROAD, ROAD[1:]):
+    for a, b in zip(road, road[1:]):
         a, b = V(*a, 0), V(*b, 0)
         d = unit(b - a)
         n = V(-d[1], d[0], 0)
