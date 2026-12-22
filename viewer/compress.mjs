@@ -25,12 +25,15 @@ function width(accessor) {
   return Math.max(...hi.map((h, i) => h - lo[i]));
 }
 
+// x, y, z of every vertex in one flat array: an array per vertex runs out of memory on a scene this size
 function worldPoints(node) {
-  const m = node.getWorldMatrix(), points = [], e = [];
-  for (const a of positions(node)) {
+  const m = node.getWorldMatrix(), accessors = positions(node), e = [];
+  const points = new Float64Array(3 * accessors.reduce((n, a) => n + a.getCount(), 0));
+  let at = 0;
+  for (const a of accessors) {
     for (let i = 0; i < a.getCount(); i++) {
       const [x, y, z] = a.getElement(i, e);
-      points.push([0, 1, 2].map(k => m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]));
+      for (let k = 0; k < 3; k++) points[at++] = m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k];
     }
   }
   return points;
@@ -59,7 +62,10 @@ const unpacked = new Map(meshNodes(await io.readBinary(packed)).map(n => [n.getN
 for (const [name, points] of original) {
   const now = unpacked.get(name);
   if (now?.length !== points.length) throw new Error(`${name} lost vertices in compression`);
-  points.forEach((p, i) => { worst = Math.max(worst, Math.hypot(...p.map((v, k) => v - now[i][k]))); });
+  for (let i = 0; i < points.length; i += 3) {
+    const moved = Math.hypot(points[i] - now[i], points[i + 1] - now[i + 1], points[i + 2] - now[i + 2]);
+    if (!(moved <= worst)) worst = moved; // also keeps NaN, which then fails the test below
+  }
 }
 if (!(worst <= MAX_ERROR)) throw new Error(`compression moved a vertex by ${worst.toFixed(4)} m`);
 await io.write(file, doc);
