@@ -601,25 +601,30 @@ def pit(K):
 
 
 def sumps(K):
-    """Concrete containment slab between the banks, the sump west of the east vent skid, and the small lines
+    """Ribbed containment slab between the banks, the sump west of the east vent skid, and the small lines
     on the ground between them. Points on the ground of the 25 November oblique; the parts hidden by the
     tanks and white pipes are extrapolated."""
     g = GRADE
     K.mat("pad").prism([(30.0, 89.0), (30.9, 84.2), (39.3, 86.2), (38.6, 90.95)], g - 0.05, g + 0.03)
-    rg, top = np.random.default_rng(3), g + 0.032
-    for x, y, r, n in (
-        (33.4, 88.4, 1.0, 9),
-        (36.6, 89.0, 0.8, 7),
-        (31.5, 87.9, 0.7, 5),
-        (35.0, 88.9, 0.6, 3),
-    ):
-        for k in range(n):  # stains, each a small uneven patch
-            c = V(x, y, 0) + V(*rg.normal(0, 0.42 * r, 2), 0)
-            s = rg.uniform(0.12, 0.38) * r
-            turn = [math.pi * k / 5 for k in range(10)]
-            rim = [c + V(math.cos(w), math.sin(w), 0) * s * rg.uniform(0.88, 1.08) for w in turn]
-            top += 0.0012  # each lies a little above the last, so overlapping ones do not flicker
-            K.mat("conc").prism([(q[0], q[1]) for q in rim], g, top)
+    n0, n1, s0, s1 = V(30.0, 89.0, 0), V(38.6, 90.95, 0), V(30.9, 84.2, 0), V(39.3, 86.2, 0)
+    for i in range(9):  # dark ribbed plates in a row; their joints run north-south
+        p, q, r, t = (
+            a + (b - a) * w for w in (i / 9 + 0.003, (i + 1) / 9 - 0.003) for a, b in ((s0, s1), (n0, n1))
+        )
+        K.mat(("ribF1", "concD")[i % 2]).slab([v + UP * (g + 0.04) for v in (p, r, t, q)], 0.03)
+        for j in range(1, 5):  # ribs
+            w = j / 5
+            K.beam(p + (r - p) * w + UP * (g + 0.045), q + (t - q) * w + UP * (g + 0.045), 0.05, 0.02)
+    # a pale plate and a strip of grating that lie across its north edge (7 December)
+    K.mat("concL").slab(
+        [(*p, g + 0.09) for p in ((35.46, 87.68), (36.06, 87.86), (35.36, 91.39), (34.85, 91.26))], 0.05
+    )
+    K.mat("steel")
+    a, b, c, d = (V(*p, g + 0.075) for p in ((33.57, 87.43), (34.71, 87.51), (33.91, 89.95), (32.97, 89.75)))
+    for i in range(13):
+        K.beam(a + (b - a) * i / 12, d + (c - d) * i / 12, 0.025, 0.04)
+    for i in range(6):
+        K.beam(a + (d - a) * i / 5, b + (c - b) * i / 5, 0.025, 0.04)
     for a, b in (((29.95, 89.04), (38.6, 91.0)), ((30.9, 84.1), (39.3, 86.1))):  # steel edge channels
         a, b = V(*a, g + 0.05), V(*b, g + 0.05)
         n = V(0.22, -0.975, 0)
@@ -2408,12 +2413,12 @@ def grade(K):
         ((-20.0, 146.5), (-22.0, 150.0)),
         ((-24.0, 132.0), (-29.5, 132.0)),
         ((-26.0, 116.0), (-30.0, 116.0)),
-        ((-32.0, 108.0), (-32.5, 112.5)),
-        ((-44.0, 102.0), (-48.0, 106.0)),
-        ((-46.0, 68.0), (-49.5, 67.0)),
-        ((-45.5, 60.5), (-49.0, 57.0)),
-        ((-32.5, 55.5), (-35.0, 48.0)),
-        ((-12.0, 52.0), (-14.0, 42.0)),
+        ((-32.0, 108.0), (-34.0, 113.5)),
+        ((-44.0, 102.0), (-60.0, 110.0)),
+        ((-46.0, 68.0), (-64.0, 68.0)),
+        ((-45.5, 60.5), (-62.0, 50.0)),
+        ((-32.5, 55.5), (-42.0, 36.0)),
+        ((-12.0, 52.0), (-16.0, 38.5)),
     )
     n = len(edge)
     u0, v0, u1, v1 = HALL_PIT
@@ -2430,8 +2435,20 @@ def grade(K):
         return u0 < u < u1 and v0 < v < v1
 
     K.mat("pad").add([(p[0], p[1], ground(*p)) for p in P], [tuple(f) for f in F if not open_pit(f)])
-    top = [(*p, ground(*p)) for p, _ in edge]
-    K.add(top + [(*q, -0.03) for _, q in edge], [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)])
+    rings = []
+    for t in (0, 0.2, 0.4, 0.6, 0.8, 1):  # rounded at the top and at the foot
+        h = (1 + math.cos(math.pi * t)) / 2
+        for p, q in edge:
+            x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+            rings.append((x, y, ground(*p) * h - 0.03 * t))
+    K.add(
+        rings,
+        [
+            (j * n + i, j * n + n + i, j * n + n + (i + 1) % n, j * n + (i + 1) % n)
+            for j in range(5)
+            for i in range(n)
+        ],
+    )
 
 
 HALL_LEVELS = (8.65, 7.35, 6.05)  # beam axes of the west rack
@@ -2829,7 +2846,7 @@ def blast_wall(K):
             for j in range(3):
                 z = WALL_FOOT + 0.05 + 2.66 * j
                 p, q = a + d * (w * i + 0.02) + side * 0.05, a + d * (w * (i + 1) - 0.02) + side * 0.05
-                K.mat("steelD").slab([p + UP * z, q + UP * z, q + UP * (z + 2.62), p + UP * (z + 2.62)], 0.03)
+                K.mat("grey").slab([p + UP * z, q + UP * z, q + UP * (z + 2.62), p + UP * (z + 2.62)], 0.03)
                 for s in (0.12, 0.5, 0.88):
                     for h in (0.2, 1.3, 2.4):
                         c = p + (q - p) * s + UP * (z + h)
@@ -2844,7 +2861,7 @@ def wall_tanks(K):
     tanks = V(3.06, 60.48, 0), V(7.72, 61.4, 0)
     d = unit(tanks[1] - tanks[0])
     n = V(-d[1], d[0], 0)  # to the north
-    K.mat("concL").prism(
+    K.mat("ribF1").prism(
         [
             tuple((tanks[i] + d * s + n * o)[:2])
             for i, s, o in ((0, -2.3, -2.4), (1, 2.6, -2.4), (1, 2.6, 2.3), (0, -2.3, 2.3))
@@ -2877,27 +2894,27 @@ def wall_tanks(K):
         # platform of bar grating round the nozzle, on two brackets
         z = top + 0.3
         K.mat("steelD")
-        for s in (-1.05, 1.05):
-            K.beam(c + d * s - n * 0.45 + UP * (z - 0.1), c + d * s + n * 1.6 + UP * (z - 0.1), 0.1, 0.2)
+        for s in (-0.95, 0.95):
+            K.beam(c + d * s - n * 0.45 + UP * (z - 0.1), c + d * s + n * 1.35 + UP * (z - 0.1), 0.1, 0.2)
             K.mat("white").beam(
                 c + d * s * 0.8 + n * 1.3 + UP * 12.1, c + d * s * 0.8 + n * 1.5 + UP * (z - 0.1), 0.12
             )
             K.mat("steelD")
-        for t in np.arange(-0.45, 1.61, 0.1):
+        for t in np.arange(-0.45, 1.36, 0.1):
             if t > 0.3 or t < -0.3:
-                K.beam(c - d * 1.05 + n * t + UP * z, c + d * 1.05 + n * t + UP * z, 0.02, 0.05)
+                K.beam(c - d * 0.95 + n * t + UP * z, c + d * 0.95 + n * t + UP * z, 0.02, 0.05)
             else:
                 for s in (-1, 1):
-                    K.beam(c + d * s * 1.05 + n * t + UP * z, c + d * s * 0.32 + n * t + UP * z, 0.02, 0.05)
-        corners = [(-1.05, 0.2), (-1.05, 1.6), (1.05, 1.6), (1.05, -0.45), (-1.05, -0.45)]
+                    K.beam(c + d * s * 0.95 + n * t + UP * z, c + d * s * 0.32 + n * t + UP * z, 0.02, 0.05)
+        corners = [(-0.95, 0.2), (-0.95, 1.35), (0.95, 1.35), (0.95, -0.45), (-0.95, -0.45)]
         K.mat("steel").rail([c + d * s + n * t + UP * z for s, t in corners], 1.1, 0.024, 1.1)
         # vent nozzle up to the header
         K.mat("taupe").tube(c + UP * (top - 0.1), c + UP * 15.3, 0.16, 18)
-        for h in (0.55, 1.05):
+        for h in (0.55, 0.95):
             flange(K, c + UP * (top + h), UP, 0.16, m="taupe")
     # header over both tanks and the riser between them and the wall
     a, b = tanks[1] + d * 0.45 + UP * 15.3, tanks[0] - d * 0.55 + UP * 15.3
-    foot = V(2.95, 57.9, 0)
+    foot = V(3.35, 57.95, 0)
     K.mat("taupe").tube(a, b, 0.17, 18)
     blind(K, a, d, 0.17, 12, "taupe")
     flange(K, b + d * 0.12, d, 0.17, m="taupe")
@@ -2980,10 +2997,10 @@ def farm_ground(K):
     for x, y in ((4.72, 99.8), (-2.03, 98.3), (7.2, 113.25)):
         lid(K, x, y, 0.5)
     lid(K, 1.31, 99.0, 0.5, "conc")
-    for x, y in ((-16.9, 107.49), (-19.78, 106.84), (-23.47, 106.4), (-27.75, 105.82), (-4.4, 65.4)):
+    for x, y in ((-16.9, 107.49), (-19.78, 106.84), (-23.47, 106.4), (-27.75, 105.82), (-3.87, 65.56)):
         lid(K, x, y, 0.52, "steelD")
-    for x, y in ((-4.57, 60.44), (-5.1, 62.9)):
-        lid(K, x, y, 1.05, "concL")
+    for x, y in ((-4.82, 60.52), (-4.39, 62.96)):
+        lid(K, x, y, 0.75, "concD")
     K.mat("white")
     for x, y in (
         (-13.33, 109.08),
@@ -3049,8 +3066,8 @@ def build():
     for x, y, t, r, z in (
         (31.68, 115.6, 22.6, 1.8, 3.35),
         (36.96, 116.8, 22.6, 1.8, 3.35),
-        (50.27, 119.94, 17.05, 1.48, 2.93),
-        (54.98, 120.89, 17.05, 1.48, 2.93),
+        (50.5, 119.95, 17.05, 1.48, 2.93),
+        (55.2, 120.95, 17.05, 1.48, 2.93),
     ):
         cryo_tank(K, x, y, t, r, z, t > 20)
         K.mat("concL").box((x - r - 0.5, y - r - 0.5, 0), (x + r + 0.5, y + r + 0.5, GRADE + 0.15))

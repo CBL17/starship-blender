@@ -9,9 +9,11 @@ import math
 import numpy as np
 
 from farm import car
-from kit import Kit, V, unit
+from kit import COL, Kit, V, unit
 
 UP = V(0, 0, 1)
+
+COL["bayL"] = (0.62, 0.57, 0.49)  # faded paint of the open containers
 
 
 def polar(c, deg, r, z):
@@ -190,7 +192,7 @@ def open_container(K, x, y, yaw):
     K.frame((x, y, 0), yaw)
     length, w, h = 6.06, 2.44, 2.75
     for v, s in ((0.0, 1), (w, -1)):
-        K.mat("tan")
+        K.mat("bayL")
         n = 21
         for i in range(n):  # trapezoidal ribs: plates that alternate between two planes, joined by slants
             u0, u1 = 0.1 + (length - 0.2) * i / n, 0.1 + (length - 0.2) * (i + 1) / n
@@ -205,11 +207,11 @@ def open_container(K, x, y, yaw):
             K.mat("steelD")
             for z in (0.06, h - 0.04):
                 K.cbox((u, v + 0.06 * s, z), (0.18, 0.17, 0.12))
-            K.mat("tan")
+            K.mat("bayL")
     for u in (0.08, length - 0.08):
         K.beam((u, 0.1, h - 0.05), (u, w - 0.1, h - 0.05), 0.1)
         K.beam((u, 0.1, 0.08), (u, w - 0.1, 0.08), 0.12, 0.14)
-    K.mat("rust").box((0.1, 0.05, 0.1), (length - 0.1, w - 0.05, 0.14))
+    K.mat("steelD").box((0.1, 0.05, 0.1), (length - 0.1, w - 0.05, 0.14))
     K.frame()
 
 
