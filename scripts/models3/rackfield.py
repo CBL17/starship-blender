@@ -1304,8 +1304,8 @@ def twin_tank(K, x, y):
     """One of the two tall white tanks at the west end of the south pump row, in the row frame.
 
     Place, radius, roof, rail, nozzles, the pipe over the roof with its loop at the foot, lugs and stubs:
-    late 2026 aerial photos from the north and the east, to about 0.3 m. Guessed: everything below 4 m
-    except the opening in the skirt, and which nozzle is a vent."""
+    late 2026 aerial photos from the north and the east, to about 0.3 m. Guessed: everything on the
+    shell below 4 m except the opening in the skirt, and which nozzle is a vent."""
     r = 2.2
     K.mat("white").lathe(
         (x, y, PAD),
@@ -1359,7 +1359,7 @@ def twin_tank(K, x, y):
             (e, n, 8.3),
             (e, n, 5.85),
             (e, s, 5.85),
-            (e, s, 3.3),
+            (e, s, 4.15),
         ],
         0.19,
         0.55,
@@ -1367,9 +1367,8 @@ def twin_tank(K, x, y):
         8,
     )
     K.mat("steel")
-    for z in (20.2, 9.65, 3.4):
+    for z in (20.2, 9.65, 4.2):
         flange(K, (e, s, z - 0.08), (e, s, z + 0.08), 0.19, 18)
-    black_run(K, [(e, s, 3.2), (e, s, PAD)], 0.21)
     # black clamps that hold it off the shell, and the two posts through the loop
     K.mat("black")
     side = math.sqrt(r * r - 1.05**2)
@@ -1458,6 +1457,169 @@ def twin_tanks(K):
     for z in (4.0, 9.0):
         K.beam((c[0] - 0.3, c[1], z), (c[0] - 0.3, c[1] - 1.6, z), 0.1)
         K.beam((c[0] - 0.3, c[1], z), (c[0] + 0.3, c[1], z), 0.1)
+
+
+def tank_lines(K):
+    """Lines from the two tall tanks to the pair of valve skids beside the spine, in the row frame.
+
+    Seen in the late 2026 aerial photos and solved from two of them to about 0.3 m: both headers, the frame
+    over them, the pipes that cross to the southern header, the handwheel and the paired upright bodies.
+    Guessed: that these bodies are strainers, everything below 2.5 m, and the posts."""
+    # header of the east tank, then the one of the west tank past the east tank's north side
+    e, w = (50.91, -17.9), (45.33, -17.98)
+    ends = ((54.25, -14.0, 3.79, 0.2), (57.05, -13.55, 3.72, 0.18))
+    K.mat("taupe")
+    K.tube((*e, 4.15), (*e, 3.79), 0.19, 20)
+    x, y, z, r = ends[0]
+    swept(
+        K,
+        [(e[0], -19.3, 2.9), (e[0], -19.3, z), (e[0], y, z), (x, y, z), (x, y, 2.3), (x, -16.6, 2.3)],
+        r,
+        0.42,
+        20,
+        8,
+    )
+    black_run(K, [(e[0], -19.3, 2.9), (e[0], -19.3, PAD)], r + 0.02)
+    x, y, z, r = ends[1]
+    K.mat("taupe")
+    swept(K, [(*w, 4.15), (*w, z), (w[0], y, z), (x, y, z), (x, y, 2.3), (x, -16.6, 2.3)], r, 0.42, 20, 8)
+    K.mat("steel")
+    for p, q in (
+        ((e[0], -17.2, 3.79), (e[0], -17.05, 3.79)),
+        ((w[0], -16.9, 3.72), (w[0], -16.75, 3.72)),
+        ((52.45, -14.0, 3.79), (52.6, -14.0, 3.79)),
+        ((55.1, -13.55, 3.72), (55.25, -13.55, 3.72)),
+        ((e[0], -19.3, 2.8), (e[0], -19.3, 2.95)),
+    ):
+        flange(K, p, q, 0.19, 18)
+    # two crossing pipes drop under the headers and join them from below; their south ends share a header
+    south, up = -19.5, 3.8
+    K.mat("taupe")
+    swept(
+        K,
+        [
+            (57.35, south, up),
+            (52.7, south, up),
+            (52.7, -15.45, up),
+            (52.7, -14.8, 3.05),
+            (52.7, -14.0, 3.05),
+            (52.7, -14.0, 3.65),
+        ],
+        0.18,
+        0.4,
+        20,
+        8,
+    )
+    swept(
+        K,
+        [
+            (55.35, south, up),
+            (55.35, -15.1, up),
+            (55.35, -14.4, 3.0),
+            (55.35, -13.55, 3.0),
+            (55.35, -13.55, 3.6),
+        ],
+        0.17,
+        0.4,
+        20,
+        8,
+    )
+    blind(K, (57.5, south, up), (1, 0, 0), 0.18)
+    K.mat("steel")
+    for x1 in (52.7, 55.35):
+        for y1 in (-18.3, -16.0):
+            flange(K, (x1, y1, up), (x1, y1 + 0.14, up), 0.17, 18)
+    for x1 in (54.6, 56.2):
+        flange(K, (x1, south, up), (x1 + 0.14, south, up), 0.18, 18)
+    black_run(
+        K,
+        [(51.95, -18.85, PAD), (51.95, -18.85, 3.3), (57.7, -18.85, 3.3), (57.7, -18.85, PAD)],
+        0.11,
+        0.3,
+        2.6,
+    )
+    for x1, y1, top in ((52.7, -17.3, up), (55.35, -17.3, up)):
+        t_post(K, x1, y1, top - 0.18, 0.5)
+    for x1, y1, top in (
+        (53.9, south, up - 0.18),
+        (56.7, south, up - 0.18),
+        (46.6, -13.55, 3.54),
+        (49.6, -13.55, 3.54),
+    ):
+        t_post(K, x1, y1, top, 0.5, "y")
+    # each skid: gate valve on the line from the header, then two upright bodies side by side, and an outlet
+    for x, *_ in ends:
+        skid_base(K, x - 1.15, x + 0.4, -18.4, -14.7)
+        hand_valve(K, (x, -15.35, 2.3), (0, 1, 0), 0.19)
+        for x1 in (x - 0.1, x - 0.85):
+            K.mat("steel").lathe(
+                (x1, -16.6, 1.62),
+                (x1, -16.6, 3.12),
+                [
+                    (0, 0.05),
+                    (0.04, 0.17),
+                    (0.12, 0.25),
+                    (0.72, 0.25),
+                    (0.74, 0.33),
+                    (0.83, 0.33),
+                    (0.85, 0.25),
+                    (0.95, 0.17),
+                    (1, 0.03),
+                ],
+                28,
+            )
+            K.bolts((x1, -16.6, 2.8), (0, 0, 1), 0.295, 12, 0.1)
+            K.mat("taupe")
+            swept(K, [(x1, -16.6, 2.1), (x1, -17.5, 2.1)], 0.15, 0.3, 18)
+            K.mat("steel")
+            flange(K, (x1, -17.1, 2.1), (x1, -16.97, 2.1), 0.15, 16)
+            K.mat("black")
+            for dx, dy in ((-0.2, -0.16), (0.2, -0.16), (0.2, 0.16), (-0.2, 0.16)):
+                K.beam((x1 + dx, -16.6 + dy, PAD + 0.2), (x1 + dx, -16.6 + dy, 1.95), 0.05)
+        K.mat("taupe")
+        swept(K, [(x - 0.1, -17.5, 2.1), (x - 0.85, -17.5, 2.1)], 0.16, 0.3, 18)
+        K.tube((x - 0.1, -16.35, 2.3), (x - 0.85, -16.35, 2.3), 0.15, 18)
+        swept(K, [(x - 0.48, -17.5, 2.1), (x - 0.48, -18.15, 2.1), (x - 0.48, -18.15, PAD)], 0.16, 0.3, 18)
+    # frame that both headers hang from
+    K.mat("black")
+    for y1 in (-14.5, -12.95):
+        K.ibeam((51.75, y1, PAD), (51.75, y1, 4.25), 0.15, 0.15)
+        K.cbox((51.75, y1, PAD + 0.02), (0.3, 0.3, 0.04))
+    K.beam((51.75, -14.65, 4.32), (51.75, -12.8, 4.32), 0.15, 0.15)
+    for _, y1, z, r in ends:
+        a = r + 0.02
+        K.pipe(
+            [
+                (51.75, y1 - a, 4.3),
+                (51.75, y1 - a, z),
+                (51.75, y1, z - a),
+                (51.75, y1 + a, z),
+                (51.75, y1 + a, 4.3),
+            ],
+            0.018,
+            6,
+        )
+
+
+def head_rack_arches(K):
+    """Two bare bends over the south edge of the head rack, and the branch on its upper pipe.
+
+    Place and height from two late 2026 aerial photos, to about 0.2 m; where the legs end is a guess."""
+    for x, top in ((55.75, 6.75), (56.6, 6.9)):
+        K.mat("taupe")
+        swept(K, [(x, -9.25, 4.9), (x, -9.25, top), (x, -7.82, top), (x, -7.82, 5.5)], 0.17, 0.62, 20, 10)
+        K.mat("steel")
+        flange(K, (x, -7.82, 5.36), (x, -7.82, 5.5), 0.17, 18)
+        flange(K, (x, -9.25, 4.76), (x, -9.25, 4.9), 0.17, 18)
+        black_run(K, [(x, -7.82, 5.36), (x, -7.82, PAD)], 0.19)
+        black_run(K, [(x, -9.25, 4.76), (x, -9.25, PAD)], 0.19)
+    x, z = 50.3, Z_TOP
+    tee(K, (x, -6.1, z), (1, 0, 0), 0.33)
+    K.mat("taupe")
+    swept(K, [(x, -6.1, z), (x, -4.15, z), (x, -4.15, 7.7)], 0.24, 0.6, 20, 8)
+    K.mat("steel")
+    flange(K, (x, -4.15, 7.56), (x, -4.15, 7.72), 0.24, 18)
+    black_run(K, [(x, -4.15, 7.56), (x, -4.15, PAD)], 0.26)
 
 
 def vaporiser(K, u, v, wide, deep, top, braced=4, tubes=11, foot=2.0, rails=()):
@@ -2541,5 +2703,7 @@ def build():
         K.mat("conc")
     K.frame((*SOUTH, 0), YAW)
     twin_tanks(K)
+    tank_lines(K)
+    head_rack_arches(K)
     tube_skid(K, -2.85, 9.05, 15.8)
     return K.done()
