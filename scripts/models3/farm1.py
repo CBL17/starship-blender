@@ -179,16 +179,44 @@ def station(K, x, y, east=False):
         K.mat("steel").tube(at(u - 0.18, -0.02, 1.62), at(u - 0.18, 0.05, 1.62), 0.06, 14)  # gauge
 
 
+def yard_marks(K):
+    """Worn paint on the yard: nine bays in front of the stations, eleven slanting ones along the east side
+    and the line they start from.
+
+    Lines measured in the photos of 7 and 13 December; where the paint is worn through is a guess."""
+    rng = np.random.default_rng(7)
+
+    def line(a, b):
+        a, b = V(*a, SLAB + 0.008), V(*b, SLAB + 0.008)
+        t, length = 0.0, np.linalg.norm(b - a)
+        while t < length:
+            e = min(length, t + rng.uniform(0.8, 4.5))
+            K.beam(a + (b - a) * t / length, a + (b - a) * e / length, rng.uniform(0.07, 0.11), 0.004)
+            t = e + rng.choice((0.12, 0.3, 0.9))
+
+    K.mat("white")
+    for i in range(9):
+        y = 32.9 - 5.45 * i
+        line((290.2, y), (306.5 if y > -4 else 304.0, y))
+    line((318.6, -1.4), (318.6, 22.1))
+    for i in range(11):
+        y = min(-0.3 + 4.42 * i, 43.4)
+        x0 = 318.6 if i < 6 else 318.6 + 0.9 * (i - 5)  # the northern ones are worn away at their start
+        x1 = min(336.4, 329.0 + 1.3 * i)
+        line((x0, y - 1.06 * (x0 - 318.6)), (x1, y - 1.06 * (x1 - 318.6)))
+
+
 def loading_yard(K):
     """Concrete yard with a row of filling stations along its west edge; the trailers there are left out.
 
-    Edges, painted lines, posts and trench covers are measured. The far north edge, north of y = 33, the
-    number of thin pipes behind the posts (four to six) and the banks and ramp down from the raised slab are
-    a guess."""
+    Edges, posts and trench covers are measured. The edge north of y = 50, the number of thin pipes behind
+    the posts (four to six) and the banks and ramp down from the raised slab are a guess."""
     south = [(289, -18.6), (302.3, -18.4), (311.4, -18.4), (323.5, -16.0), (330.9, -11.7), (334.7, -3.9)]
-    south += [(339.6, 15.4), (341.2, 32.8), (340.5, 46)]
-    north = [(340.5, 46), (330, 54.5), (314, 57.5), (289, 58.5)]
-    K.mat("pad").prism(south + north[1:], -3, SLAB)
+    south += [(339.0, 16.7), (340.1, 28.1), (341.5, 33.2)]
+    pit = [(327.9, 33.7), (326.9, 42.4), (324.5, 49.1)]  # the concrete ends at an excavation, left out here
+    north = [(321.5, 57.5), (289, 58.5)]
+    K.mat("pad").prism([*south, pit[0], (289, 33.7)], -3, SLAB)
+    K.prism([(289, 33.7), *pit, *north], -3, SLAB)
     K.box((284.2, -18.6, -3), (289, 2, SLAB))
     low = -LIFT - 0.06
     if LIFT > 0.5:
@@ -202,10 +230,7 @@ def loading_yard(K):
         for a, b in zip(north, north[1:]):
             out = [(a[0] + 2, a[1] + 7), (b[0] + 1, b[1] + 7)]
             K.prism([a, *out, b], -3, [SLAB, low + 0.08, low + 0.08, SLAB])
-    K.mat("white")
-    for i in range(9):
-        y = 32.9 - 5.45 * i
-        K.box((290.2, y - 0.06, SLAB), (306.5 if y > -4 else 304.0, y + 0.06, SLAB + 0.006))
+    yard_marks(K)
     # trench covers: dark ribbed grating in lengths of 1.5 m
     for a, b in (((284.75, -18.3), (285.9, 44.0)), ((286.95, 40.45), (299.2, 41.3))):
         K.mat("dark").box((*a, SLAB), (*b, SLAB + 0.02))
@@ -814,9 +839,9 @@ def tank_ends(K):
 
 
 def west_yard(K):
-    """Conduits, a gas pipe and a platform with steps on the raised west yard (photo of 13 December).
+    """Conduits and a gas pipe on the raised west yard, between the west rack and the low wall.
 
-    The first two stand between the west rack and the low wall. The cabins there are left out."""
+    Places from the photo of 13 December. The cabins there are left out."""
     for x in (136.8, 137.8, 138.8, 139.8):
         K.mat("alu")
         for e in (-0.09, 0.09):
@@ -839,12 +864,6 @@ def west_yard(K):
         flange(K, (x - 0.09, 43.1, 1.25), (x + 0.09, 43.1, 1.25), 0.15, 14)
         K.mat("black").beam((x + 0.6, 43.1, SLAB), (x + 0.6, 43.1, 1.1), 0.1)
         K.mat("steel")
-    # platform with steps at the end of the shed
-    top = SLAB + 1.58
-    K.mat("steelD").stair((89.3, 56.8, SLAB), (87.2, 56.8, top), 1.0)
-    K.box((86.6, 52.2, top - 0.08), (87.6, 57.4, top))
-    posts(K, ((87.5, 52.3), (87.5, 54.6), (87.5, 56.2)), SLAB, top - 0.05, 0.09, 0.25)
-    K.rail([(87.6, 56.2, top), (87.6, 52.2, top), (86.8, 52.2, top)], 1.1, 0.022, 1.5)
 
 
 def panel_wall(K, a, b, y, h, t=0.3, pitch=3.0, caps=False):
@@ -865,6 +884,7 @@ def road_bay(K):
     K.mat("pad").box((98.7, 45.4, -1.5), (128, 64.2, LANE + 0.09))
     K.prism([(98.8, 46.1), (99.9, 46.1), (98.8, 62.0)], -1.5, FLOOR - 0.005)
     K.box((128, 58.9, -1.5), (289, 64.2, LANE))
+    K.box((128, 45.4, -1.5), (152, 58.9, LANE - 0.005))  # rackfield.py's lane goes on from here
     K.mat("concL").box((28, 64.2, -1.5), (209, 67.8, LANE + 0.13))  # pavement along the road
     K.mat("concD")
     for x in np.arange(30, 209, 3.0):
