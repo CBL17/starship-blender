@@ -49,6 +49,7 @@ VIEWS = {  # camera x,y,z, target x,y,z, field of view
     "booster": ["booster:45,-75,90,0,0,55,45"],
     "farm": ["farm:20,20,60,45,125,0,50"],
     "rackfield": ["rackfield:92,88,38,128,134,3,45"],
+    "farm1": ["farm1:420,60,75,375,190,2,50"],
     "leftside": ["leftside:-30,60,45,-70,125,2,45"],
     "tower1": [
         "tower1:285,-25,75,331,72,60,75",
