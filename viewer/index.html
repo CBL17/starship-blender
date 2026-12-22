@@ -53,6 +53,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { makeFly } from "./fly.js";
 
 const meta = await (await fetch("w3.json")).json();
@@ -182,7 +183,7 @@ function toLambert(m) {
   l.name = m.name; return l;
 }
 
-const gltf = await new GLTFLoader().loadAsync("w3.glb");
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("w3.glb");
 const root = gltf.scene;
 const allMats = [];
 root.traverse(o => {
