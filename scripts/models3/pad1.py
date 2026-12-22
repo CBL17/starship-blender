@@ -39,10 +39,10 @@ EDGE = [
     (487, 122, 4),
     (470, 160, 4),
     (464, 225, 4),
-    (456, 249, 2),
-    (420, 243.5, 2),
-    (260, 217.5, 2),
-    (239, 213.5, 2),
+    (456, 260.3, 2),  # along the road, see site_plan.py
+    (420, 252.7, 2),
+    (260, 219, 2),
+    (239, 214.6, 2),
     (239, 111, 2),  # joins the Pad 2 slab
     (182, 99.5, 2),
     (172, 86, 20),
@@ -117,7 +117,7 @@ def smooth(t):
 def height(x, y):
     """Yard surface: highest round the tower, level with the Pad 2 slab and the road at their edges."""
     west = smooth((x - 242) / 50)
-    road = smooth((214 + (x - 239) * 0.16 - y) / 30)
+    road = smooth((214.6 + (x - 239) * 0.2107 - y) / 30)
     south = 0.35 + 0.65 * smooth((y + 60) / 70)  # guess: the filled south half drains to the flat
     return -0.12 + (YARD + 0.12) * west * road * south
 
