@@ -46,7 +46,7 @@ def build():
     ]
     # slab with the flame-trench cut-out (built as strips round the hole)
     c, s = math.cos(math.radians(-7.5)), math.sin(math.radians(-7.5))
-    H = [(c * x - s * y, s * x + c * y) for x, y in ((-42.3, -7.6), (38.6, -7.6), (38.6, 6.6), (-42.3, 6.6))]
+    H = [(c * x - s * y, s * x + c * y) for x, y in ((-38.4, -7.6), (38.6, -7.6), (38.6, 6.6), (-38.4, 6.6))]
     import bmesh
     from mathutils import Vector
     from mathutils.geometry import delaunay_2d_cdt

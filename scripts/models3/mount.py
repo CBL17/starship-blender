@@ -23,6 +23,8 @@ TS, TN = -7.6, 6.6  # tunnel walls
 TIPW, TIPE = (-24.7, -9.2), (23.7, -12.2)  # ground ends of the south wings
 NLW, NLE, NLY = -22.3, 22.8, 8.1  # ground ends and outer face of the north legs
 FW, FE = -19.5, 18.2  # flat part of the trench floor
+WE = -38.4  # west end of the trench; ground.py cuts the slab here
+WEND, EEND = (-39.0, -39.7), (38.65, 39.45)  # crest and foot of the kerbs' sloped outer ends (video f1-f700)
 RH = 5.9  # deck opening
 SKEW = 0.042  # east and west deck edges lean this much (x per y): video f700 and all aerial photos
 
@@ -406,22 +408,29 @@ def leg(K, xc, xf, yo0, yo1, yi, strips, hatch=False):
         K.mat("dark").beam(Q(0.95, 0.45, 0.17), Q(0.95, 0.54, 0.17), 0.05)
 
 
-def kerb(K, x0, x1, yi, s, h, band=None):
-    """low battered wall along the trench; yi = trench face, s = outward direction, h = height (video f1);
-    band = heights of the dark strip that every video frame shows on the south face"""
+def kerb(K, top, toe, xi, yi, s, h, dark=False):
+    """low battered wall along the trench, from the wing at xi to a sloped end (crest at top, foot at toe);
+    yi = trench face, s = outward direction, h = height. The south faces are dark up to a thin light rim
+    (video f1, f300, f700)"""
 
     def out(z):
         return yi + s * (1.45 - 0.25 * z / h)
 
-    K.mat("conc").extr([(yi, 0), (yi, h), (out(h), h), (out(0), 0)], x0, x1, "x")
+    def end(z):
+        return toe + (top - toe) * z / h
+
+    inner = [(xi, yi, 0), (toe, yi, 0), (top, yi, h), (xi, yi, h)]
+    outer = [(x, out(z), z) for x, _, z in inner]
+    K.mat("conc").hexa(outer + inner if (toe > xi) == (s > 0) else inner + outer)
     K.mat("concD")
-    for x in np.arange(x0 + 3, x1 - 1, 3.05):
-        K.beam((x, yi, h), (x, out(h), h), 0.04, 0.03)
-        K.beam((x, out(h) + s * 0.01, h), (x, out(0) + s * 0.01, 0.02), 0.04, 0.03)
-    if band:
-        a, b = band
-        q = [(x0, out(a), a), (x1, out(a), a), (x1, out(b), b), (x0, out(b), b)]
-        K.mat("black").slab([(x, y + s * 0.02, z) for x, y, z in q], 0.03)
+    d = 1 if toe > xi else -1
+    for x in np.arange(xi + 3 * d, top - d, 3.05 * d):  # joints across the crest
+        K.beam((x, yi, h), (x, out(h), h), 0.04, 0.02)
+    if dark:
+        a, b = 0.02, h - 0.15
+        q = [(xi, a), (end(a) - 0.15 * d, a), (end(b) - 0.15 * d, b), (xi, b)]
+        q = [(x, out(z) + s * 0.02, z) for x, z in q]
+        K.mat("black").slab(q if d > 0 else [q[1], q[0], q[3], q[2]], 0.03)
 
 
 def north_wall(K):
@@ -504,12 +513,12 @@ def trench_joints(K, y, s):
     K.mat("steelD")
 
     def floor(x):
-        return max(-9.0, -9.0 * min((x + 42.3) / (FW + 42.3), (38.6 - x) / (38.6 - FE)))
+        return max(-9.0, -9.0 * min((x - WE) / (FW - WE), (38.6 - x) / (38.6 - FE)))
 
     for x in np.arange(-40, 38, 3.05):
         if abs(x) > 12.6 and floor(x) < -1:
             K.beam((x, y - s * 0.01, floor(x)), (x, y - s * 0.01, 0), 0.05, 0.04)
-    for a, b in ((-34.5, -11), (11, 30.3)):
+    for a, b in ((-32, -11), (11, 30.3)):
         K.beam((a, y - s * 0.01, -3), (b, y - s * 0.01, -3), 0.05, 0.04)
 
 
@@ -659,8 +668,8 @@ def build():
         w = [
             (XW - 0.5, Z - 2),
             (xw, 0),
-            (-42.3, 0),
-            (-42.3, -0.8),
+            (WE, 0),
+            (WE, -0.8),
             (FW, -9.5),
             (FE, -9.5),
             (38.6, -0.8),
@@ -669,31 +678,23 @@ def build():
             (XE + 0.5, Z - 2),
         ]
         K.mat("concD").extr(w, y0, y1, "y")
-        kerb(K, -42.3, xw + 0.3, y1 if s < 0 else y0, s, 1.5, (0.82, 1.24) if s < 0 else None)
-        kerb(K, xe - 0.3, 39.6, y1 if s < 0 else y0, s, 1.33, (0.25, 1.0) if s < 0 else None)
-        # white sloped plate closing the east end of the kerb
         yi = y1 if s < 0 else y0
-        a, b = [(39.62, yi, 1.33), (39.62, yi + s * 1.2, 1.33)], [(40.5, yi + s * 1.45, 0), (40.5, yi, 0)]
-        q = [*b, *a] if s > 0 else [b[1], b[0], a[1], a[0]]
-        K.mat("white").slab(q, 0.06)
-        K.mat("conc").extr(
-            [(39.6, 0), (40.4, 0), (39.6, 1.26)], min(yi, yi + s * 1.2), max(yi, yi + s * 1.2), "y"
-        )
+        kerb(K, *WEND, xw + 0.3, yi, s, 1.1, s < 0)
+        kerb(K, *EEND, xe - 0.3, yi, s, 1.0, s < 0)
         trench_joints(K, yi, s)
     # floor and slabbed ramps, kerb across each end
-    y = [(-42.3, -0.3), (FW, -9), (FE, -9), (38.6, -0.3)]
+    y = [(WE, -0.3), (FW, -9), (FE, -9), (38.6, -0.3)]
     K.mat("concD").add(
         [(x, TS, z) for x, z in y] + [(x, TN, z) for x, z in y], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6)]
     )
     K.mat("conc")
-    K.panels(
-        [(-42.3, TN, -0.25), (-42.3, TS, -0.25), (FW, TS, -8.95), (FW, TN, -8.95)], 8, 5, 0.1, 0.05, 0.02, 5
-    )
+    K.panels([(WE, TN, -0.25), (WE, TS, -0.25), (FW, TS, -8.95), (FW, TN, -8.95)], 8, 5, 0.1, 0.05, 0.02, 5)
     K.panels(
         [(38.6, TS, -0.25), (38.6, TN, -0.25), (FE, TN, -8.95), (FE, TS, -8.95)], 7, 5, 0.1, 0.05, 0.02, 6
     )
     # west end kerb; the east ramp runs out level with the pad (Dec 2026 photo)
-    K.mat("conc").box((-43.5, TS - 1.2, 0), (-42.3, TN + 1.2, 1.5))
+    a, b = WEND
+    K.mat("conc").extr([(WE, 0), (WE, 1.1), (a, 1.1), (b, 0)], TS, TN, "y")
     K.mat("concL").box((38.6, TS, -0.3), (40.6, TN, 0.03))
     for sx, x in ((-1, XW - 0.6), (1, XE + 0.6)):
         portal(K, sx, x)
