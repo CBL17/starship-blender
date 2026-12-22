@@ -8,28 +8,33 @@ Sources, all used for measuring only:
 - six ground photos, November 2024 to July 2026: cameras solved together from the 9 m body, the sheet
   joints and the legs (2 to 5 px in 2300 to 4100 px wide pictures, about 5 cm). The body was then unrolled
   into azimuth and height, and dome parts were triangulated from two to four pictures.
+- aerial photo of 7 December 2026: colours, everything on the dome, the pipe down the body, and the lot
+  with its paint, trailers, cable drums, gravel and scrub (about 0.1 m on the vehicle, 0.5 m on the lot)
 Azimuths are in the model frame. The legs are P = 198, Q = 318 and T = 78 degrees.
-Marked "guess" below = not measured. The lot is empty in the video, so vehicles are left out.
-Its walls are in leftside.py."""
+Marked "guess" below = not measured. Cars, lifts and cones are left out: they change from day to day. Bay
+lines hidden under cars continue the pattern beside them. The walls of the lot are in leftside.py."""
 
 import math
 import os
 
 import numpy as np
 
+from frontage import bush
 from kit import COL, Kit, V, unit
-from site_plan import LOT, LOT_PONDS, ROAD, meet
+from site_plan import LOT, LOT_GRAVEL, LOT_PONDS, meet
 
 COL.update(
     {
-        "hopSkin": (0.53, 0.51, 0.48),
+        "hopSkin": (0.50, 0.495, 0.485),
         "hopDome": (0.66, 0.68, 0.70),
         "hopLeg": (0.61, 0.59, 0.55),
-        "hopSeam": (0.43, 0.41, 0.38),
+        "hopSeam": (0.41, 0.40, 0.385),
         "hopWeld": (0.38, 0.36, 0.34),
         "hopSlab": (0.84, 0.83, 0.80),
         "hopPaint": (0.80, 0.60, 0.20),
-        "hopScrub": (0.27, 0.29, 0.18),
+        "hopScrub": (0.23, 0.245, 0.165),
+        "hopGravel": (0.50, 0.45, 0.39),
+        "hopRoof": (0.62, 0.60, 0.56),
     }
 )
 
@@ -125,11 +130,14 @@ def body(K):
                             sheet(K, [r[i : i + 2] for r in row], tone[i : i + 2] * 2)
                 else:
                     sheet(K, row, tone * 2)
-    for a0, a1 in zip(DOME[:-1], DOME[1:]):
-        az = np.linspace(0, 360, 61)
-        sheet(K, [[polar(r, a, z) for a in az] for r, z in (a0, a1)], [0.6] * 122)
+    K.mat("hopDome")
+    for start, width, rings in ((213.5, 18, DOME[:2]), (8, 30, DOME[1:9]), (8, 360, DOME[8:])):
+        for k in range(360 // width):
+            az = np.linspace(start + width * k, start + width * (k + 1), width // 6 + 1)
+            rows = [[polar(r, a, z) for a in az] for r, z in rings]
+            sheet(K, rows, [0.55 + 0.1 * rng.random()] * len(rows) * len(az))
     # weld beads
-    K.mat("hopWeld")
+    K.mat("hopSeam")
     for z in SEAMS[1:]:
         K.lathe((0, 0, z - 0.015), (0, 0, z + 0.015), [(0, R), (0.5, R + 0.012), (1, R)], 72, False)
     for ring, (z0, z1) in enumerate(zip(SEAMS, SEAMS[1:])):
@@ -137,6 +145,7 @@ def body(K):
             a = JOINT[ring % 2] + plate * PLATES
             K.beam(skin(a, z0), skin(a, z1), 0.025, 0.024, up=polar(1, a))
     K.lathe((0, 0, 15.6), (0, 0, 15.63), [(0, 4.235), (0.5, 4.24), (1, 4.215)], 72, False)
+    K.mat("hopDome")  # hardly show in the picture from above
     for k in range(20):  # lower band of the dome
         a = 213.5 + 18 * k
         K.beam(polar(4.5, a, 14.87), polar(4.24, a, 15.58), 0.022, 0.02, up=polar(1, a))
@@ -144,8 +153,8 @@ def body(K):
         points = [polar(r, 8 + 30 * k, z + 0.002) for r, z in DOME[1:9]]
         for p, q in zip(points, points[1:]):
             K.beam(p, q, 0.022, 0.018)
+    K.mat("hopSeam")
     # rows of stitch welds from the stiffeners inside
-    K.mat("dark")
     for z in (14.52, 12.77, 10.40):
         points = []
         for a in np.arange(0, 360, 1.6):
@@ -227,8 +236,8 @@ def leg(K, a):
             False,
         )
     for q0, q1, o, half in (
-        (foot + d * 0.6, top - d * 0.8, out, 0.018),
-        (A + u, B, unit(np.cross(u, polar(1, a - 90))), 0.014),
+        (foot + d * 0.6, top - d * 0.8, out, 0.011),
+        (A + u, B, unit(np.cross(u, polar(1, a - 90))), 0.009),
     ):  # seam along the leg, and one along the strut
         m = unit(o * 0.6 + polar(1, a + 90) * 0.8)
         K.beam(q0 + m * LEG_R, q1 + m * LEG_R, half * 2, 0.012, up=m)
@@ -364,9 +373,9 @@ def clamps(K, az, heights, w):
     """angle brackets of the old cable runs"""
     for z in heights:
         turn(K, az)
-        K.box((R - 0.02, -w / 2, z - 0.035), (R + 0.02, w / 2, z + 0.035))
-        K.box((R, -w / 2, z - 0.035), (R + 0.11, w / 2, z - 0.015))
-        K.box((R + 0.09, -w / 2, z - 0.015), (R + 0.11, w / 2, z + 0.02))
+        K.box((R - 0.02, -w / 2, z - 0.03), (R + 0.012, w / 2, z + 0.03))
+        K.box((R, -w / 2, z - 0.03), (R + 0.07, w / 2, z - 0.015))
+        K.box((R + 0.055, -w / 2, z - 0.015), (R + 0.07, w / 2, z + 0.015))
     turn(K, 0)
 
 
@@ -387,8 +396,8 @@ def nozzle(K, az, z, r):
 
 def sensor_frame(K, az, z, housing):
     """four arms of angle iron and a plate that hold a box away from the body"""
-    turn(K, az).mat("steelD")
-    K.box((R - 0.05, -0.46, z - 0.27), (R + 0.02, 0.46, z + 0.27))
+    turn(K, az).mat("hopSkin").box((R - 0.05, -0.46, z - 0.27), (R + 0.02, 0.46, z + 0.27))
+    K.mat("tan")
     for s in (-1, 1):
         for h in (-1, 1):
             K.beam((R, s * 0.45, z + h * 0.24), (R + 0.24, s * 0.17, z + h * 0.15), 0.04)
@@ -423,6 +432,8 @@ def tray(K, az, half, ribs, z0=4.4, h=0.5, depth=0.42):
 
 def side_pq(K):
     """third of the body between legs P and Q, from a photo of July 2026"""
+    K.mat("hopSeam")
+    oval(K, 234.0, 13.64, [(0.98, 0.8), (0.79, 0.61)], [0.004, 0.004])  # dark stain around the cover
     manhole(K, 234.0, 13.67, 1)
     K.mat("steelD")
     column = np.arange(27) * 0.348
@@ -433,7 +444,7 @@ def side_pq(K):
         turn(K, az).beam((R + 0.05, -0.07, z + 0.07), (R + 0.05, 0.07, z - 0.07), 0.09)
     turn(K, 0)
     for z in (12.77, 11.38, 9.98, 8.60, 7.22, 5.85):  # arms that hold the pipe
-        turn(K, 277.8).box((R, -0.2, z - 0.025), (R + 0.2, 0.2, z + 0.015))
+        turn(K, 276.0).box((R, -0.15, z - 0.025), (R + 0.2, 0.15, z + 0.015))
     turn(K, 0)
     for az, z in (
         (214.4, 12.51),
@@ -461,17 +472,17 @@ def side_pq(K):
         block(K, 242.3 + s * 1.05, 5.22, 0.05, 0.08, 0.016)
     nozzle(K, 214.6, 13.78, 0.035)
     # pipe from the top of the dome to the lower edge, with its loop for movement
-    K.mat("hopWeld")
+    K.mat("grey")
     pipe_on_body(
         K,
-        [(279, 14.95), (279, 13.93), (296.5, 13.93), (296.5, 13.17), (278.3, 13.17), (278.3, 4.42)],
+        [(278.6, 14.95), (278.4, 13.88), (293.5, 13.88), (293.5, 13.13), (276.4, 13.13), (276.4, 4.42)],
         0.042,
         0.17,
     )
-    for az, z in ((292.8, 13.93), (282.3, 13.17), (293.8, 13.17)):
+    for az, z in ((290.5, 13.88), (281.0, 13.13), (291.0, 13.13)):
         K.tube(skin(az - 0.7, z, 0.17), skin(az + 0.7, z, 0.17), 0.055, 10)
     for z in (10.15, 6.75):
-        K.tube(skin(278.3, z - 0.05, 0.17), skin(278.3, z + 0.05, 0.17), 0.053, 10)
+        K.tube(skin(276.4, z - 0.05, 0.17), skin(276.4, z + 0.05, 0.17), 0.053, 10)
     # two sensor frames and the thin pipe that runs past them from the tank above
     sensor_frame(K, 254.4, 14.32, False)
     sensor_frame(K, 254.4, 13.32, True)
@@ -495,13 +506,21 @@ def side_pq(K):
         8,
         4,
     )
-    tray(K, 277.4, 0.78, (-0.62, 0.05, 0.62))
+    tray(K, 275.1, 0.54, (-0.5, 0.0, 0.5))
     K.mat("hopLeg").pipe([skin(273.2, 5.1, -0.1), skin(273.2, 5.1, 0.2), skin(273.2, 4.4, 0.2)], 0.1, 14, 2)
     K.mat("white")
-    for y in (0.0, 0.42):
+    for y in (0.08, 0.38):
         K.lathe(
-            skin(277.4, 4.42, 0.25, y), skin(277.4, 4.5, 0.25, y), [(0, 0.06), (0.5, 0.05), (1, 0.01)], 12
+            skin(275.1, 4.42, 0.25, y), skin(275.1, 4.5, 0.25, y), [(0, 0.06), (0.5, 0.05), (1, 0.01)], 12
         )
+
+    # patch beside the pipe, and the sheet that ripples over its stiffeners from there to leg Q
+    K.mat("hopSkin")
+    block(K, 280.35, 8.92, 0.32, 2.25, 0.012)
+    az = np.linspace(283, 314.5, 9)
+    for z in (12.49, 11.76, 11.22, 10.79, 10.06, 9.44, 8.56, 7.87, 7.09, 6.48, 5.86, 5.40):
+        rows = [[skin(a, z + dz, up) for a in az] for dz, up in ((-0.05, 0), (0, 0.022), (0.03, 0))]
+        sheet(K, rows, [0.62] * 27)
 
 
 def side_qt(K):
@@ -586,27 +605,59 @@ def side_tp(K):
     turn(K, 0)
 
 
+# Old cable brackets on the dome (azimuth, distance from the axis): two columns, then single ones
+BRACKETS = [(271.1, 4.4), (270.9, 4.26), (270.1, 4.06), (270, 3.78), (270.1, 3.54), (269.9, 3.25), (270, 3.0)]
+BRACKETS += [(266.7, 2.72), (264.7, 2.41), (262, 2.15), (257.8, 1.83), (248, 1.62), (229.4, 1.15)]
+BRACKETS += [(275.7, 4.47), (274.8, 4.27), (274.9, 3.93), (274.3, 3.55), (273.8, 3.12), (273.7, 2.69)]
+BRACKETS += [(272.2, 2.23), (268.1, 2.02), (258.4, 2.59), (262.3, 2.78), (259.1, 2.97), (249.2, 2.44)]
+BRACKETS += [(212.3, 2.57), (220, 2.58), (211, 3.0), (189.5, 3.45), (210.3, 3.49), (205, 3.97), (187.2, 2.4)]
+BRACKETS += [(196.4, 1.39), (207.2, 1.14), (170.2, 1.07), (148.8, 0.49), (85.6, 0.44), (76.2, 1.33)]
+BRACKETS += [(65.4, 1.22), (27, 1.32), (25.6, 1.87), (102, 0.83), (122.4, 2.63), (244.4, 0.45), (285.5, 1.38)]
+BRACKETS += [(287.2, 1.86), (308, 2.0), (287.2, 4.3), (308.6, 4.29), (339.1, 4.16), (286.7, 3.67)]
+BRACKETS += [(288.9, 2.95), (233.4, 4.33)]
+
+
 def dome_parts(K):
     # white tanks: centres of the two end caps, lower one first
-    caps = [((-1.15, -4.06, 16.05), (-0.94, -3.44, 16.70)), ((2.75, -1.98, 16.83), (2.14, -1.59, 17.36))]
-    caps += [((3.39, -0.42, 16.83), (2.77, -0.28, 17.38)), ((2.53, 3.36, 16.07), (2.10, 2.79, 16.75))]
-    for low, high in caps:
+    # and where the feet stand (azimuth, distance from the axis) at the lower and at the upper end
+    tanks = [
+        (
+            (-1.15, -4.06, 16.05),
+            (-0.94, -3.44, 16.70),
+            ((247.5, 4.28), (261, 4.28)),
+            ((245.6, 3.22), (263.3, 3.25)),
+        ),
+        (
+            (2.75, -1.98, 16.83),
+            (2.14, -1.59, 17.36),
+            ((314.8, 3.51), (333.0, 3.51)),
+            ((314, 2.26), (333, 2.26)),
+        ),
+        (
+            (3.39, -0.42, 16.83),
+            (2.77, -0.28, 17.38),
+            ((346.9, 3.52), (359.6, 3.52)),
+            ((344.3, 2.27), (4, 2.27)),
+        ),
+        ((2.53, 3.36, 16.07), (2.10, 2.79, 16.75), ((46.2, 4.28), (60, 4.28)), ((44.5, 3.22), (61.5, 3.22))),
+    ]
+    for low, high, *feet in tanks:
         low, high = V(*low), V(*high)
         d = unit(high - low)
         K.mat("white").tank(low - d * 0.28, high + d * 0.28, 0.29, 0.95, 22)
-        out = unit(V(low[0], low[1], 0))
-        side = V(-out[1], out[0], 0)
         K.mat("steelD")
-        for end, s in ((low - d * 0.28, -1), (high + d * 0.28, 1)):
+        for end, s, pair in ((low - d * 0.28, -1, feet[0]), (high + d * 0.28, 1, feet[1])):
             K.tube(end - d * s * 0.02, end + d * s * 0.1, 0.05, 10)
-            for w in (-1, 1):  # two feet at each end
-                p = end + d * s * 0.18 + side * w * 0.3
-                r = min(math.hypot(p[0], p[1]), 4.4)
-                foot = V(p[0], p[1], 0) * (r / math.hypot(p[0], p[1])) + V(0, 0, dome(r))
-                K.beam(end + d * s * 0.07, foot + V(0, 0, 0.08), 0.035)
-                K.beam(foot + V(0, 0, 0.1), foot - V(0, 0, 0.02), 0.16, 0.03, up=side)
+            tops = []
+            for a, r in pair:
+                foot = polar(r, a, dome(r))
+                tops.append(foot + V(0, 0, 0.12))
+                K.beam(foot - V(0, 0, 0.03), tops[-1], 0.14, 0.04, up=polar(1, a + 90))
+                K.beam(end + d * s * 0.07, tops[-1], 0.035)
+            K.beam(*tops, 0.04)
+    K.beam(polar(3.2, 254, dome(3.2) + 0.12), polar(2.67, 254, dome(2.67)), 0.035)
     # ladder of ten separate steps
-    low, high = (V(-2.21, -3.19, 0), V(-1.89, -3.41, 0)), (V(-1.08, -1.19, 0), V(-0.72, -1.38, 0))
+    low, high = (V(-2.52, -3.28, 0), V(-2.17, -3.48, 0)), (V(-1.08, -1.19, 0), V(-0.72, -1.38, 0))
     for i in range(10):
         ends = [a + (b - a) * i / 9 for a, b in zip(low, high)]
         out = unit(ends[0] + ends[1]) * 0.12
@@ -617,22 +668,18 @@ def dome_parts(K):
             K.beam(foot[1], top, 0.03, 0.02)
         a, b = (p + V(0, 0, dome(math.hypot(p[0], p[1])) + 0.13) for p in ends)
         K.beam(a, b, 0.04)
-    for k in range(11):  # old cable brackets, up to the top
-        r = 4.32 - 0.3 * k
-        for a in (271.4, 274.8):
-            p = polar(r, a, dome(r))
-            K.beam(p - polar(0.09, a + 90), p + polar(0.09, a + 90), 0.06, 0.12)
+    for a, r in BRACKETS:
+        K.beam(polar(r, a, dome(r) - 0.02), polar(r, a, dome(r) + 0.02), 0.13, 0.1, up=polar(1, a + 90))
+        K.beam(polar(r, a, dome(r)), polar(r, a, dome(r) + 0.1), 0.11, 0.025, up=polar(1, a + 90))
     for a in (8.5, 29, 143, 163, 184, 286):  # pairs of studs
         for s in (-1.2, 1.2):
             K.tube(polar(4.3, a + s, 15.35), polar(4.36, a + s, 15.44), 0.03, 8, 0.012)
-    for a, r in ((203, 4.0), (186, 3.42), (211.5, 3.42), (212, 2.95), (219, 2.55), (212.5, 2.52), (186, 2.8)):
-        K.beam(polar(r, a, dome(r) - 0.02), polar(r, a, dome(r) + 0.08), 0.07, 0.05)
     dome_pipes(K)
 
 
 def dome_pipes(K):
     # outlet with a reducer and a square bend; the pipe crosses the dome and ends open
-    K.mat("hopWeld")
+    K.mat("grey")
     base = V(0.14, -0.61, 17.75)
     K.lathe(
         base,
@@ -640,32 +687,36 @@ def dome_pipes(K):
         [(0, 0.075), (0.45, 0.075), (0.45, 0.09), (0.55, 0.09), (0.55, 0.075), (1, 0.045)],
         14,
     )
-    top = [base + V(0, 0, 0.34), (0.15, -0.62, 18.24), (0.27, -1.08, 18.24), (0.27, -1.1, 17.9)]
-    K.pipe(top + [(0.95, -1.8, 17.66), (1.77, -2.65, 16.92)], 0.043, 12, 2.5)
-    # second pipe, from there down to the one on the body
     K.pipe(
         [
-            (0.33, -1.5, 17.72),
-            (0.42, -2.1, 17.5),
-            (0.49, -3.14, 16.82),
-            (0.55, -3.72, 16.3),
-            (0.66, -4.32, 15.6),
-            skin(279, 14.95, 0.17),
+            base + V(0, 0, 0.3),
+            (0.16, -0.72, 18.12),
+            (0.28, -2.15, 17.45),
+            (1.50, -1.93, 17.29),
+            (1.65, -2.78, 16.77),
+            (0.44, -3.11, 16.86),
+            (0.52, -4.10, 15.86),
+            (0.67, -4.45, 15.2),
+            skin(278.6, 14.9, 0.17),
         ],
-        0.042,
+        0.043,
         12,
         2.5,
     )
-    for r in (2.4, 3.4, 4.2):
-        K.beam(polar(r, 278, dome(r)), polar(r, 278, dome(r) + 0.14), 0.12, 0.03)
-    # gooseneck vent on the other side of the top, held by two struts; place within 0.2 m
-    foot, tip = polar(0.75, 110, 17.7), polar(1.3, 114, 18.0)
+    for a, r in ((277.5, 2.0), (321, 2.4), (300, 3.15), (278, 3.6)):
+        K.beam(polar(r, a, dome(r)), polar(r, a, dome(r) + 0.14), 0.12, 0.03)
+    for a in (359.7, 337.8):  # oval pads
+        p = polar(1.8, a, dome(1.8))
+        up = unit(polar(0.3, a, 1.0))
+        K.tube(p - up * 0.02, p + up * 0.03, 0.16, 20)
+    # gooseneck vent on the other side of the top, held by two struts
+    foot, tip = polar(0.8, 135, 17.7), polar(1.25, 135, 18.12)
     K.pipe(
-        [foot, foot + V(0, 0, 0.5), (foot + tip) / 2 + V(0, 0, 0.37), tip + V(0, 0, 0.1), tip], 0.065, 14, 3
+        [foot, foot + V(0, 0, 0.8), (foot + tip) / 2 + V(0, 0, 0.62), tip + V(0, 0, 0.2), tip], 0.065, 14, 3
     )
     K.tube(tip - V(0, 0, 0.03), tip + V(0, 0, 0.03), 0.11, 14)
-    for a in (104, 122):
-        K.beam(tip, polar(1.6, a, dome(1.6)), 0.035)
+    for a in (127, 142):
+        K.beam(tip, polar(1.54, a, dome(1.54)), 0.035)
 
 
 # Ends of the white lines between the parking bays, from the aerial photo of 7 December 2026
@@ -682,7 +733,22 @@ CLEAR = [meet((-43.9, 177.3), (-51.8, 156.4)), meet((-35.9, 182.8), (-28.2, 165.
 CLEAR += [(-37.6, 186.4), (-38.4, 187.5), (-40.1, 187.6), (-45.9, 185.5), (-46.4, 185.0), (-43.9, 177.3)]
 
 
-def stripe(K, p, q, w, z=0.012):
+# Posts along the shoulder and the flats, about 1 m high
+POSTS = [
+    (11.2, 202.1),
+    (3.1, 200.6),
+    (6.9, 189.5),
+    (0.7, 188.2),
+    (-62.0, 180.0),
+    (-66.9, 180.6),
+    (-74.0, 173.0),
+    (-85.8, 168.8),
+    (-93.4, 165.4),
+    (-99.4, 162.6),
+]
+
+
+def stripe(K, p, q, w, z=0.014):
     """painted line on the slab"""
     p, q = V(*p, z), V(*q, z)
     d = unit(q - p)
@@ -711,8 +777,8 @@ def lot(K):
     """Paint, trailers and small things on the lot, as on 7 December 2026 without its cars and lifts"""
     K.frame((0, 0, GROUND)).mat("white")
     for p, q in BAYS:
-        stripe(K, p, q, 0.11)
-    K.mat("hopSlab").add([V(*p, 0.005) for p in CLEAR], [tuple(range(len(CLEAR)))])
+        stripe(K, p, q, 0.14)
+    K.mat("hopSlab").add([V(*p, 0.007) for p in CLEAR], [tuple(range(len(CLEAR)))])
     K.mat("hopPaint")
     for p, q in zip(CLEAR[:7], CLEAR[1:7]):
         stripe(K, p, q, 0.14)
@@ -735,6 +801,7 @@ def lot(K):
         K.box((x - 0.44, -0.2, 0.1), (x + 0.44, 0.2, 1.45))
         K.box((x - 0.36, -0.22, 0.2), (x + 0.36, -0.2, 1.35))
     K.frame()
+    gravel(K)
     cable_yard(K)
     bushes(K)
 
@@ -744,7 +811,7 @@ def trailer(K, at, deg, length, w, h, side, trim):
     K.frame((*at, GROUND), deg)
     x0, x1, y0, y1 = -length / 2, length / 2, -w / 2, w / 2
     K.mat(side).box((x0, y0, 0.45), (x1, y1, h - 0.05))
-    K.mat("alu").box((x0 + 0.04, y0 + 0.04, h - 0.05), (x1 - 0.04, y1 - 0.04, h))
+    K.mat("hopRoof").box((x0 + 0.04, y0 + 0.04, h - 0.05), (x1 - 0.04, y1 - 0.04, h))
     K.mat(trim)
     for y in (y0, y1):
         K.beam((x0, y, h - 0.06), (x1, y, h - 0.06), 0.07, 0.12)
@@ -771,12 +838,27 @@ def cabin(K):
     """Small black cargo trailer beside the parapet"""
     K.frame((-54.9, 227.4, GROUND), 25.5)
     K.mat("black").box((-1.9, -0.98, 0.35), (1.9, 0.98, 2.15))
-    K.mat("alu").box((-1.92, -1.0, 2.15), (1.92, 1.0, 2.2))
+    K.mat("hopRoof").box((-1.92, -1.0, 2.15), (1.92, 1.0, 2.2))
     K.mat("steelD")
     for x in (0.95, 1.75):
         K.beam((x, -1.0, 0.45), (x, -1.0, 2.05), 0.05)
     K.mat("dark").tube((-0.2, -1.12, 0.33), (-0.2, 1.12, 0.33), 0.33, 16)
     K.frame()
+
+
+def gravel(K):
+    """Overflow parking between the lot and the road; the frayed outer edge is a guess"""
+    rng = np.random.default_rng(5)
+    edge = [V(*p, -0.075) for p in LOT_GRAVEL]
+    points = edge[:6]
+    for a, b in zip(edge[5:11], edge[6:12]):
+        side = V(b[1] - a[1], a[0] - b[0], 0) / np.linalg.norm(b - a)
+        points += [a + (b - a) * t + side * rng.uniform(-0.7, 0.7) for t in (0.25, 0.5, 0.75)] + [b]
+    points.append(edge[12])
+    K.mat("hopGravel").add(points, [tuple(range(len(points)))])
+    K.mat("tan")
+    for x, y in POSTS:
+        K.tube((x, y, -1.4), (x, y, 0.75), 0.07, 8)
 
 
 def land():
@@ -833,35 +915,22 @@ def inside(poly, points):
 def bushes(K):
     """Scrub on the banks of the two ponds: where it grows is measured, each single bush is a guess"""
     rng = np.random.default_rng(8)
-    p = rng.uniform((-95, 180), (8, 262), (5200, 2))
+    p = rng.uniform((-98, 178), (12, 264), (7000, 2))
     pond = np.min([distance(q, p) for q in LOT_PONDS], 0)
     wet = np.any([inside(q, p) for q in LOT_PONDS], 0)
     slab, paved = distance(LOT, p), inside(LOT, p)
-    keep = ~wet & ~paved & (slab > 1.0) & (pond > 0.3) & ((pond < 3.6) | (pond < 13) & (slab < 6.5))
-    side = [np.hypot(*(p - q).T) for q in ROAD]
-    keep &= np.min(side, 0) > 14
+    keep = ~wet & ~paved & ~inside(LOT_GRAVEL, p) & (slab > 0.7) & (pond > 0.2)
+    keep &= rng.random(len(p)) < np.maximum(
+        np.exp(-((pond / 3.0) ** 4)), (pond < 14) * np.exp(-((slab / 5.5) ** 4))
+    )
     p = p[keep]
+    # none along the road
+    p = p[(p[:, 1] > 184) | (p[:, 0] < -48)]
     near = land()
-    points, faces, tone = [], [], []
+    K.mat("hopScrub")
     for x, y in p:
         z = near[np.argmin(np.hypot(near[:, 0] - x, near[:, 1] - y)), 2]
-        r, h, shade, turn_ = rng.uniform(0.6, 1.25), rng.uniform(0.5, 1.35), rng.random(), rng.uniform(0, 1)
-        n, base = 7, len(points)
-        for up, wide in ((-0.25, 0.8), (0.45, 1.0), (0.85, 0.6)):
-            for k in range(n):
-                a, s = 2 * math.pi * (k + turn_) / n, wide * r * rng.uniform(0.75, 1.2)
-                points.append(
-                    (x + s * math.cos(a), y + s * math.sin(a), z + h * up * rng.uniform(0.85, 1.15))
-                )
-        points.append((x, y, z + h))
-        for j in (0, n):
-            faces += [
-                (base + j + k, base + j + (k + 1) % n, base + j + n + (k + 1) % n, base + j + n + k)
-                for k in range(n)
-            ]
-        faces += [(base + 2 * n + k, base + 2 * n + (k + 1) % n, base + 3 * n) for k in range(n)]
-        tone += [shade] * (3 * n + 1)
-    K.mat("hopScrub").add(points, faces, tone)
+        bush(K, x, y, z - 0.1, 0.55 + 0.5 * rng.random(), rng.uniform(0.5, 1.2), rng)
 
 
 def build():

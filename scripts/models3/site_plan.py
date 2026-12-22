@@ -98,6 +98,22 @@ LOT = [
     (-46.6, 185.4),
     (-43.9, 177.3),
 ]
+# Gravel between the lot and the road, east of the drive; its far end fades out along the shoulder
+LOT_GRAVEL = [
+    meet((-27.9, 183.2), (-21.4, 167.9)),
+    (-27.9, 183.2),
+    (-29.5, 186.5),
+    (-29.6, 189.0),
+    (-28.8, 190.9),
+    (-8.5, 198.0),
+    (-4.5, 197.2),
+    (0.5, 194.6),
+    (7.0, 193.4),
+    (14.0, 191.2),
+    (21.0, 190.8),
+    meet((21.0, 190.8), (24.0, 180.0)),
+    meet((-20.0, 190.0), (-19.0, 170.0)),
+]
 # Ponds on both sides of the lot, from the same photo (about 1 m; the far bank of the west one is less sure)
 LOT_PONDS = [
     [

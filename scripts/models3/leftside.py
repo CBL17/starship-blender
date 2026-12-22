@@ -267,9 +267,9 @@ def north_yard(K):
         top = inwards * 0.75 + UP * 2.7
         K.slab([p, q, q + top, p + top], 0.18)
 
-    K.mat("concL")
-    run([(-67.1, 212.5), (-65.9, 208.5)], 1.95, 0.05, leaning)
-    end = run([(-65.6, 207.8), (-63.2, 203.7), (-60.9, 201.2), (-57.2, 195.5)], 1.66, 0.04, leaning)
+    K.mat("pad")
+    wall = [(-67.1, 212.5), (-65.9, 208.3), (-63.2, 203.7), (-60.9, 201.2), (-57.2, 195.5)]
+    end = run(wall, 1.66, 0.04, leaning)
     # open end of the wall: raking prop on a sill, and two bent conduits on the outside
     n = V(0.84, 0.54, 0)
     K.beam(end + n * 1.55 + UP * 0.06, end + n * 0.8 + UP * 2.5, 0.12)
