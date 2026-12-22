@@ -1,7 +1,9 @@
-"""Ground of Pad 1: the raised yard, its concrete lots, the new flame trench and the blast wall behind it.
+"""Ground of Pad 1: the raised yard, its lots and roads, the visitor building, the walls, and the flame trench
+that is being built beside the tower.
 
-State of July to October 2026. The launch mount, the flame deflector, vehicles and stored parts are left out.
-Measured from photos and satellite images: see the pull request that added this file.
+State of 7 December 2026, four days before the static fire. Measured from aerial photos of 7 and 13 December
+2026 whose cameras were solved together: places are good to about 1 m, heights near the trench to about 0.5 m.
+Cranes, pipes and stored parts are in works1.py. Cars, people and small tools are left out.
 Marked "guess" below = not measured. Build this after ground.py: it opens the terrain for the trench."""
 
 import math
@@ -12,7 +14,16 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
-from kit import Kit, V, unit
+from kit import COL, Kit, V, unit
+
+COL.update(
+    {  # taken from the photos, relative to the slab of Pad 2 in the same picture
+        "caliche": (0.72, 0.67, 0.59),  # pale rolled fill
+        "gravelB": (0.60, 0.58, 0.55),  # blue-grey gravel
+        "track": (0.65, 0.58, 0.49),  # sand packed by lorries
+        "damp": (0.46, 0.39, 0.32),  # dark moist earth
+    }
+)
 
 YARD = 0.3  # ground level round the tower; public lidar puts it about 1.7 m above the tidal flat
 FLAT = -1.7  # just below the terrain sheet
@@ -20,25 +31,29 @@ YAW = -12.0  # the trench and the tower are parallel
 
 # top edge of the yard: x, y, width of the slope outside it
 EDGE = [
-    (175, -148, 5),
-    (250, -117, 5),
-    (322, -86, 5),
-    (352, -163, 5),
-    (430, -134, 5),
-    (392, -82, 5),
-    (372, -52, 6),
-    (395, -41, 6),
-    (420, -28, 6),
-    (440, -20, 6),
-    (470, -6, 6),
-    (500, 8, 6),
-    (534, 22, 6),
-    (538, 30, 5),
-    (518, 62, 4),
-    (505, 86, 4),
-    (487, 122, 4),
-    (470, 160, 4),
-    (464, 225, 4),
+    (175, -127.5, 4),
+    (200.6, -117.3, 4),
+    (250.5, -95.3, 4),
+    (311, -71, 4),
+    (321.8, -71.5, 4),
+    (343, -155.5, 4),
+    (359, -154, 6),
+    (399, -137, 6),
+    (432, -120.4, 6),
+    (389.4, -67.9, 6),
+    (371.3, -45.5, 5),
+    (392.6, -37.6, 5),
+    (417.2, -24.7, 5),
+    (446.3, -11.6, 5),
+    (477.5, 5.9, 5),
+    (497.6, 13, 5),
+    (517.5, 21.3, 5),
+    (534.5, 29.5, 4),
+    (518, 60, 4),
+    (504, 85, 4),
+    (484, 121, 4),
+    (471.5, 160, 4),
+    (465.5, 225, 4),
     (456, 249, 2),
     (420, 243.5, 2),
     (260, 217.5, 2),
@@ -48,65 +63,344 @@ EDGE = [
     (172, 86, 20),
     (168, 0, 20),
 ]
-# surfaces other than graded sand
-LOTS = {
-    "pad": [
-        # visitor building and its car park
-        [
-            (181, 36),
-            (196, 36),
-            (194, 23),
-            (204, 21),
-            (207, 26),
-            (221, 18),
-            (243, 22.5),
-            (246, 34),
-            (258, 38),
-            (262, 62),
-            (268, 86),
-            (256, 92),
-            (224, 81),
-            (212, 66),
-            (183, 53),
-        ],
-        [(398, 189), (403, 215), (424, 224), (452, 222), (456, 190), (443, 182), (424, 187), (408, 184)],
-        [
-            (378, 17),
-            (384, 20),
-            (437, 12),
-            (441, 3),
-            (436, -8),
-            (420, -22),
-            (401, -27),
-            (398, -12),
-            (383, -8),
-        ],
-        [(477, 40), (484, 48), (518, 56), (533, 30), (522, 19), (472, -4), (466, -5), (472, 20)],
-    ],
-    "tan": [  # compacted clay
-        [(172, 80), (186, 81), (189, 62), (182, 55), (171, 57)],
-        [(258, 20), (262, 32), (283, 34), (299, 30), (322, 12), (316, 5), (290, 1), (262, 2)],
-        [(384, 50), (384, 98), (410, 100), (411, 70), (432, 60), (430, 50)],
-    ],
-}
+FENCED = 17  # this many edges, from the first, have a silt fence at the toe
 
-# Trench frame: origin = south-west corner of the pit, x' across it to the east, y' along it to the north
-TRENCH = (339.0, 40.3)
-LENGTH, WIDTH = 91.5, 23.1  # between the sheet piles
-FOOT_S, FOOT_N = 29.7, 57.9  # where the south and north ramps reach the floor
-DEPTH = -9.0  # guess: same as the Pad 2 trench
-WALLS = ((4.0, 6.6), (19.9, 22.4))  # the two concrete side walls
-FOOTING = [(23.1, 20.6), (32.2, 34.4), (32.2, 55.8), (23.1, 70.4)]  # slab east of the trench
-GRAVEL = [(33.5, 35), (33.5, 58.5), (42, 59), (44, 52), (54, 50), (54, 44), (42, 35)]
+SOUTH_ROAD = [
+    (240, -89),
+    (250.5, -93),
+    (311, -69),
+    (333, -65),
+    (349, -63),
+    (365, -60),
+    (370, -45.5),
+    (392, -36.5),
+    (417, -23.5),
+    (446, -10.5),
+    (459, -3),
+    (462, 12),
+    (456, 16),
+    (446, 8),
+    (436, 0),
+    (420, -8),
+    (400, -17),
+    (384, -25),
+    (366, -33),
+    (350, -39.5),
+    (338, -38),
+    (326, -50),
+    (300, -62),
+    (262, -78),
+]
+WEST_ROAD = [(323, 16), (332, 12), (336, -4), (347.5, -38), (338, -38), (331, -18), (322, 0)]
+EAST_ROAD = [
+    (446, 8),
+    (448, 60),
+    (450, 100),
+    (451, 128),
+    (446, 140),
+    (432, 146),
+    (398, 146),
+    (398, 153.5),
+    (430, 154),
+    (443, 158),
+    (448.5, 170),
+    (449, 232),
+    (459, 236),
+    (459.5, 170),
+    (463, 140),
+    (472, 112),
+    (484, 90),
+    (478, 70),
+    (470, 50),
+    (462, 30),
+    (461, 12),
+]
+CLAY = [  # east of the trench
+    (384, 50),
+    (383, 72),
+    (391, 72),
+    (391, 98),
+    (396, 143),
+    (432, 143),
+    (444, 138),
+    (450, 126),
+    (448, 60),
+    (446, 52),
+    (420, 52),
+    (405, 38),
+    (392, 44),
+]
+NORTH_STRIP = [  # moist earth along the wall of the tank farm
+    (173, 84),
+    (186, 70.5),
+    (194, 77),
+    (205, 83),
+    (222, 91),
+    (237, 94),
+    (250, 97),
+    (262, 103),
+    (293, 100),
+    (292, 122),
+    (262, 118.5),
+    (239, 110.5),
+    (182, 99),
+]
+DITCH = [
+    (184, 18),
+    (187, 18),
+    (185, -2),
+    (190, -20),
+    (196, -35),
+    (205, -75),
+    (214.5, -100),
+    (212, -103),
+    (202, -75),
+    (192.5, -35),
+    (187, -20),
+    (182, -2),
+]
+PALE_FILL = [  # between the visitor building and the tower
+    (211.5, 65.5),
+    (218, 70.5),
+    (231, 76.5),
+    (232, 88),
+    (248, 90),
+    (262, 91),
+    (288, 88.5),
+    (300, 91),
+    (309, 83),
+    (314, 76),
+    (313, 62),
+    (296, 60),
+    (303, 45),
+    (305, 35),
+    (290, 34),
+    (262, 34),
+    (254, 37.5),
+    (244, 41.5),
+    (228, 50),
+]
+PAVING = [  # round the visitor building
+    (178, 49),
+    (183, 54),
+    (208, 50),
+    (211.5, 65.5),
+    (228, 58),
+    (246.5, 63),
+    (247.3, 57.5),
+    (244, 41.5),
+    (245, 31.5),
+    (233, 26.5),
+    (223, 21.5),
+    (209, 26.5),
+    (204, 23.5),
+    (194, 26),
+    (196, 40),
+    (181, 37.5),
+]
+GRAVEL_ROAD = [
+    (169, 37),
+    (186, 28),
+    (194, 24.5),
+    (204, 22.5),
+    (209, 25.5),
+    (223, 20.5),
+    (230, 16),
+    (225, 8.5),
+    (250, -1),
+    (252, -8),
+    (238, -6),
+    (212, 8),
+    (190, 17.5),
+    (169, 25),
+]
+CAR_PARK = [
+    (261, 23.5),
+    (284, 24.5),
+    (295, 24),
+    (301, 15),
+    (311, 14),
+    (313, 33),
+    (324, 33),
+    (325, 13),
+    (327, 4),
+    (312, -1),
+    (290, -4),
+    (262, 0),
+    (258, 10),
+]
+PIPE_STORE = [
+    (377, 23),
+    (411, 24),
+    (437, 20),
+    (441, 11),
+    (436, 2),
+    (430, -5),
+    (403, -15),
+    (392, -20),
+    (387, -19.5),
+    (382, -12),
+    (381, -8),
+    (376, 0),
+]
+NORTH_LOT = [
+    (394, 186),
+    (400, 160),
+    (419, 165),
+    (426, 158),
+    (436, 158),
+    (446, 170),
+    (448, 190),
+    (447, 232),
+    (420, 230),
+    (396, 222),
+]
+EAST_LOT = [
+    (461, -1.5),
+    (477, 7),
+    (497, 14.5),
+    (520, 23),
+    (531, 29),
+    (517, 58),
+    (492, 48),
+    (477, 41),
+    (471, 27),
+    (470, 13),
+]
+SOUTH_LOT = [
+    (324, -72),
+    (341, -67),
+    (349.5, -64.5),
+    (357.5, -83),
+    (381, -72.5),
+    (385.5, -71),
+    (400, -91),
+    (428, -121),
+    (398, -133),
+    (356.5, -150.5),
+    (344.5, -154.5),
+]
+# surfaces other than graded sand; a later one lies over an earlier one
+LOTS = [
+    ("track", SOUTH_ROAD),
+    ("track", WEST_ROAD),
+    ("track", EAST_ROAD),
+    ("tan", CLAY),
+    ("damp", NORTH_STRIP),
+    ("damp", [(228, -38), (246, -36), (251, -85), (236, -72)]),
+    ("damp", DITCH),
+    ("damp", [(337, 12), (352, 13), (360, 4), (356, -3), (342, -2), (336, 3)]),
+    ("damp", [(334, 88), (340.5, 121), (350, 118), (352, 100), (342, 84)]),
+    ("caliche", PALE_FILL),
+    ("pad", PAVING),
+    ("damp", [(247.3, 57.5), (271.3, 53.5), (267.5, 36.5), (244, 41.5)]),
+    ("gravelB", [(185, 55), (208, 50), (210.5, 64)]),
+    ("gravelB", GRAVEL_ROAD),
+    ("tan", [(262, 33), (288, 33), (293, 27), (283, 24.5), (262, 24)]),
+    ("gravelB", CAR_PARK),
+    ("gravelB", [(383.2, 98), (390.5, 92), (390.5, 72), (385.5, 71.5), (384, 82)]),
+    ("pad", PIPE_STORE),
+    ("pad", NORTH_LOT),
+    ("pad", EAST_LOT),
+    ("pad", SOUTH_LOT),
+]
+# spoil and gravel heaps: x, y, radius, height, material. The heights are guesses from the shadows
+HEAPS = [
+    (283, 93.5, 5.5, 2.6, "gravelB"),
+    (273.5, 92.5, 5.0, 1.2, "gravelB"),
+    (280, 117, 6.0, 2.0, "damp"),
+    (287.5, 111, 5.0, 1.6, "damp"),
+    (274, 106, 6.0, 1.2, "damp"),
+    (406.8, 123.5, 3.8, 1.0, "concL"),
+    (391, 121.5, 2.6, 0.6, "concL"),
+    (412.3, 48.5, 2.4, 1.1, "tan"),
+    (345, 6, 6.0, 1.3, "damp"),
+    (353, 3, 5.0, 0.9, "damp"),
+]
+
+# Trench frame: origin = south-west corner of its slab, x' across it to the east, y' along it to the north
+TRENCH = (338.6, 42.7)
+LENGTH, WIDTH = 87.5, 22.6
+DEPTH = -9.2  # floor of the deep middle part; +-1 m
+FLOOR = [(0, 0.2), (28.5, -7.3), (28.8, DEPTH), (56.1, DEPTH), (56.4, -8.6), (LENGTH, 0.2)]  # y', z
+WALLS = ((3.7, 5.3), (19.0, 20.6))  # the two side walls
+RAISED = (35.7, 54.3)  # between these y' the walls stand 4.6 m above the yard
+TOPS = [(3, -0.55), (RAISED[0], 0.3), (RAISED[0], 4.9), (RAISED[1], 4.9), (RAISED[1], 0.3), (83, -1.0)]
+CAST = 23  # south of this y' the walls are filled with concrete, further north they are open steel cages
+# steel frame east of the trench: columns, two decks and six slanting braces on a slab
+MIDDLE = 44.8  # y' of its axis of symmetry
+SLAB = -1.1  # top of the slab under the frame
+DECKS = [
+    (SLAB, 31.5, 23.2, 10.3),
+    (3.3, 27.9, 19.5, 10.8),
+    (7.5, 25.3, 16.1, 10.2),
+]  # z, outer x', half lengths
+HEAD = 9.8  # top of the frame
+BRACES = (36.0, 38.8, 42.8, 46.4, 50.8, 53.3)  # y' of the slanting braces and their columns
+RECESS = [(WIDTH + 0.3, 19.5), (33.0, 33.5), (33.0, 56.5), (WIDTH + 0.3, 70)]  # dug 1.5 m deep round it
 # timber mats, by corners
 MATS = [
-    [(24.7, 73.1), (24.7, 78.2), (29.9, 78.2), (29.9, 73.1)],
-    [(29.7, 73.6), (29.7, 79.1), (37.4, 79.1), (37.4, 73.6)],
-    [(26.9, 79.2), (26.9, 84.9), (37.0, 84.9), (37.0, 79.2)],
-    [(31.8, 63.7), (29.0, 67.7), (36.8, 73.1), (39.6, 69.2)],
-    [(30.5, 20.2), (30.5, 25.0), (38.1, 25.0), (38.1, 20.2)],
-    [(-10.2, 52.2), (-10.2, 62.4), (-5.3, 62.4), (-5.3, 52.2)],
+    [(336.0, 98.5), (337.6, 111), (341.6, 111), (340, 98.5)],
+    [(344, 105), (346.5, 110.5), (349.5, 109.5), (347, 104)],
+    [(379.5, 101), (384, 104.5), (387.7, 98.7), (383, 95.3)],
+    [(384.6, 102), (387.6, 104.7), (391.2, 100.6), (387.8, 98.6)],
+    [(372, 57), (372.6, 60.5), (380.6, 59), (380, 55.5)],
 ]
+
+# concrete road barriers, 6 m each: the ends of each one
+BARRIERS = [
+    ((240.1, 42.8), (245.6, 40.5)),
+    ((247.6, 39.4), (253.4, 36.9)),
+    ((254.7, 37.2), (260, 33.9)),
+    ((263, 33.7), (268.6, 34.5)),
+    ((268.8, 34.6), (274.5, 36)),
+    ((275, 36), (281, 35.6)),
+    ((281.3, 35.5), (287.7, 34.6)),
+    ((288.7, 35), (293.7, 39.2)),
+    ((288.8, 34), (292, 29.6)),
+    ((292, 29), (295.2, 24.4)),
+    ((295, 25.3), (298.2, 20.9)),
+    ((297.8, 20.5), (300.9, 16)),
+    ((300.9, 15), (300.9, 9.6)),
+    ((260.4, 4.6), (266.3, 4.9)),
+    ((268.3, 5.4), (274, 5.7)),
+    ((275.5, 6.4), (281.4, 6.7)),
+    ((283.5, 7), (289.5, 7.3)),
+    ((291.4, 7.7), (297, 8.1)),
+    ((241.5, -1.2), (247.5, -3.8)),
+    ((240.3, -7.3), (246.3, -8.8)),
+    ((292.3, 114.2), (289.4, 109.4)),
+    ((288.4, 107.2), (286.2, 102.2)),
+    ((286, 100.2), (285.2, 95.2)),
+    ((285.6, 89), (288, 83.2)),
+    ((288.4, 82), (289, 76.6)),
+    ((289.7, 73), (291.5, 67)),
+    ((291.8, 65.4), (293.5, 59.8)),
+    ((185.6, 69.6), (184.9, 63.8)),
+    ((184, 61.8), (182.5, 57)),
+]
+# free-standing walls of precast panels that lean together like an A, 3.4 m high: the ends of each wall
+PANEL_WALLS = [
+    ((323.9, -73.2), (344.6, -154)),
+    ((329, -72.8), (341.3, -67.8)),
+    ((357.5, -83.8), (381, -73.2)),
+    ((359.5, -87.5), (370.3, -109.5)),
+    ((337.5, -7), (348.6, -37.8)),
+    ((471.5, 27), (477.5, 41)),
+    ((477.5, 41), (491, 47.5)),
+    ((492.5, 47.5), (495, 38.5)),
+    ((493.5, 49.5), (516, 58.3)),
+]
+WINDSCREEN = [(472, 143), (487.5, 112), (512.5, 70)]  # dark fabric fence on the east side; height is a guess
+# visitor building: corners of its triangular roof, and of the walls under it (set back, most in the west)
+ROOF = [(195.4, 39.9), (228.2, 24.4), (223.9, 45.9)]
+ROOF_Z = 4.7
+ROOM = [(202.5, 37.8), (226.3, 26.8), (222.8, 44.4), (204.5, 40.7)]
+PATIO = [(196, 40), (194.4, 26.2), (204.2, 23.8), (209.2, 26.9), (223, 21.9), (233, 26.8)]  # railing
+PLANTERS = [((198.8, 37.4), (207.3, 33.2)), ((211.6, 31.4), (223.6, 25.6))]
+TABLES = [(196.7, 33.3), (200.6, 31.4), (197.3, 29.8), (201, 28.1), (203.8, 36.6)]
+TANK_YARD = [(227, 46.3), (228.5, 37.9), (236, 38.3), (235.4, 47.8)]  # 3 m walls round three tanks
+MAST = (183.5, 51.5, 29.5)  # x, y, height
 
 
 def smooth(t):
@@ -136,17 +430,17 @@ def inside(p, poly):
 
 
 def pit():
-    return to_world([(-0.3, -0.9), (WIDTH + 0.3, -0.9), (WIDTH + 0.3, LENGTH + 0.9), (-0.3, LENGTH + 0.9)])
+    """Outline of the hole in the yard: the trench and the recess round the steel frame."""
+    e, w = WIDTH + 0.3, -0.3
+    return to_world([(w, -0.9), (e, -0.9), *RECESS, (e, LENGTH + 0.9), (w, LENGTH + 0.9)])
 
 
 def yard(K):
     """One sheet for the whole yard, so that no surface lies on top of another; then the slope round it."""
     outline = [(x, y) for x, y, _ in EDGE]
     hole = pit()
-    areas = [(m, p) for m, polys in LOTS.items() for p in polys]
-    areas += [("conc", to_world(FOOTING)), ("pad", to_world(GRAVEL))]
     points, edges = [], []
-    for poly in [outline, hole] + [p for _, p in areas]:
+    for poly in [outline, hole] + [p for _, p in LOTS]:
         n = len(points)
         edges += [(n + i, n + (i + 1) % len(poly)) for i in range(len(poly))]
         points += poly
@@ -163,7 +457,7 @@ def yard(K):
         middle = sum((out[i] for i in t), Vector((0, 0))) / len(t)
         if not inside(middle, outline) or inside(middle, hole):
             continue
-        name = next((m for m, p in reversed(areas) if inside(middle, p)), "sand")
+        name = next((m for m, p in reversed(LOTS) if inside(middle, p)), "sand")
         faces.setdefault(name, []).append(tuple(t))
     for name, tri in faces.items():
         used = sorted({i for t in tri for i in t})
@@ -182,15 +476,44 @@ def yard(K):
         [(x, y, height(x, y)) for x, y in outline] + [(*p, FLAT) for p in toe],
         [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)],
     )
-    # silt fence along the toe of the south-east slope
     K.mat("black")
-    for a, b in zip(toe[6:13], toe[7:13]):
+    for a, b in zip(toe[:FENCED], toe[1:]):
         K.beam((*a, FLAT + 0.6), (*b, FLAT + 0.6), 0.05, 0.9)
 
+    # the recess round the steel frame: its floor and its three outer sides
+    r = to_world(RECESS)
+    K.mat("damp").prism(r, SLAB - 0.4, SLAB - 0.15)
+    for (x0, y0), (x1, y1) in zip(r, r[1:]):
+        K.add(
+            [(x0, y0, SLAB - 0.4), (x1, y1, SLAB - 0.4), (x1, y1, height(x1, y1)), (x0, y0, height(x0, y0))],
+            [(3, 2, 1, 0)],
+        )
 
-def sheet_piles(K, u, v0, v1, top, bottom, along=True):
-    """Corrugated steel wall on the line x' = u (or y' = u when not `along`)."""
-    pitch, deep = 1.22, 0.42  # pitch of one pair of piles
+
+def heaps(K):
+    for k, (x, y, r, h, name) in enumerate(HEAPS):
+        rng = np.random.default_rng(k)
+        z, n = height(x, y) - 0.1, 11
+        rings = [(1.0, 0.0), (0.72, 0.4), (0.36, 0.82)]
+        v = []
+        for f, t in rings:
+            for a in np.arange(n) * math.tau / n:
+                g = r * f * rng.uniform(0.85, 1.12)
+                v.append((x + g * math.cos(a), y + g * math.sin(a), z + h * t * rng.uniform(0.85, 1.1)))
+        f = [
+            (j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i)
+            for j in range(len(rings) - 1)
+            for i in range(n)
+        ]
+        top = len(v)
+        v.append((x, y, z + h))
+        f += [(top - n + i, top - n + (i + 1) % n, top) for i in range(n)]
+        K.mat(name).add(v, f)
+
+
+def sheet_piles(K, u, v0, v1, top, bottom):
+    """Corrugated steel wall on the line x' = u."""
+    pitch, deep = 1.2, 0.42  # pitch of one pair of piles
     line = []
     for k in range(math.ceil((v1 - v0) / pitch)):
         start = v0 + k * pitch
@@ -198,60 +521,203 @@ def sheet_piles(K, u, v0, v1, top, bottom, along=True):
             if start + t * pitch < v1:
                 line.append((u + (d - 0.5) * deep, start + t * pitch))
     line.append((line[-1][0], v1))
-    if not along:
-        line = [(b, a) for a, b in line]
     K.mat("rust")
     for (x0, y0), (x1, y1) in zip(line, line[1:]):
         K.beam((x0, y0, (top + bottom) / 2), (x1, y1, (top + bottom) / 2), 0.05, top - bottom)
 
 
+def along(line, v):
+    """Height at y' = v on a list of (y', z) points."""
+    return float(np.interp(v, [p[0] for p in line], [p[1] for p in line]))
+
+
+def wall_top(v):
+    z = along(TOPS, v)
+    return z if RAISED[0] <= v <= RAISED[1] else min(z, YARD)
+
+
+def side_wall(K, u0, u1):
+    """One side wall: a steel cage between two plates; the south end is already filled with concrete."""
+    v = [3, CAST - 0.01, CAST, 28.5, 28.8, RAISED[0] - 0.01, *RAISED, RAISED[1] + 0.01, 56.1, 56.4, 83]
+    top = [wall_top(t) for t in v]
+    low = [along(FLOOR, t) for t in v]
+    body = [max(z - (0 if t < CAST else 0.9), f - 0.02) for t, z, f in zip(v, top, low)]
+    under = [(t, z - 0.1) for t, z in zip(v, low)]
+    K.mat("conc").extr([*zip(v, body)] + under[::-1], u0 + 0.05, u1 - 0.05, "x")
+    K.mat("steelD")
+    lower = [(t, max(z - 1, f - 0.05)) for t, z, f in zip(v[2:], top[2:], low[2:])]
+    for a, b in ((u0, u0 + 0.1), (u1 - 0.1, u1)):
+        K.extr([*zip(v[2:], top[2:])] + lower[::-1], a, b, "x")
+    for t in np.arange(CAST + 0.5, 82, 1.0):
+        z = wall_top(t)
+        K.box((u0, t - 0.14, z - 0.9), (u1, t + 0.14, z - 0.05))
+    K.mat("dark")
+    c = (u0 + u1) / 2
+    for t in np.arange(4.5, CAST, 2.4):  # bolt holes in the cast part
+        K.box((c - 0.1, t - 0.1, wall_top(t)), (c + 0.1, t + 0.1, wall_top(t) + 0.02))
+
+
 def trench(K):
-    top = YARD
-    lip = top - 0.3
     K.frame((*TRENCH, 0), YAW)
-    # floor and ramps: one bent slab. The south ramp has its stainless surface (December 2026)
-    bends = [(0, lip), (FOOT_S, DEPTH), (FOOT_N, DEPTH), (LENGTH, lip)]
-    K.mat("concD").extr(
-        bends + [(v, z - 0.8) for v, z in bends[::-1]],
-        0,
-        WIDTH,
-        "x",
-    )
+    K.mat("conc").extr(FLOOR + [(v, z - 0.8) for v, z in FLOOR[::-1]], 0, WIDTH, "x")
     west, east = WALLS[0][1], WALLS[1][0]
-    K.mat("steel")
-    n = 12
-    for i in range(n):
-        a, b = (i + 0.02) / n, (i + 0.98) / n
-        p = [(FOOT_S * t, lip + (DEPTH - lip) * t + 0.06) for t in (a, b)]
-        q = [(west, *p[0]), (east, *p[0]), (east, *p[1]), (west, *p[1])]
-        K.slab(q, 0.05)
-    # concrete side walls, cast along the full length
+    K.mat("damp").box((west, 28.9, DEPTH), (east, 56, DEPTH + 0.05))
     for u0, u1 in WALLS:
-        wall = [(0, top), (LENGTH, top)] + [(v, z - 0.1) for v, z in bends[::-1]]
-        K.mat("conc").extr(wall, u0, u1, "x")
-        K.mat("concD")
-        for v in np.arange(3.05, LENGTH, 3.05):  # joints between the wall sections
-            K.box((u0 - 0.02, v - 0.04, top), (u1 + 0.02, v + 0.04, top + 0.02))
-    sheet_piles(K, 0, -0.6, LENGTH + 0.6, top + 0.35, DEPTH - 1)
-    sheet_piles(K, WIDTH, -0.6, LENGTH + 0.6, top + 0.35, DEPTH - 1)
-    sheet_piles(K, 28.0, 11.0, 20.4, top + 0.3, top - 1)
-    sheet_piles(K, 20.4, WIDTH, 28.0, top + 0.3, top - 1, along=False)
-    K.mat("rust").ibeam((0.45, 9.8, top - 0.3), (0.45, 38.3, top - 0.3), 0.4, 0.5)  # waler
-    for v0, v1 in ((-1.2, 0), (LENGTH, LENGTH + 1.2)):
-        K.mat("concL").box((-0.3, v0, top - 1.8), (WIDTH + 0.3, v1, top + 0.03))
-    # timber mats for the cranes: rows of beams
-    K.mat("pipeB")
-    for a, b, c, d in MATS:
-        a, b, c, d = V(*a), V(*b), V(*c), V(*d)
-        rows = max(1, round(np.linalg.norm(d - a) / 1.2))
-        for i in range(rows):
-            p, q = a + (d - a) * (i + 0.5) / rows, b + (c - b) * (i + 0.5) / rows
-            K.beam((*p, top + 0.07), (*q, top + 0.07), 1.12, 0.2)
+        side_wall(K, u0, u1)
+
+    # reinforcement on both ramps, and the row of starter bars up the middle of the south one
+    K.mat("rust")
+    for v0, v1 in ((0.6, 28), (64, LENGTH - 0.6)):
+        for v in np.arange(v0, v1, 0.9):
+            z = along(FLOOR, v) + 0.1
+            K.beam((west, v, z), (east, v, z), 0.07)
+        for u in np.arange(west + 0.8, east, 1.7):
+            K.beam((u, v0, along(FLOOR, v0) + 0.16), (u, v1, along(FLOOR, v1) + 0.16), 0.06)
+    for v in np.arange(1, 27.5, 0.55):
+        z = along(FLOOR, v)
+        K.beam((10.5, v, z), (10.5, v - 0.25, z + 1.1), 0.05)
+    for v, d in ((0, -1), (LENGTH, 1)):
+        for u in np.arange(0.3, WIDTH, 0.45):
+            K.beam((u, v, YARD - 0.25), (u, v + d * 1.3, YARD - 0.2), 0.045)
+    for v0, v1 in ((-0.9, 0), (LENGTH, LENGTH + 0.9)):
+        K.mat("concD").box((-0.3, v0, YARD - 1.8), (WIDTH + 0.3, v1, YARD - 0.5))
+    # orange sheet over the foot of the north ramp
+    sheet = [(v, along(FLOOR, v) + 0.2) for v in (56.4, 63.4)]
+    K.mat("orange").extr(sheet + [(v, z - 0.05) for v, z in sheet[::-1]], west, east, "x")
+
+    # sheet piles; the rusty waler on the west side
+    sheet_piles(K, 0.1, -0.6, LENGTH + 0.6, YARD + 0.35, DEPTH - 1)
+    for v0, v1, top in ((-0.6, 20.8, YARD + 0.35), (20.8, 68.6, SLAB), (68.6, LENGTH + 0.6, YARD + 0.35)):
+        sheet_piles(K, WIDTH - 0.1, v0, v1, top, DEPTH - 1)
+    K.mat("rust").ibeam((0.55, 1.5, YARD - 0.1), (0.55, 34, YARD - 0.1), 0.4, 0.5)
+
+    # the raised middle of the walls carries four strut heads and two struts
+    for v in (36.8, 52.8):
+        for u0, u1 in WALLS:
+            K.mat("steelD").box((u0 - 0.15, v - 0.95, 4.4), (u1 + 0.15, v + 0.95, 5.1))
+            K.mat("dark")
+            for a in (-0.5, 0, 0.5):
+                for b in (-0.5, 0, 0.5):
+                    c = (u0 + u1) / 2
+                    K.box((c + a - 0.08, v + b - 0.08, 5.1), (c + a + 0.08, v + b + 0.08, 5.115))
+        K.mat("rust").ibeam((west, v, 4.75), (east, v, 4.75), 0.5, 0.55)
+
+    # flame splitter across the deep part: a ridge of two girders with slanting ribs on both sides
+    ridge = -2.0
+    ribs = np.arange(west + 1.4, east, 2.7)
+    K.mat("steelD")
+    for v in (MIDDLE - 1, MIDDLE + 1):
+        K.ibeam((west, v, ridge - 0.4), (east, v, ridge - 0.4), 0.45, 0.8)
+        for u in ribs:
+            K.beam((u, v, DEPTH), (u, v, ridge - 0.8), 0.4)
+    for u in np.arange(west + 0.6, east, 0.75):
+        K.beam((u, MIDDLE - 1, ridge - 0.25), (u, MIDDLE + 1, ridge - 0.25), 0.2)
+    rib = [(1.2, ridge - 0.5), (7.4, DEPTH), (4.6, DEPTH), (1.2, ridge - 3.2)]
+    for u in ribs:
+        for side in (-1, 1):
+            K.extr([(MIDDLE + side * v, z) for v, z in rib], u - 0.18, u + 0.18, "x")
+
+    # handrails along the inner faces
+    K.mat("steel")
+    for u in (west + 0.05, east - 0.05):
+        for v0, v1 in ((3, RAISED[0] - 0.05), RAISED, (RAISED[1] + 0.05, 83)):
+            K.rail([(u, v0, wall_top(v0)), (u, v1, wall_top(v1))], h=1.1, r=0.03, post=2.4, mid=2)
     K.frame()
 
 
+def deck(outer, half, short, u0=21.6):
+    """Corners of a deck: x' of its outer edge, half its length at the trench and at the outer edge."""
+    return [(u0, MIDDLE - half), (outer, MIDDLE - short), (outer, MIDDLE + short), (u0, MIDDLE + half)]
+
+
+def frame(K):
+    """Steel frame east of the trench that braces its raised wall."""
+    K.frame((*TRENCH, 0), YAW)
+    foot, *decks = DECKS
+    K.mat("conc").prism(deck(*foot[1:], u0=WIDTH + 0.2), SLAB - 0.5, SLAB)
+    for z, outer, half, short in decks:
+        plate = deck(outer, half, short)
+        K.mat("steelD")
+        for a, b in zip(plate, plate[1:] + plate[:1]):
+            K.ibeam((*a, z - 0.65), (*b, z - 0.65), 0.35, 0.7)
+        K.mat("concL").prism(plate, z - 0.3, z - 0.07)
+        q = [(21.8, -short), (outer - 0.1, -short), (outer - 0.1, short), (21.8, short)]
+        K.panels([(u, MIDDLE + v, z) for u, v in q], 7, 2, t=0.07, gap=0.05, jit=0, seed=int(z))
+        K.mat("steel").rail([(*p, z) for p in plate[:2]], r=0.03, post=2.4)
+        K.rail([(*p, z) for p in plate[2:]], r=0.03, post=2.4)
+    first, last = BRACES[0] - 0.6, BRACES[-1] + 0.6
+    K.mat("grey")
+    for u in (21.4, 23.2):
+        K.ibeam((u, first, HEAD - 0.4), (u, last, HEAD - 0.4), 0.4, 0.75)
+    for v in BRACES:
+        K.ibeam((20.6, v, HEAD - 0.1), (23.8, v, HEAD - 0.1), 0.45, 0.6)
+        K.ibeam((23.5, v, HEAD - 0.45), (31, v, SLAB), 0.42, 1.0)
+        K.box((30.5, v - 0.5, SLAB), (31.4, v + 0.5, SLAB + 0.12))
+        for u, top in ((21.6, HEAD - 0.7), (24.8, 7.2)):
+            K.ibeam((u, v, SLAB), (u, v, top), 0.42, 0.6)
+    for end, foot_v in ((first, MIDDLE - 23), (last, MIDDLE + 22.4)):  # sloping member at each end
+        K.ibeam((21.4, end, HEAD - 0.4), (21.9, foot_v, SLAB), 0.45, 1.0)
+    # stair tower and gangway at the south end
+    u0, u1, v0, v1, top = 30.4, 35.6, 32.6, 37.2, 7.5
+    levels = np.linspace(SLAB, top, 5)
+    K.mat("steel")
+    for u in np.linspace(u0, u1, 4):
+        for v in np.linspace(v0, v1, 3):
+            K.beam((u, v, SLAB), (u, v, top + 1.1), 0.06)
+    for a, b in zip(levels, levels[1:]):
+        for v in np.linspace(v0, v1, 3):
+            K.beam((u0, v, b), (u1, v, b), 0.06)
+        for u in np.linspace(u0, u1, 4):
+            K.beam((u, v0, b), (u, v1, b), 0.06)
+        K.beam((u0, v1, a), (u1, v1, b), 0.06)
+    for k, (a, b) in enumerate(zip(levels, levels[1:])):
+        ends = (u0 + 0.6, u1 - 0.6) if k % 2 else (u1 - 0.6, u0 + 0.6)
+        K.stair((ends[0], v0 + 1.1, a), (ends[1], v0 + 1.1, b), 1.0)
+    K.mat("steelD").box((24.5, 33.8, top - 0.1), (u1, 36.0, top))
+    K.mat("steel").rail([(24.5, 33.8, top), (u0, 33.8, top)], r=0.03)
+    K.rail([(24.5, 36.0, top), (u0, 36.0, top)], r=0.03)
+    K.frame()
+
+
+def mats(K):
+    K.mat("pipeB")
+    for a, b, c, d in MATS:
+        a, b, c, d = V(*a), V(*b), V(*c), V(*d)
+        z = height(*a) + 0.07
+        rows = max(1, round(np.linalg.norm(d - a) / 1.2))
+        for i in range(rows):
+            p, q = a + (d - a) * (i + 0.5) / rows, b + (c - b) * (i + 0.5) / rows
+            K.beam((*p, z), (*q, z), 1.12, 0.2)
+    # second row of sheet piles, north of the tower
+    K.mat("rust")
+    a, b, n = V(333.2, 89), V(339.4, 121), 54
+    d = unit(b - a)
+    side = V(d[1], -d[0]) * 0.21
+    line = [a + (b - a) * k / n + side * (1 if k % 4 < 2 else -1) for k in range(n + 1)]
+    for p, q in zip(line, line[1:]):
+        K.beam((*p, YARD), (*q, YARD), 0.05, 1.4)
+
+
+def panel_wall(K, a, b, high=3.4, base=1.3):
+    """Precast panels in two rows that lean on each other."""
+    a, b = V(*a), V(*b)
+    length = math.dist(a, b)
+    d = unit(b - a)
+    side = V(-d[1], d[0])
+    n = round(length / 2.4)
+    for k in range(n):
+        p, q = a + d * (k * length / n + 0.02), a + d * ((k + 1) * length / n - 0.02)
+        z = height(*p) - 0.05
+        for s in (-1, 1):
+            foot, head = side * s * base / 2, side * s * 0.14
+            low = [p + foot, q + foot, q + foot * 0.7, p + foot * 0.7]
+            top = [p + head, q + head, q + head * 0.1, p + head * 0.1]
+            order = (0, 1, 2, 3) if s < 0 else (1, 0, 3, 2)
+            K.hexa([(*low[i], z) for i in order] + [(*top[i], z + high) for i in order])
+
+
 def walls(K):
-    # blast wall in front of the road entrance, and what is left of the old pad's kerb
+    # blast wall in front of the road entrance
     line = [(406, 176.5), (423.5, 180.5), (441, 165.5)]
     for a, b in zip(line, line[1:]):
         z = height(*a)
@@ -262,9 +728,60 @@ def walls(K):
             p = V(*a) + (V(*b) - V(*a)) * t / length
             side = unit(V(*b) - V(*a)) * 0.05
             K.beam((*(p - side), z + 2.4), (*(p + side), z + 2.4), 0.63, 4.96)
-    kerb = [(282, 34), (299, 31), (322, 15)]
-    for a, b in zip(kerb, kerb[1:]):
-        K.mat("concL").beam((*a, height(*a) + 0.2), (*b, height(*b) + 0.2), 0.5, 0.7)
+    K.mat("concL")
+    for a, b in PANEL_WALLS:
+        panel_wall(K, a, b)
+    for a, b in BARRIERS:
+        a, b, z = V(*a), V(*b), height(*a) - 0.02
+        d = unit(b - a)
+        side = V(-d[1], d[0])
+        rim = ((a, -1), (b, -1), (b, 1), (a, 1))
+        K.hexa([(*(p + side * s * w), z + h) for w, h in ((0.3, 0), (0.13, 0.85)) for p, s in rim])
+    K.mat("black")
+    for a, b in zip(WINDSCREEN, WINDSCREEN[1:]):
+        K.beam((*a, 1.7), (*b, 1.7), 0.08, 3.2)
+
+
+def visitor_building(K):
+    z = height(210, 40)
+    K.mat("tan").prism(ROOF, ROOF_Z - 0.12, ROOF_Z)
+    K.mat("concD").prism(ROOF, ROOF_Z - 0.55, ROOF_Z - 0.12)
+    K.mat("tan").prism(ROOM, z, ROOF_Z - 0.5)
+    for a, b in PLANTERS:
+        a, b = V(*a), V(*b)
+        d = unit(b - a)
+        K.mat("tan").beam((*a, z + 0.38), (*b, z + 0.38), 1.3, 0.76)
+        K.mat("grass").beam((*(a + d * 0.3), z + 0.85), (*(b - d * 0.3), z + 0.85), 0.8, 0.3)
+    K.mat("steelD").rail([(*p, z) for p in PATIO], h=1.1, r=0.03, post=2.4)
+    K.mat("grey")
+    for x, y in TABLES:
+        K.frame((x, y, z), -26)
+        K.box((-0.9, -0.38, 0.7), (0.9, 0.38, 0.77))
+        for s in (-1, 1):
+            K.box((-0.9, s * 0.7 - 0.14, 0.42), (0.9, s * 0.7 + 0.14, 0.47))
+            K.box((s * 0.6 - 0.05, -0.7, 0), (s * 0.6 + 0.05, 0.7, 0.42))
+        K.frame()
+    # yard with three tanks, and the cabinets beside it
+    K.mat("concL")
+    for a, b in zip(TANK_YARD, TANK_YARD[1:] + TANK_YARD[:1]):
+        K.beam((*a, z + 1.5), (*b, z + 1.5), 0.3, 3.0)
+    K.mat("steelD")
+    for x, y, r in ((232.6, 44.4, 1.45), (232.8, 40.9, 1.45), (229.7, 42.6, 0.9)):
+        K.lathe((x, y, z), (x, y, z + 3.3), [(0, r), (0.78, r), (0.93, r * 0.7), (1, 0.05)], 20)
+    K.mat("white")
+    for x, y, w, d, h in ((237.4, 46.6, 1.6, 2.2, 2.0), (237.5, 42.4, 1.7, 1.9, 2.2)):
+        K.box((x - w / 2, y - d / 2, z), (x + w / 2, y + d / 2, z + h))
+    K.mat("tan").box((232.0, 33.6, z), (236.4, 35.9, z + 2.3))
+    # drain across the paving
+    K.mat("dark")
+    for a, b in (((231, 50), (246.5, 63)), ((246.5, 63), (291.5, 61.4))):
+        n = round(math.dist(a, b) / 5)
+        p = [V(*a) + (V(*b) - V(*a)) * k / n for k in range(n + 1)]
+        for q, r in zip(p, p[1:]):
+            K.beam((*q, height(*q)), (*r, height(*r)), 0.3, 0.05)
+    x, y, h = MAST
+    K.mat("concL").tube((x, y, z), (x, y, h), 0.42, 12, 0.2)
+    K.mat("grey").beam((x - 0.9, y, h), (x + 0.9, y, h), 0.15)
 
 
 def open_terrain():
@@ -299,7 +816,11 @@ def open_terrain():
 def build():
     K = Kit("GRP_pad1")
     yard(K)
+    heaps(K)
     trench(K)
+    frame(K)
+    mats(K)
     walls(K)
+    visitor_building(K)
     open_terrain()
     return K.done()
