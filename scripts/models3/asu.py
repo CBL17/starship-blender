@@ -48,9 +48,112 @@ RAIL = [
 ]
 
 
-def flange(K, p, d, r):
+def flange(K, p, d, r, n=None):
+    """Bolted flange pair with hexagonal nuts, on a pipe of radius r that runs along d."""
     p, d = V(*p), unit(V(*d))
-    K.lathe(p - d * 0.08, p + d * 0.08, [(0, r * 1.35), (1, r * 1.35)], 14)
+    for s in (-1, 1):
+        K.lathe(p + d * s * 0.01, p + d * s * 0.07, [(0, r * 1.38), (1, r * 1.38)], 20)
+    K.bolts(p, d, r * 1.22, n or max(8, 4 * round(r * 11)), 0.07, min(0.07, r * 0.22))
+
+
+def blind(K, p, d, r):
+    """Bolted cover on the end of a pipe; d points away from the pipe."""
+    p, d = V(*p), unit(V(*d))
+    K.lathe(p - d * 0.06, p + d * 0.05, [(0, r * 1.3), (1, r * 1.3)], 24)
+    K.bolts(p, d, r * 1.17, max(8, 4 * round(r * 10)), 0.05, 0.06)
+
+
+def span(K, p, q):
+    """Box between any two opposite corners."""
+    K.box([min(a, b) for a, b in zip(p, q)], [max(a, b) for a, b in zip(p, q)])
+
+
+def valve(K, p, d, up, r, lift=0.9):
+    """Control valve in a pipe along d: bolted body, yoke and a white actuator on the side `up`."""
+    p, d, up = V(*p), unit(V(*d)), unit(V(*up))
+    K.mat("steel").lathe(
+        p - d * r * 2.2, p + d * r * 2.2, [(0, r), (0.3, r * 1.5), (0.7, r * 1.5), (1, r)], 16
+    )
+    for s in (-1, 1):
+        flange(K, p + d * s * r * 2.3, d, r)
+    a = p + up * r * 1.2
+    K.mat("steelD").tube(a, a + up * lift * 0.45, r * 0.45, 12)
+    for s in (-1, 1):
+        q = a + d * s * r * 0.6 + up * lift * 0.4
+        K.beam(q, q + up * lift * 0.3, 0.035)
+    a = p + up * (r * 1.2 + lift * 0.62)
+    k = max(0.13, r * 1.1)
+    K.mat("white").tank(a, a + up * max(0.32, k * 2.3), k, 0.35, 18)
+    K.mat("steelD").lathe(a + up * 0.03, a + up * 0.07, [(0, k * 1.1), (1, k * 1.1)], 18)
+
+
+def caged_ladder(K, x, y, z0, z1, out=(0, -1), cage=2.2, w=0.46):
+    """Ladder up a wall with a safety cage; `out` points from the wall to the climber."""
+    o, t, up = V(*out, 0), V(-out[1], out[0], 0), V(0, 0, 1)
+    p = V(x, y, 0) + o * 0.2
+    for s in (-1, 1):
+        q = p + t * s * w / 2
+        K.beam(q + up * z0, q + up * (z1 + 1.1), 0.07, 0.03)
+        for z in np.arange(z0 + 0.6, z1, 2.4):
+            K.beam(q + up * z, q - o * 0.2 + up * z, 0.05, 0.03)
+    for z in np.arange(z0 + 0.3, z1 + 0.1, 0.3):
+        K.beam(p - t * w / 2 + up * z, p + t * w / 2 + up * z, 0.028)
+    if z1 - z0 < cage + 1:
+        return
+    ring = [(math.cos(a) * 0.36, math.sin(a) * 0.62) for a in np.linspace(0, math.pi, 8)]
+    hoops = np.linspace(z0 + cage, z1 + 1.0, max(2, round((z1 + 1.0 - z0 - cage) / 1.1) + 1))
+    for z in hoops:
+        pts = [p + t * a + o * b + up * z for a, b in ring]
+        for a, b in zip(pts, pts[1:]):
+            K.beam(a, b, 0.012, 0.07)
+    for a, b in ring[1:-1]:
+        q = p + t * a + o * b
+        K.beam(q + up * hoops[0], q + up * hoops[-1], 0.045, 0.012, up=o)
+        K.beam(
+            q + up * hoops[0], q + (t * a + o * (b - 0.3)) * 0.45 + up * (hoops[0] - 0.45), 0.045, 0.012, up=o
+        )
+
+
+def handrail(K, pts, h=1.1, post=1.0, foot=0.28):
+    """Two-rail handrail whose posts are bolted to the outside of the platform's edge channel."""
+    up = V(0, 0, 1)
+    for a, b in zip(pts, pts[1:]):
+        a, b = V(*a), V(*b)
+        for k in (0.5, 1.0):
+            K.beam(a + up * h * k, b + up * h * k, 0.045)
+        n = max(1, round(np.linalg.norm(b - a) / post))
+        for i in range(n + 1):
+            p = a + (b - a) * i / n
+            K.beam(p - up * foot, p + up * h, 0.05, 0.03)
+
+
+def deck(K, x0, x1, y0, y1, z, rail, mat="white", holes=()):
+    """Grating platform in a channel frame with toe plates; rail = points of the handrail."""
+    K.mat("steelD").box((x0 + 0.02, y0 + 0.02, z - 0.05), (x1 - 0.02, y1 - 0.02, z - 0.01))
+    K.mat(mat)
+    c = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    for a, b in zip(c, c[1:] + c[:1]):
+        K.ibeam((*a, z - 0.17), (*b, z - 0.17), 0.1, 0.3)
+    for a, b in zip(rail, rail[1:]):
+        K.beam((*a, z + 0.06), (*b, z + 0.06), 0.015, 0.12)
+    n = max(1, round((x1 - x0) / 1.3))
+    for i in range(1, n):  # joists under the grating
+        t = x0 + (x1 - x0) * i / n
+        K.beam((t, y0, z - 0.13), (t, y1, z - 0.13), 0.06, 0.16)
+    handrail(K, [(*p, z) for p in rail])
+
+
+def walls(K, at, u0, u1, z1, holes, t=0.3):
+    """Concrete wall with openings (u0, u1, z0, z1); at(u, out, z) is the point `out` metres off the face."""
+    us = sorted({u0, u1, *(h[0] for h in holes), *(h[1] for h in holes)})
+    for a, b in zip(us, us[1:]):
+        z = 0.0
+        for h in sorted((h for h in holes if h[0] <= a and h[1] >= b), key=lambda h: h[2]):
+            if h[2] > z:
+                span(K, at(a, 0, z), at(b, -t, h[2]))
+            z = h[3]
+        if z < z1:
+            span(K, at(a, 0, z), at(b, -t, z1))
 
 
 def ground(K):
@@ -82,63 +185,246 @@ def ground(K):
             K.beam(p, p + V(0, 0, 1), 0.12)
 
 
-def louvre(K, x, y, w, z0, z1, axis):
-    """Dark louvred opening on a wall whose outside is at x (axis 'x') or y (axis 'y')."""
-    n = max(3, int((z1 - z0) / 0.45))
+def louvre(K, at, hole, bays, pitch=0.36):
+    """Weather louvre: sloping blades between mullions in a wall opening."""
+    u0, u1, z0, z1 = hole
+    K.mat("dark")
+    n = round((z1 - z0) / pitch)
     for i in range(n):
-        z = z0 + (z1 - z0) * (i + 0.5) / n
-        c, d = ((x, y, z), (0.16, w, 0.3)) if axis == "x" else ((x, y, z), (w, 0.16, 0.3))
-        K.cbox(c, d)
+        z = z0 + (z1 - z0) * i / n
+        h = (z1 - z0) / n
+        K.slab(
+            [at(u0, -0.02, z + 0.02), at(u1, -0.02, z + 0.02), at(u1, -0.2, z + h), at(u0, -0.2, z + h)], 0.03
+        )
+    for i in range(bays + 1):
+        u = u0 + (u1 - u0) * i / bays
+        span(K, at(u - 0.035, 0.01, z0), at(u + 0.035, -0.2, z1))
+    for z in (z0, z1):
+        span(K, at(u0, 0.03, z - 0.04), at(u1, -0.25, z + 0.04))
+
+
+def intake(K, x, side):
+    """Air intake of a compressor: filter house on legs with rows of weather hoods and a duct to the hall."""
+    y0, y1, z0, z1 = 15.65, 17.7, 2.3, 5.5
+    K.mat("grey").box((x - 1.85, y0, z0), (x + 1.85, y1, z1))
+    K.prism([(x - 1.95, y0), (x + 1.95, y0), (x + 1.95, y1 + 0.1), (x - 1.95, y1 + 0.1)], z1, z1 + 0.1)
+    K.mat("steel")
+    for i in range(4):  # hoods
+        z = z0 + 0.05 + i * 0.8
+        K.extr(
+            [(y1, z + 0.78), (y1 + 0.62, z + 0.36), (y1 + 0.62, z + 0.2), (y1, z + 0.3)], x - 1.85, x + 1.85
+        )
+    K.mat("steelD")
+    for t in (-1.85, -0.6, 0.6, 1.85):  # wall stiffeners
+        for z in np.arange(z0 + 0.4, z1, 0.8):
+            K.beam((x + t, y0 - 0.03, z), (x + t, y1, z), 0.05)
+    for a in (-1.7, 1.7):
+        for b in (y0 + 0.15, y1 - 0.15):
+            K.ibeam((x + a, b, 0), (x + a, b, z0), 0.16, 0.16)
+            K.cbox((x + a, b, 0.02), (0.35, 0.35, 0.04))
+        K.beam((x + a, y0 + 0.15, 0.2), (x + a, y1 - 0.15, z0 - 0.1), 0.08)
+        K.beam((x + a, y1 - 0.15, 0.2), (x + a, y0 + 0.15, z0 - 0.1), 0.08)
+    # transition and duct into the wall of the hall
+    K.mat("grey")
+    a, b, c = (1.7, 2.5, 5.3), (1.2, 2.2, 4.6), (1.2, 2.2, 4.6)
+    for (w0, l0, h0), (w1, l1, h1), p, q in ((a, b, y0, 14.2), (b, c, 14.2, 11.2)):
+        K.hexa(
+            [(x - w0, p, l0), (x + w0, p, l0), (x + w1, q, l1), (x - w1, q, l1)]
+            + [(x - w0, p, h0), (x + w0, p, h0), (x + w1, q, h1), (x - w1, q, h1)]
+        )
+    K.mat("steelD")
+    for y in (14.2, 13.45, 12.7, 11.95):
+        for z in (2.2, 4.6):
+            K.beam((x - 1.26, y, z), (x + 1.26, y, z), 0.09)
+        for s in (-1.23, 1.23):
+            K.beam((x + s, y, 2.2), (x + s, y, 4.6), 0.09)
+    K.mat("steel")
+    s = side * 1.85
+    span(K, (x + s, y0 + 0.4, z0 - 0.05), (x + s + side * 0.9, y0 + 1.4, z0))
+    handrail(
+        K, [(x + s, y0 + 1.4, z0), (x + s + side * 0.9, y0 + 1.4, z0), (x + s + side * 0.9, y0 + 0.4, z0)]
+    )
+    for y in (y0 + 0.4, y0 + 1.4):
+        K.beam((x + s + side * 0.85, y, 0), (x + s + side * 0.85, y, z0), 0.08)
+    caged_ladder(K, x + s + side * 0.5, y0 + 0.4, 0, z0, (0, -1), 1.6)
+
+
+def container(K, p, yaw, length, mat, office=False, opened=False):
+    """Shipping container with corrugated sides, corner posts and door gear, or a site office with windows."""
+    K.frame((*p, PAD), yaw)
+    x, y, h = length / 2, 1.22, 2.6
+    K.mat(mat).box((-x + 0.05, -y + 0.05, 0.15), (x - 0.05, y - 0.05, h - 0.03))
+    for s in (-1, 1):
+        for t in np.arange(-x + 0.3, x - 0.2, 0.28):
+            K.cbox((t, s * (y - 0.03), h / 2 + 0.05), (0.14, 0.05, h - 0.3))
+        for z in (0.12, h - 0.06):
+            K.beam((-x, s * y, z), (x, s * y, z), 0.1, 0.12)
+        for t in (-x, x):
+            K.beam((t, s * y, 0.05), (t, s * y, h), 0.12)
+    for z in (0.12, h - 0.06):
+        for t in (-x, x):
+            K.beam((t, -y, z), (t, y, z), 0.1, 0.12)
+    for t in np.arange(-x + 0.4, x - 0.3, 0.45):
+        K.cbox((t, 0, h - 0.02), (0.2, 2 * y - 0.2, 0.03))
+    K.mat("steelD")
+    for t in (-0.75, -0.25, 0.25, 0.75):  # locking bars
+        K.tube((x + 0.05, t, 0.25), (x + 0.05, t, h - 0.15), 0.02, 8)
+        K.cbox((x + 0.06, t + 0.1, 1.1), (0.04, 0.25, 0.05))
+    if office:
+        for t in (-1.6, 1.6):
+            K.mat("white").cbox((t, -y - 0.01, 1.6), (1.0, 0.06, 0.9))
+            K.mat("glass").cbox((t, -y - 0.03, 1.6), (0.84, 0.06, 0.74))
+        K.mat("steel").cbox((0, -y - 0.01, 1.2), (0.95, 0.06, 2.05))
+    if opened:  # hatches on the roof and an open door, as on every picture since November
+        K.mat("roof")
+        for t in (-4.2, -1.6):
+            K.cbox((t, 0, h + 0.05), (2.0, 1.9, 0.08))
+        K.mat(mat).cbox((x + 0.6, -y, h / 2 + 0.05), (1.2, 0.05, h - 0.3))
 
 
 def compressor_hall(K):
-    """29 x 23 x 11 m concrete hall. Local x runs north, the pipe rack enters its -y side."""
+    """29 x 22.5 m concrete hall. Local x runs north, the pipe rack enters its -y side.
+
+    Openings, panel joints, eaves (8.9 m), parapet (10.5 m), vents and intakes are measured in the aerial photos
+    of 7 and 13 December 2026. The slope of the roof and what lies on the north side are guesses."""
     K.frame((482.9, 334.4, PAD), 70.0)
-    x, y, h = 14.4, 11.5, 11.2
-    K.mat("concL").box((-x, -y, 0), (x, y, h - 0.6))
-    for a, b in (((-x, -y), (x, -y)), ((x, -y), (x, y)), ((x, y), (-x, y)), ((-x, y), (-x, -y))):
-        K.beam((*a, h - 0.4), (*b, h - 0.4), 0.25, 0.8)
-    K.mat("white").box((-x + 0.2, -y + 0.2, h - 0.65), (x - 0.2, y - 0.2, h - 0.5))
-    K.mat("concD")  # joints between the tilt-up panels
+    x, y, eave, top = 14.45, 11.2, 8.85, 10.45
+
+    def south(u, out, z):
+        return (-x - out, u, z)
+
+    def east(u, out, z):
+        return (u, -y - out, z)
+
+    doors = [(-10.27, -6.84, 0, 4.3), (6.35, 9.8, 0, 4.3)]
+    lou_s = [(-10.23, -4.75, 5.35, 8.0), (4.4, 9.9, 5.35, 8.0)]
+    lou_e = [(-11.9, -6.3, 2.2, 7.4), (6.1, 11.8, 2.2, 7.5)]
+    mouth = (-1.8, 4.5, 0, 6.15)  # the large pipes leave the hall here
+    K.mat("black").box((-x + 0.32, -y + 0.32, 0.02), (x - 0.32, y - 0.32, eave - 0.4))
+    K.mat("concL")
+    walls(K, south, -y, y, top, doors + lou_s)
+    walls(K, east, -x + 0.3, x - 0.3, eave, [*lou_e, mouth])
+    K.box((-x, y - 0.3, 0), (x, y, top))
+    K.box((x - 0.3, -y, 0), (x, y, top))
+    K.mat("white").hexa(
+        [(-x + 0.3, -y, eave - 0.4), (x - 0.3, -y, eave - 0.4), (x - 0.3, y - 0.3, eave - 0.4)]
+        + [(-x + 0.3, y - 0.3, eave - 0.4), (-x + 0.3, -y, eave + 0.02), (x - 0.3, -y, eave + 0.02)]
+        + [(x - 0.3, y - 0.3, eave + 0.5), (-x + 0.3, y - 0.3, eave + 0.5)]
+    )
+    K.mat("steel")  # coping of the parapet, gutter and downpipes
+    for a, b in (((-x, -y - 0.04), (-x, y)), ((-x, y), (x, y)), ((x, y), (x, -y - 0.04))):
+        K.beam((*a, top + 0.05), (*b, top + 0.05), 0.4 if a[0] != b[0] else 0.42, 0.14)
+    K.box((-x + 0.02, -y - 0.2, eave - 0.1), (x - 0.02, -y, eave + 0.08))
+    for t in (-13.1, 13.4):
+        K.cbox((t, -y - 0.07, eave / 2), (0.12, 0.12, eave - 0.1))
+        for z in (1.0, 3.6, 6.2):
+            K.cbox((t, -y - 0.05, z), (0.22, 0.12, 0.05))
+    for s in (-1, 1):  # plates over the panel joints inside the parapet
+        for t in (-3.4, 3.7):
+            K.cbox((s * (x - 0.33), t, top - 0.45), (0.05, 0.35, 0.8))
+    K.mat("concD")  # joints between the precast panels
+    for a, b, c, d in (
+        *((t, t, 0, top) for t in (-10.95, -3.5, 3.5, 10.6)),
+        *((u, v, 8.12, 8.12) for u, v in ((-10.95, -3.5), (3.5, 10.6))),
+        *((u, v, 5.2, 5.2) for u, v in ((-10.95, -3.5), (3.5, 10.6))),
+        *((u, u, 0, 5.2) for u in (-6.7, 6.2)),
+        (-3.5, 3.5, 6.9, 6.9),
+        (-3.5, 3.5, 3.2, 3.2),
+    ):
+        K.beam(south(a, 0, c), south(b, 0, d), 0.03)
+    for a, b, c, d in (
+        *((t, t, 0, eave - 0.1) for t in (-12.06, -6.2, -4.46, 5.9, 12.0)),
+        *((t, t, 6.15, eave - 0.1) for t in (-1.84, 3.76)),
+        (-12.06, -6.2, 7.5, 7.5),
+        (5.9, 12.0, 7.6, 7.6),
+        (-x, -12.06, 5.2, 5.2),
+        (-4.46, -1.84, 5.2, 5.2),
+    ):
+        K.beam(east(a, 0, c), east(b, 0, d), 0.03)
     for t in np.linspace(-x, x, 7)[1:-1]:
-        for s in (-1, 1):
-            K.cbox((t, s * y, h / 2), (0.05, 0.05, h))
+        K.cbox((t, y, top / 2), (0.04, 0.03, top))
     for t in np.linspace(-y, y, 6)[1:-1]:
-        for s in (-1, 1):
-            K.cbox((s * x, t, h / 2), (0.05, 0.05, h))
-    K.mat("glass")
-    # north end: roller door with a window band above, a second band and a door
-    K.cbox((x, -9.1, 1.85), (0.08, 3.8, 3.7))
-    K.cbox((x, -8.4, 5.4), (0.08, 5.7, 1.5))
-    K.cbox((x, 7.3, 6.8), (0.08, 5.8, 1.8))
-    K.cbox((x, 10.2, 1.1), (0.08, 1.0, 2.2))
-    # south end
-    K.cbox((-x, -8.8, 1.85), (0.08, 3.8, 3.7))
-    K.cbox((-x, -4.6, 4.2), (0.08, 2.3, 1.5))
-    K.mat("dark")
-    louvre(K, -x - 0.02, 7.3, 5.7, 2.3, 5.7, "x")
-    louvre(K, -9.5, -y - 0.02, 5.3, 3.4, 7.3, "y")
-    louvre(K, 6.9, -y - 0.02, 6.1, 3.0, 6.1, "y")
-    # five round roof vents and two smoke hatches
-    for a, b in ((-0.9, -2.5), (-1.1, 2.3), (3.1, -2.6), (3.0, 2.3), (3.0, 7.3)):
-        p = V(a, b, h - 0.5)
-        K.mat("steel").lathe(p, p + V(0, 0, 2.0), [(0, 0.57), (1, 0.57), (1, 0.45), (0.4, 0.45)], 16)
-        K.mat("grey").cbox(p + V(0, 0, 0.1), (1.5, 1.5, 0.2))
-    for a, b in ((-5.8, -6.4), (7.6, -6.5)):
-        K.mat("grey").cbox((a, b, h - 0.3), (2.0, 1.45, 0.4))
-    K.mat("steelD").rail([(-x, -y, h), (x, -y, h)], 1.1, 0.03, 2)
-    # low annex and the coolers on the west side
-    K.mat("concL").box((8.7, y, 0), (x, 18.3, 3.8))
-    K.mat("white").box((8.9, y, 3.8), (x - 0.2, 18.1, 3.9))
-    for a, b in ((-6.1, 18.7), (6.4, 19.6)):
-        K.mat("dark").box((a - 1.7, b - 1.1, 0.4), (a + 1.7, b + 1.1, 2.7))
-        K.mat("steelD")
-        for i in (-0.85, 0.85):
-            K.lathe((a + i, b, 2.7), (a + i, b, 2.95), [(0, 0.65), (1, 0.65), (1, 0.54), (0, 0.54)], 14)
-    K.mat("grey")
-    for p in ((459.1, 349.7), (463.3, 360.6)):  # storage containers beside the wall
-        K.frame((*p, PAD), 69.3)
-        K.box((-3.03, -1.22, 0.1), (3.03, 1.22, 2.7))
+        K.cbox((x, t, top / 2), (0.03, 0.04, top))
+    for h in lou_s:
+        louvre(K, south, h, 4)
+    for h in lou_e:
+        louvre(K, east, h, 4)
+    for a, b, _, h in doors:  # roller shutters, a third of the way down
+        K.mat("steel")
+        for i in range(9):
+            span(K, south(a, -0.1, h - 0.16 * i - 0.15), south(b, -0.16, h - 0.16 * i))
+        for t in (a, b):
+            span(K, south(t - 0.05, 0.02, 0), south(t + 0.05, -0.2, h))
+    K.mat("glass")  # north end, from the older flyovers: roller door, window bands and a door
+    for c, d in (
+        ((-9.1, 1.85), (3.8, 3.7)),
+        ((-8.4, 5.4), (5.7, 1.5)),
+        ((7.3, 6.8), (5.8, 1.8)),
+        ((9.9, 1.1), (1, 2.2)),
+    ):
+        K.cbox((x, *c), (0.08, *d))
+    # railing along the eaves, with a yellow gate at the head of the ladder
+    K.mat("steel")
+    for a, b in ((-x + 0.3, -3.4), (-2.6, x - 0.3)):
+        for z in (0.12, 1.05):
+            K.beam((a, -y + 0.05, eave + z), (b, -y + 0.05, eave + z), 0.05)
+        n = round((b - a) / 0.12)
+        for i in range(n + 1):
+            t = a + (b - a) * i / n
+            thick = 0.05 if i % 10 == 0 else 0.018
+            K.beam((t, -y + 0.05, eave + (0 if i % 10 == 0 else 0.12)), (t, -y + 0.05, eave + 1.05), thick)
+    K.mat("steelD")
+    for t in (-3.28, -2.72):  # ladder with walk-through side rails
+        K.beam((t, -y - 0.45, 0.3), (t, -y - 0.45, eave + 1.2), 0.07, 0.04)
+        K.beam((t, -y - 0.45, eave + 1.2), (t, -y + 0.1, eave + 1.2), 0.05)
+        K.beam((t, -y + 0.1, eave + 1.2), (t, -y + 0.1, eave), 0.05)
+        for z in (1.5, 3.9, 6.3, 8.4):
+            K.beam((t, -y - 0.45, z), (t, -y, z), 0.05)
+    for z in np.arange(0.5, eave + 0.1, 0.3):
+        K.beam((-3.28, -y - 0.45, z), (-2.72, -y - 0.45, z), 0.03)
+    K.cbox((-3.0, -y - 0.17, eave + 0.1), (0.62, 0.5, 0.05))
+    K.mat("yellow")
+    for z in (0.55, 1.0):
+        K.beam((-3.3, -y + 0.12, eave + z), (-2.7, -y + 0.12, eave + z), 0.05)
+    # five tall exhaust stacks with a bar across the mouth, and two ribbed hatches
+    for a, b in ((2.25, 7.05), (2.2, 2.27), (2.2, -2.41), (-2.05, 2.25), (-2.0, -2.47)):
+        z = eave + 0.02 + (b + y) / (2 * y) * 0.48
+        p = V(a, b, z)
+        K.mat("steel").cbox(p + V(0, 0, 0.12), (1.55, 1.55, 0.26))
+        K.lathe(
+            p,
+            p + V(0, 0, 3.2),
+            [(0.05, 0.6), (0.78, 0.6), (0.8, 0.67), (1, 0.67), (1, 0.62), (0.82, 0.58)],
+            28,
+            False,
+        )
+        for h in (0.7, 1.35, 2.0, 2.5):
+            K.lathe(p + V(0, 0, h), p + V(0, 0, h + 0.06), [(0, 0.635), (1, 0.635)], 28)
+        K.mat("black").tube(p + V(0, 0, 2.62), p + V(0, 0, 2.66), 0.58, 28)
+        K.mat("steelD").beam(p + V(-0.44, -0.44, 3.0), p + V(0.44, 0.44, 3.0), 0.05, 0.3)
+    arc = [(math.cos(a) * 1.05, 0.12 + math.sin(a) * 0.5) for a in np.linspace(0, math.pi, 9)]
+    for a, b in ((6.75, -6.0), (-6.5, -6.0)):
+        z = eave + 0.1
+        K.mat("steel").box((a - 1.2, b - 1.1, z - 0.1), (a + 1.2, b + 1.1, z + 0.12))
+        K.mat("grey").extr([(b + u, z + w) for u, w in arc], a - 1.15, a + 1.15)
+        K.mat("steel")
+        for t in np.linspace(a - 1.12, a + 1.12, 6):
+            K.extr([(b + u * 1.03, z + w * 1.05) for u, w in arc], t - 0.03, t + 0.03)
+    # low annex and the two air intakes on the west side
+    K.mat("concL").box((8.7, y, 0), (x, 18.1, 3.8))
+    K.mat("white").box((8.9, y, 3.8), (x - 0.2, 17.9, 3.9))
+    K.mat("concL")
+    for a, b in (((8.7, y), (8.7, 18.1)), ((8.7, 18.1), (x, 18.1)), ((x, 18.1), (x, y))):
+        K.beam((*a, 4.0), (*b, 4.0), 0.25, 0.5)
+    intake(K, -7.6, -1)
+    intake(K, 5.9, -1)
+    # manholes in the yard behind the hall
+    for a, b in ((-1.8, 25.6), (2.6, 22.4), (4.9, 20.6)):
+        K.mat("concL").box((a - 1.5, b - 1.3, 0), (a + 1.5, b + 1.3, 0.3))
+        K.mat("rust").tube((a, b, 0.3), (a, b, 0.36), 0.5, 24)
+    container(K, (459.1, 349.7), 69.3, 6.06, "grey")
+    container(K, (463.3, 360.6), 69.3, 7.3, "grey", office=True)
+    container(K, (467.4, 319.2), -20.0, 12.19, "beach", opened=True)
 
 
 def ribbed_box(K, w, d, h, ribs, mat="white"):
