@@ -75,10 +75,18 @@ def car(K, x, y, yaw, m="dark", truck=False, z=0.0):
 
 
 GRADE = 1.4  # ground level of the farm above the launch pad (z = 0)
-WALL_FOOT = 1.7  # ground level along the south face of the blast wall
+WALL_FOOT = 2.15, 1.87  # ground level along the south face of the blast wall, at its bend and its east end
 TANK_R, TANK_Z = 1.65, 5.55  # horizontal tanks: radius, axis height
 COL["bareF"] = (0.64, 0.61, 0.57)  # bare stainless pipe of the farm, bright under the weathering
 COL["ribF1"], COL["ribF2"] = (0.56, 0.54, 0.51), (0.63, 0.61, 0.57)  # strips of the ribbed slab
+COL["wallC"], COL["wallJoint"] = (
+    (0.785, 0.765, 0.745),
+    (0.40, 0.37, 0.34),
+)  # blast wall: concrete, plate joints
+COL["wallPlate"], COL["wallBand"] = (
+    (0.655, 0.66, 0.665),
+    (0.64, 0.625, 0.61),
+)  # its cladding, the stained foot
 HEADER_Z = 9.05  # weathered header pipes, straight above the tank crowns
 RUN_Z = 2.4  # axis of the big pipes that run just above the ground
 UP = V(0, 0, 1)
@@ -2424,6 +2432,21 @@ def grade(K):
     u0, v0, u1, v1 = HALL_PIT
     hole = [in_hall(u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
     pts = [Vector(p) for p, _ in edge] + [Vector(p) for p in hole]
+    along = unit(WALL_E - WALL_BEND)
+    away = V(along[1], -along[0], 0)
+
+    def height(p):
+        """The ground, but a little higher in front of the wall; the step is inside the wall."""
+        q = V(p[0], p[1], 0) - WALL_BEND
+        s = min(1.0, max(0.0, float(q @ along) / 72.5))
+        return (
+            WALL_FOOT[0] + (WALL_FOOT[1] - WALL_FOOT[0]) * s if q @ away > 0.1 and p[0] > -10 else ground(*p)
+        )
+
+    for s in np.linspace(0, 1, 13):
+        for o in (0.3, -0.3):
+            p = WALL_BEND + (WALL_E - WALL_BEND) * s + away * o
+            pts.append(Vector(p[:2]))
     pts += [Vector((x, y)) for x in np.arange(-44, 76, 6.0) for y in np.arange(54, 162, 9.0)]
     lines = [(i, (i + 1) % n) for i in range(n)] + [(n + i, n + (i + 1) % 4) for i in range(4)]
     P, _, F, *_ = delaunay_2d_cdt(pts, lines, [list(range(n))], 1, 1e-4)
@@ -2434,13 +2457,13 @@ def grade(K):
         u, v = c[0] * math.cos(a) + c[1] * math.sin(a), c[1] * math.cos(a) - c[0] * math.sin(a)
         return u0 < u < u1 and v0 < v < v1
 
-    K.mat("pad").add([(p[0], p[1], ground(*p)) for p in P], [tuple(f) for f in F if not open_pit(f)])
+    K.mat("pad").add([(p[0], p[1], height(p)) for p in P], [tuple(f) for f in F if not open_pit(f)])
     rings = []
     for t in (0, 0.2, 0.4, 0.6, 0.8, 1):  # rounded at the top and at the foot
         h = (1 + math.cos(math.pi * t)) / 2
         for p, q in edge:
             x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
-            rings.append((x, y, ground(*p) * h - 0.03 * t))
+            rings.append((x, y, height(p) * h - 0.03 * t))
     K.add(
         rings,
         [
@@ -2815,42 +2838,111 @@ WALL_W, WALL_BEND, WALL_E = (
 )  # centre line of the wall
 
 
+WALL_FORM, WALL_POUR, WALL_LIFT = (
+    1.343,
+    7.9,
+    2.44,
+)  # pitch of the form joints, of the pour joints, form height
+
+
+def wall_forms(K, a, b, tops, foot, start=0.0):
+    """Cast face from a to b with the marks of its forms: fine joints, wider ones between two pours. Pitches
+    and places on the long south face from an aerial of 17 November 2026, on the other faces a guess."""
+    d, length = unit(b - a), np.linalg.norm(b - a)
+    pours = [s for s in 35.56 + WALL_POUR * np.arange(-5, 6) if start + 0.3 < s < length - 0.3]
+    forms = [s for s in 31.18 + WALL_FORM * np.arange(-24, 31) if start + 0.3 < s < length - 0.3]
+    forms = [s for s in forms if min((abs(s - q) for q in pours), default=1) > 0.25]
+    edges = sorted([start, *pours, *forms, length])
+    for s in pours:  # shadow in the wide joints
+        top = tops[0] + (tops[1] - tops[0]) * s / length - 0.02
+        p, q = a + d * (s - 0.02) + UP * foot, a + d * (s + 0.02) + UP * foot
+        K.mat("wallJoint").slab([p, q, q + UP * (top - foot), p + UP * (top - foot)], 0.017)
+    K.mat("wallC")
+    for s0, s1 in zip(edges, edges[1:]):
+        g0, g1 = (0.012 if s in pours else 0.007 for s in (s0, s1))
+        p, q = a + d * (s0 + g0), a + d * (s1 - g1)
+        t0, t1 = (tops[0] + (tops[1] - tops[0]) * s / length - 0.01 for s in (s0, s1))
+        for j in range(4):
+            z0, z1 = (max(foot, t - WALL_LIFT * (j + 1) + 0.008) for t in (t0, t1))
+            u0, u1 = t0 - WALL_LIFT * j, t1 - WALL_LIFT * j
+            if min(u0 - z0, u1 - z1) > 0.05:
+                K.slab([p + UP * z0, q + UP * z1, q + UP * u1, p + UP * u0], 0.02)
+
+
+def wall_plates(K, a, b, tops, foot, rake):
+    """Steel cladding from a to b: two rows of lying plates with studs, one of upright plates, below them a
+    stained band. rake: the two distances from a where it ends at the top and at the foot."""
+    d = unit(b - a)
+    out = V(d[1], -d[0], 0)
+    slope = (tops[1] - tops[0]) / np.linalg.norm(b - a)
+    rows = [tops[0] - h for h in (0.02, 1.22, 2.44, 4.88)]  # heights at a; the rows follow the wall's top
+
+    def end(z):
+        return rake[0] + (rake[1] - rake[0]) * (rows[0] - z) / (rows[0] - foot)
+
+    def P(s, z, o):
+        return a + d * s + out * o + UP * (z + slope * s)
+
+    K.mat("wallJoint").slab(
+        [P(0, foot, 0.022), P(end(foot), foot, 0.022), P(end(rows[0]), rows[0], 0.022), P(0, rows[0], 0.022)],
+        0.02,
+    )
+    for i, (first, pitch) in enumerate(((0.43, 2.4), (0.43, 2.4), (0.76, 1.19))):
+        z1, z0 = rows[i] - 0.012, rows[i + 1] + 0.012
+        edges = [0.0, *(s for s in first + pitch * np.arange(30) if 0.2 < s < end(z1) - 0.1)]
+        for s, e in zip(edges, [*edges[1:], 1e3]):
+            q0, q1 = min(e - 0.018, end(z0)), min(e - 0.018, end(z1))
+            K.mat("wallPlate").slab(
+                [P(s + 0.018, z0, 0.042), P(q0, z0, 0.042), P(q1, z1, 0.042), P(s + 0.018, z1, 0.042)], 0.02
+            )
+            K.mat("steelD")
+            for k in range(5 if i < 2 else 0):
+                for z in ((z1 - 0.09, (z0 + z1) / 2, z0 + 0.07), ((z0 + z1) / 2, z0 + 0.07))[i]:
+                    x = e - pitch + 0.12 + 0.54 * k if e < 1e3 else s + 0.12 + 0.54 * k
+                    if s + 0.05 < x < end(z) - 0.05:
+                        K.tube(P(x, z, 0.04), P(x, z, 0.075), 0.03, 6)
+    # the band: smooth noise on a grid, lighter towards the west
+    rng = np.random.default_rng(5)
+    n, m = max(4, int(rake[1] / 0.42)), 8
+    noise = (
+        0.5 * rng.random((m + 1, n + 1)) + 0.5 * np.repeat(rng.random((m + 1, n // 3 + 1)), 3, 1)[:, : n + 1]
+    )
+    v, tone = [], []
+    for j in range(m + 1):
+        z = foot + (rows[3] - 0.01 - foot) * j / m
+        for i in range(n + 1):
+            v.append(P(end(z) * i / n, z, 0.034))
+            pale = max(0.0, 1 - v[-1][0] / 15) * (1 if 0 < j < m else 0.4)
+            tone.append(min(1.0, 0.05 + 0.6 * noise[j, i] * (1 if 0 < j < m else 0.4) + 0.42 * pale))
+    w = n + 1
+    faces = [(j * w + i, j * w + i + 1, j * w + w + i + 1, j * w + w + i) for j in range(m) for i in range(n)]
+    K.mat("wallBand").add(v, faces, tone)
+
+
 def blast_wall(K):
     """Concrete wall south of the tanks, 0.9 m thick, with a short western leg that turns away from the pad.
-    Ends, bend and top from the aerials of 7 and 13 December 2026. The west end is clad with steel plates, as
-    a ground photo of November shows; how far east the plates go is a guess."""
+    Ends, bend and top from the aerials of 7 and 13 December 2026; form joints, steel cladding with its raked
+    end and the stained band below it from one of 17 November. How the cladding goes on over the short leg,
+    which the tower's arm hides there, is a guess."""
     d0, d1 = unit(WALL_BEND - WALL_W), unit(WALL_E - WALL_BEND)
     n0, n1 = V(d0[1], -d0[0], 0), V(d1[1], -d1[0], 0)  # to the south
     m = unit(n0 + n1)
     m = m / float(m @ n1)
-    south = [WALL_W + n0 * 0.45, WALL_BEND + m * 0.45, WALL_E + n1 * 0.45]
-    north = [WALL_W - n0 * 0.45, WALL_BEND - m * 0.45, WALL_E - n1 * 0.45]
+    south = [WALL_W + n0 * 0.43, WALL_BEND + m * 0.43, WALL_E + n1 * 0.43]
+    north = [WALL_W - n0 * 0.43, WALL_BEND - m * 0.43, WALL_E - n1 * 0.43]
     tops = (9.83, 9.8, 9.64)
     v = [(p[0], p[1], z) for q in (south, north) for p, z in zip(q, tops)]  # 0-2 south, 3-5 north top edge
     v += [(p[0], p[1], 0.0) for p in (*south, *north)]  # 6-8 and 9-11: the same points on the ground
     faces = [(0, 1, 4, 3), (1, 2, 5, 4), (6, 7, 1, 0), (7, 8, 2, 1), (10, 9, 3, 4), (11, 10, 4, 5)]
-    K.mat("conc").add(v, [*faces, (9, 6, 0, 3), (8, 11, 5, 2)])
-    for a, b, z0, z1, foot, n, side in (
-        (south[0], south[1], tops[0], tops[1], WALL_FOOT, 3, n0),
-        (south[1], south[2], tops[1], tops[2], WALL_FOOT, 24, n1),
-        (north[1], north[0], tops[1], tops[0], YARD, 3, -n0),
-        (north[2], north[1], tops[2], tops[1], GRADE, 24, -n1),
-    ):
-        o = side * 0.02
-        q = [a + o + UP * foot, b + o + UP * foot, b + o + UP * (z1 - 0.01), a + o + UP * (z0 - 0.01)]
-        K.mat("concL").panels(q, 2, n, 0.03, 0.035, 0.008, n)
-    # steel plates with studs over the west leg and the first metres of the long one
-    for a, d, side, count in ((south[0], d0, n0, 5), (south[1], d1, n1, 6)):
-        w = np.linalg.norm(south[1] - south[0]) / 5
-        for i in range(count):
-            for j in range(3):
-                z = WALL_FOOT + 0.05 + 2.66 * j
-                p, q = a + d * (w * i + 0.02) + side * 0.05, a + d * (w * (i + 1) - 0.02) + side * 0.05
-                K.mat("grey").slab([p + UP * z, q + UP * z, q + UP * (z + 2.62), p + UP * (z + 2.62)], 0.03)
-                for s in (0.12, 0.5, 0.88):
-                    for h in (0.2, 1.3, 2.4):
-                        c = p + (q - p) * s + UP * (z + h)
-                        K.tube(c, c + side * 0.035, 0.03, 6)
+    K.mat("wallC").add(v, [*faces, (9, 6, 0, 3), (8, 11, 5, 2)])
+    s0, s1, s2 = (p + n * 0.02 for p, n in zip(south, (n0, m, n1)))
+    t0, t1, t2 = (p - n * 0.02 for p, n in zip(north, (n0, m, n1)))
+    wall_forms(K, s1, s2, tops[1:], WALL_FOOT[1] - 0.05, 27.5)
+    wall_forms(K, t1, t0, (tops[1], tops[0]), YARD)
+    wall_forms(K, t2, t1, (tops[2], tops[1]), GRADE)
+    leg = float(np.linalg.norm(s1 - s0))
+    wall_plates(K, s1, s2, tops[1:], WALL_FOOT[0] - 0.05, (28.63, 31.8))
+    wall_plates(K, s0, s1, tops[:2], WALL_FOOT[0] - 0.4, (leg, leg))
 
 
 def wall_tanks(K):

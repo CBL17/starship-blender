@@ -59,6 +59,10 @@ SURF = {
     "rust": surf(0.90, 1.2, (0.30, 0.20, 0.12), 0.05, streak=0.15),
     # concrete and paving
     "conc": surf(0.90, 5, (0.10, 0.11, 0.13), 0.05, streak=0.24, part=(0.13, 0.03)),
+    # the farm's blast wall: concrete, grey steel plates, and a stained band painted by vertex tones
+    "wallC": surf(0.90, 3, (0.07, 0.07, 0.075), 0.05, streak=0.03, part=(0.05, 0.008)),
+    "wallPlate": surf(0.60, 3, (0.04, 0.04, 0.05), 0.08, streak=0.05, part=(0.07, 0.008)),
+    "wallBand": surf(0.88, 1.2, (0.09, 0.09, 0.09), 0.05, streak=0.10, part=(0.30, 0.0)),
     "tan": surf(0.90, 5, (0.10, 0.12, 0.14), 0.05, streak=0.24, part=(0.13, 0.03)),
     "concD": surf(0.92, 5, (0.13, 0.14, 0.15), 0.05, streak=0.20, part=(0.08, 0.03)),
     "concL": surf(0.88, 5, (0.08, 0.09, 0.11), 0.05, streak=0.18, part=(0.10, 0.04)),
