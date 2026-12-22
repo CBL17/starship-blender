@@ -19,6 +19,9 @@ from kit import Kit, V, unit
 PAD = 0.9  # top of the walled pad; guess: just above the highest lidar point inside the wall
 BELOW = -1.6
 SPUR = -22.8  # direction of the western arm with the cooling tower
+# All coordinates below are read straight off the aerial. In the model the plant lies this much further west
+# and south, measured at the pump farm (rackfield.py; +-5 m out here); build() moves everything at the end.
+MOVE = (-15.4, -0.6)
 COLD = 11.5  # direction of the cold boxes, steel frames and pipe rack
 # concrete wall round the pad, from the entrance over the western arm to the bend in the north-east
 WALL = [
@@ -199,7 +202,7 @@ def ground(K):
     K.frame()
     K.mat("asphalt").prism((WALL + curve(RAIL)[1:])[::-1], BELOW, PAD)
     # ramp down to the roundabout
-    a, b, c, d = WALL[0], RAIL[-1], (481.0, 270.6), (452.5, 271.3)
+    a, b, c, d = WALL[0], RAIL[-1], (481.0, 273.3), (452.5, 267.3)
     K.hexa([(*p, BELOW) for p in (d, c, b, a)] + [(*d, -0.12), (*c, -0.12), (*b, PAD), (*a, PAD)])
     K.mat("pad").prism([(497.8, 338.4), (506.4, 305.5), (537.9, 313.8), (530.3, 345.9)], PAD, PAD + 0.12)
     K.mat("concL")
@@ -1518,4 +1521,6 @@ def build():
     electrical(K)
     cooling_tower(K)
     K.frame()
+    for verts, _, _ in K.d.values():
+        verts[:] = [(x + MOVE[0], y + MOVE[1], z) for x, y, z in verts]
     return K.done()

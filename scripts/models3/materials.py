@@ -48,6 +48,9 @@ SURF = {
     "roof": surf(0.50, 5, (0.08, 0.08, 0.08), 0.10, streak=0.08),
     "dark": surf(0.50, 3, (0.15, 0.14, 0.12), 0.10, streak=0.05),
     "black": surf(0.55, 3, (0.18, 0.16, 0.14), 0.10),
+    # Raptor 3, compared by eye with SpaceX's photos: satin coating, and bare metal tinted by heat
+    "engine": surf(0.42, 0.5, (0.08, 0.08, 0.08), 0.05, metal=0.35, part=(0.05, 0.0)),
+    "inconel": surf(0.45, 0.3, (0.18, 0.2, 0.2), 0.10, metal=0.6, part=(0.12, 0.05)),
     "pipeB": surf(0.60, 3, (0.12, 0.10, 0.08), 0.10, streak=0.10),
     "red": surf(0.40, 3, (0.08, 0.10, 0.10), 0.08),
     "yellow": surf(0.45, 3, (0.08, 0.08, 0.08), 0.08),

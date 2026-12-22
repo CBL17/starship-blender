@@ -11,6 +11,7 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 from kit import Kit, V, unit
+from production_plan import offset
 from site_plan import FENCE, KERBED, LOT, PAD, ROAD
 
 R_ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -170,14 +171,11 @@ def build():
     # road; west of the third point highway.py carries it on along the mapped route
     road = ROAD[2:]
     K.mat("asphalt")
-    for a, b in zip(road, road[1:]):
-        a, b = V(*a, 0), V(*b, 0)
-        d = unit(b - a)
-        n = V(-d[1], d[0], 0)
-        K.add(
-            [a - n * 6 - up * 0.1, b - n * 6 - up * 0.1, b + n * 6 - up * 0.1, a + n * 6 - up * 0.1],
-            [(0, 1, 2, 3)],
-        )
+    n = len(road)  # 10 m wide: aerial photos of 7 and 13 December 2026
+    K.add(
+        [(*p, -0.1) for p in offset(road, -5) + offset(road, 5)],
+        [(i, i + 1, i + 1 + n, i + n) for i in range(n - 1)],
+    )
     terrain(K, H)
 
     # silt fence, spoil berm, foam patch and north service lot (plan traced from f1/f150/f300)

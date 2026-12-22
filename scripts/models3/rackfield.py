@@ -23,8 +23,11 @@ from kit import Kit, V, unit
 PAD = 1.3  # top of the concrete pad
 Z_HIGH, Z_LOW = 6.3, 4.2  # discharge (south) deck and suction (north) deck
 Z_SUCTION, Z_DISCHARGE = 5.6, 7.1  # pipe centres
-NORTH, SOUTH = (107.43, 154.77), (109.74, 121.21)  # motor of the west-most unit of each pump row
-YAW = 13.86  # south row, storage tanks and racks all share this direction
+NORTH, SOUTH = (106.7, 150.8), (109.0, 117.7)  # motor of the west-most unit of each pump row
+YAW = 11.9  # south row, storage tanks and racks all share this direction
+# Parts given in site coordinates were measured with SOUTH at (109.74, 121.21) and YAW 13.86. The NOAA aerial,
+# fitted to the video on the Pad 2 farm, turns the whole pump farm by 2 degrees (+-0.4): K.frame(*PLAN).
+PLAN = (-4.82, 0.31, 0), -1.96
 
 
 def flange(K, p, q, r, n=14):
@@ -344,7 +347,7 @@ def exchangers(K):
     for x, y, _ in (path[1], path[3]):
         K.mat("black").beam((x, y, PAD), (x, y, hz - 0.35), 0.24)
     # heater tower: louvred frame, blue fans on both sides, three open stacks
-    K.frame((143.1, 150.8, 0), yaw)
+    K.frame((143.35, 146.1, 0), yaw + PLAN[1])
     K.mat("black")
     for x in (-1.2, 1.2):
         for y in (-1.7, 1.7):
@@ -369,7 +372,7 @@ def exchangers(K):
         )
         K.mat("steelD").tube((0, s * 4.1, 4), (0, s * 4.3, 4), 0.55, 12)
         K.mat("black").cbox((0, s * 3.0, PAD + 0.7), (1.6, 1.8, 1.4))
-    K.frame()
+    K.frame(*PLAN)
     exchanger_lines(K)
 
 
@@ -466,7 +469,7 @@ def exchanger_lines(K):
         flange(K, (x, y, z - 0.1), (x, y, z + 0.1), 0.3, 18)
         a, b = V(*path[0]), V(*path[1])
         flange(K, a, a + unit(b - a) * 0.2, 0.3, 18)
-    K.frame()
+    K.frame(*PLAN)
     # three small valve lines
     for path, c, kind in (
         ([(155.18, 160.64), (155.76, 159.78), (156.13, 157.53), (155.31, 157.4)], (155.95, 158.7), "red"),
@@ -984,6 +987,7 @@ def storage(K):
 def build():
     K = Kit("GRP_rackfield")
     np.random.default_rng(11)
+    K.frame(*PLAN)
     up = V(0, 0, 1)
     g = [(101.5, 107.5), (166, 121), (158, 180), (94, 167)]
     o = [(96, 101), (171, 115), (163, 186), (88, 173)]
@@ -991,8 +995,9 @@ def build():
         [(*p, 1.3) for p in g] + [(*p, -0.03) for p in o],
         [(0, 1, 2, 3)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)],
     )
-    pump_row(K, NORTH, 13.82, 9, 4.033, True)
+    pump_row(K, NORTH, YAW, 9, 4.033, True)
     pump_row(K, SOUTH, YAW, 8, 4.004, False)
+    K.frame(*PLAN)
     exchangers(K)
     booster_exchanger(K, SOUTH, YAW)
     K.frame((*SOUTH, 0), YAW)
@@ -1005,7 +1010,7 @@ def build():
     storage(K)
     K.mat("pad").box((128, -24.5, -1.5), (151.5, 40, 0.02))  # ground slab under the last tanks
     K.box((3, -24.6, 0), (62, -9, PAD - 0.01))  # the pad runs on flat to the blast wall (1230 s still)
-    K.frame()
+    K.frame(*PLAN)
     # blast wall, west return leg
     # straight on along the storage tanks: NOAA aerial and the 907 s overview
     W = [(110, 101.8), (111.6, 98.2), (114.2, 97.8), (142, 103.55), (262.5, 133.3)]
@@ -1059,8 +1064,8 @@ def build():
     tall_tank(K, 159.6, 117.2, 2.15, PAD, 22.2, True)
     tall_tank(K, 168.9, 178.5, 1.9, 0.35, 14.6, False)
     tall_tank(K, 183.6, 182.6, 2.15, 0.35, 11.0, False)
-    crate(K, (106.2, 140), (5.6, 2.3, 1.9), 1.3, "white", 10)
-    crate(K, (131, 145), (6.5, 2.4, 2.2), 1.3, "white", 12)
+    crate(K, (106.1, 136.6), (5.6, 2.3, 1.9), 1.3, "white", 8)
+    crate(K, (131.1, 140.7), (6.5, 2.4, 2.2), 1.3, "white", 10)
     for x, y, m, w in (
         (97.5, 174.5, "red", 1.8),
         (100, 175.4, "dark", 1.6),
@@ -1074,5 +1079,5 @@ def build():
         [K.tube((x + d, y - 0.85, 1.2), (x + d, y + 0.85, 1.2), 0.42, 12) for d in (-0.6, 0.6)]
     a, b = V(90.8, 179.5, 0), V(150, 190, 0)
     K.mat("concL").beam(a + up * 2.6, b + up * 2.6, 0.5, 5.6)
-    crate(K, (162, 186), (30, 7, 5), 0, "roof", 10, False)
+    crate(K, (163.4, 180.7), (30, 7, 5), 0, "roof", 8, False)
     return K.done()

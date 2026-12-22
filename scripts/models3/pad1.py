@@ -39,10 +39,10 @@ EDGE = [
     (487, 122, 4),
     (470, 160, 4),
     (464, 225, 4),
-    (456, 249, 2),
-    (420, 243.5, 2),
-    (260, 217.5, 2),
-    (239, 213.5, 2),
+    (456, 260.3, 2),  # along the road, see site_plan.py
+    (420, 252.7, 2),
+    (260, 219, 2),
+    (239, 214.6, 2),
     (239, 111, 2),  # joins the Pad 2 slab
     (182, 99.5, 2),
     (172, 86, 20),
@@ -90,8 +90,16 @@ LOTS = {
     ],
 }
 
+# All of Pad 1 moved in one piece (tower1.py too), except where the yard meets the road and the Pad 2 slab.
+# Its place beside the storage tanks of rackfield.py: the tower base in the public aerial of early 2026 and
+# the trench in aerial photos of 7 and 13 December 2026, both measured from the tanks. They differ by 4 m;
+# this is between them.
+MOVE = (-6.5, 3.0)
+EDGE[:19] = [(x + MOVE[0], y + MOVE[1], width) for x, y, width in EDGE[:19]]
+LOTS = {m: [[(x + MOVE[0], y + MOVE[1]) for x, y in p] for p in polys] for m, polys in LOTS.items()}
+
 # Trench frame: origin = south-west corner of the pit, x' across it to the east, y' along it to the north
-TRENCH = (339.0, 40.3)
+TRENCH = (332.5, 43.3)
 LENGTH, WIDTH = 91.5, 23.1  # between the sheet piles
 FOOT_S, FOOT_N = 29.7, 57.9  # where the south and north ramps reach the floor
 DEPTH = -9.0  # guess: same as the Pad 2 trench
@@ -117,7 +125,7 @@ def smooth(t):
 def height(x, y):
     """Yard surface: highest round the tower, level with the Pad 2 slab and the road at their edges."""
     west = smooth((x - 242) / 50)
-    road = smooth((214 + (x - 239) * 0.16 - y) / 30)
+    road = smooth((214.6 + (x - 239) * 0.2107 - y) / 30)
     south = 0.35 + 0.65 * smooth((y + 60) / 70)  # guess: the filled south half drains to the flat
     return -0.12 + (YARD + 0.12) * west * road * south
 
@@ -251,6 +259,7 @@ def trench(K):
 
 
 def walls(K):
+    K.frame((*MOVE, 0))
     # blast wall in front of the road entrance, and what is left of the old pad's kerb
     line = [(406, 176.5), (423.5, 180.5), (441, 165.5)]
     for a, b in zip(line, line[1:]):
@@ -265,6 +274,7 @@ def walls(K):
     kerb = [(282, 34), (299, 31), (322, 15)]
     for a, b in zip(kerb, kerb[1:]):
         K.mat("concL").beam((*a, height(*a) + 0.2), (*b, height(*b) + 0.2), 0.5, 0.7)
+    K.frame()
 
 
 def open_terrain():

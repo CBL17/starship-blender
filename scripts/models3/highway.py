@@ -1,6 +1,6 @@
 """Highway 4 (Boca Chica Boulevard) from the pad to the production site and 1.8 km beyond.
 
-Route: OpenStreetMap. Heights: public lidar. Pavement 12 m wide like the stretch traced from the video,
+Route: OpenStreetMap. Heights: public lidar. Pavement 12 m wide, 10 m where it meets the road at the pad,
 15 m with a turning lane along the production site (satellite). Lane widths and the gravel shoulders are
 estimates."""
 
@@ -21,9 +21,9 @@ BANK = 6.0
 
 
 def half_width(x, y):
-    """Half the pavement: wider along the production site, with 60 m tapers."""
+    """Half the pavement: narrower at the pad, wider along the production site, with tapers."""
     if x > -1700:
-        return 6.0
+        return 6.0 - min(max((x + 290) / 145, 0), 1)
     t = min((-1760 + 60 - y) / 60, (y + 2560 + 60) / 60)
     return 6.0 + 1.5 * min(max(t, 0), 1)
 
