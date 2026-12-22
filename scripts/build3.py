@@ -31,6 +31,7 @@ for m in a[1:] or [
     "gigabay",
     "megabays",
     "highway",
+    "village",
 ]:
     importlib.import_module(m).build()
 C = json.load(open(R + "/work/w3/cams.json"))
