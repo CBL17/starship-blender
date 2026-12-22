@@ -25,6 +25,8 @@ COL = {
     "stainless": (0.72, 0.74, 0.76),
     "steelD": (0.36, 0.37, 0.39),
     "white": (0.88, 0.88, 0.87),
+    "tankCream": (0.87, 0.82, 0.72),  # storage tanks with older paint; this and the next from aerials of 2026
+    "tankTan": (0.84, 0.70, 0.54),
     "black": (0.055, 0.058, 0.065),
     "dark": (0.13, 0.135, 0.15),
     "engine": (0.095, 0.098, 0.108),  # Raptor 3: satin dark coating of nozzle, chamber and pipes

@@ -745,9 +745,9 @@ def tank_skid(K):
         K.mat("steel").pipe([(x, -17.3, z), (x, -19.4, z)], 0.14, 10)
 
 
-def tall_tank(K, x, y, r, base, top, fitted):
+def tall_tank(K, x, y, r, base, top, fitted, paint="white"):
     """Upright white tank on a round skirt. top = shoulder. fitted: platform, ladder, fill pipe, manhole."""
-    K.mat("white").lathe(
+    K.mat(paint).lathe(
         (x, y, base),
         (x, y, top + r * 0.45),
         [(0, r)]
@@ -942,20 +942,21 @@ STORAGE = [68.55, 75.38, 82.08, 91.25, 97.78, 104.33, 111.03, 117.73, 125.48, 13
 
 
 def storage(K):
-    """Twelve white horizontal storage tanks, in the frame of the south pump row: 6.1 m wide, 48.9 m long.
+    """Twelve cream horizontal storage tanks, in the frame of the south pump row: 6.1 m wide, 48.9 m long.
 
     Edges and ends measured in the NOAA aerial; all twelve stand in the later overview (1vtpp_c4-l0, 907 s).
+    Paint: aerials of July and autumn 2026, next to the whiter tanks of storage.py.
     North ends, arms and drains: 1020 s and 1022 s stills. Saddles and height are a guess."""
     r, z = 3.05, 3.7
     for k, x in enumerate(STORAGE):
         n = 28.4 + 0.045 * k * (k > 2)  # north tips; the row steps slightly
         s = n - 48.9
-        K.mat("white").tank((x, n, z), (x, s, z), r, 0.5, 36)
+        K.mat("tankCream").tank((x, n, z), (x, s, z), r, 0.5, 36)
         for y in (17.5, -8.5):  # the two weld seams that show, each with a pair of lugs
             K.lathe((x, y - 0.04, z), (x, y + 0.04, z), [(0, r + 0.012), (1, r + 0.012)], 36, False)
             for e in (-1, 1):
                 K.mat("steelD").cbox((x + e * 1.9, y, z + 2.42), (0.3, 0.3, 0.2))
-            K.mat("white")
+            K.mat("tankCream")
         for a in (-50, -30, -10, 10, 30, 50):  # lifting lugs over the north head
             u, v = 2.5 * math.sin(math.radians(a)), 2.5 * math.cos(math.radians(a))
             K.cbox((x + u, n - 0.62, z + v), (0.12, 0.3, 0.26))

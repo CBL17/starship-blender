@@ -15,6 +15,7 @@ GROUPS = [
     "booster",
     "farm",
     "rackfield",
+    "storage",
     "leftside",
     "tower1",
     "apron",
