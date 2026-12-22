@@ -21,6 +21,7 @@ import math
 import numpy as np
 
 from kit import COL, Kit, V, unit
+from pad1 import height as ground
 
 PAD = 1.3  # top of the concrete pad
 Z_HIGH, Z_LOW = 6.3, 4.2  # discharge (south) deck and suction (north) deck
@@ -1557,6 +1558,19 @@ def storage(K):
     K.frame((*SOUTH, 0), YAW)
 
 
+def lane(K, us, vs):
+    """Concrete at the level of the road lane; it lies on the sloping ground sheet of pad1.py."""
+    c, s = math.cos(math.radians(YAW)), math.sin(math.radians(YAW))
+    points = [
+        (u, v, max(0.02, 0.06 + ground(SOUTH[0] + u * c - v * s, SOUTH[1] + u * s + v * c)))
+        for v in vs
+        for u in us
+    ]
+    n = len(us)
+    quads = [(i, i + 1, i + n + 1, i + n) for i in range(len(points) - n) if i % n < n - 1]
+    K.mat("pad").add(points, quads)
+
+
 def precast_wall(K, p, q, h):
     """Row of cast wall panels, thick at the foot, with bare steel strips over the joints.
 
@@ -1650,9 +1664,8 @@ def east_yard(K):
         -1.5,
         FLOOR,
     )
-    K.box((150, 36.5, -1.5), (289, 58.9, 0.02))  # lane level
-    # in the gap it rises a little to the south to stay above the terrain
-    K.prism([(161, 18.4), (185.2, 18.4), (185.2, 42.2), (161, 42.2)], -1.5, [0.07, 0.32, 0.11, 0.04])
+    lane(K, (150, 155, 161, 167, 173, 179, 185, 195, 289), (36.5, 40, 44, 47, 50, 53, 56, 58.9))
+    lane(K, (161, 167, 173, 179, 185.2), (18.4, 24, 30, 36.5))
     K.mat("concL").box((160.8, 18.3, -0.2), (185.4, 18.6, FLOOR + 0.08))  # holds the slab back in the gap
     K.box((160.8, 18.3, -0.2), (161.1, 36.6, FLOOR + 0.08))
     precast_wall(K, (174.9, 46.3), (212.5, 47.1), 2.9)
