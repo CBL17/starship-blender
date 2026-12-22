@@ -5,6 +5,9 @@ Sources, in order of trust:
 - RGV flyover "Production Ramping QUICK!!" (youtube.com/watch?v=Rt7zBN98VUQ):
   1230 s and 1243 s show 30 Nov 2026, 1250 s shows 7 Dec 2026
 - NOAA aerial, early 2026: plan position of the rows, vessels, valve skids, tall tanks and storage tanks
+- aerial photos of 7 and 13 December 2026, cameras solved from tanks and motors: finned towers, storage tanks,
+  east yard, racks along the tanks, shed, road wall
+- ground pictures of 5 November 2026: raised slab, heights along the road, shape of towers, racks and walls
 - RGV flyovers of 17, 18 and 25 Nov 2026 (wQ3-ZPiHuYA 1022 s, krYBoA7eAMc 777 s, 1vtpp_c4-l0 907 and 1020 s):
   storage tanks that still stand, their north ends, the rack along them
 The camera of the 1230 s still was solved together with the other two; repeated parts agree within about
@@ -17,7 +20,6 @@ import math
 
 import numpy as np
 
-from farm import crate
 from kit import COL, Kit, V, unit
 
 PAD = 1.3  # top of the concrete pad
@@ -25,6 +27,7 @@ Z_HIGH, Z_LOW = 6.3, 4.2  # discharge (south) deck and suction (north) deck
 Z_SUCTION, Z_DISCHARGE = 5.12, 7.1  # pipe centres
 NORTH, SOUTH = (107.43, 154.77), (109.74, 121.21)  # motor of the west-most unit of each pump row
 YAW = 13.86  # south row, storage tanks and racks all share this direction
+DRAWN = (109.74, 121.21), 13.86  # SOUTH and YAW when the parts given in site coordinates were measured
 COLOURS = {
     # paint of the storage tanks: sunlit sides in the aerial of 13 December 2026, against the white ones
     "ivory": (0.88, 0.83, 0.77),  # first three
@@ -33,6 +36,14 @@ COLOURS = {
     "fins": (0.44, 0.44, 0.41),  # weathered aluminium fins of the vaporisers
 }
 COL.update(COLOURS)
+
+
+def site(K, o=(0, 0), yaw=0.0):
+    """Frame for parts measured in site coordinates; it moves and turns along when SOUTH or YAW is changed."""
+    a = math.radians(YAW - DRAWN[1])
+    x, y = o[0] - DRAWN[0][0], o[1] - DRAWN[0][1]
+    c, s = math.cos(a), math.sin(a)
+    K.frame((SOUTH[0] + x * c - y * s, SOUTH[1] + x * s + y * c, 0), yaw + YAW - DRAWN[1])
 
 
 def flange(K, p, q, r, n=14):
@@ -461,7 +472,7 @@ def pump_row(K, o, yaw, n, pitch, big):
     for y, z, r in ((2.1, 2.2, 0.36), (3.4, 3.1, 0.3)):  # suction headers, blind ends seen at the west end
         K.pipe([(-1.3, y, z), (xe + 3, y, z)], r, 14)
         blind(K, (-1.35, y, z), (-1, 0, 0), r)
-    K.frame()
+    site(K)
 
 
 def vessel(K, a, b, r, z, legs=(0.22, 0.78), mat="steel", nozzles=4, rn=0.14):
@@ -555,7 +566,7 @@ def exchangers(K):
     for x, y, _ in (path[1], path[3]):
         K.mat("black").beam((x, y, PAD), (x, y, hz - 0.35), 0.24)
     # heater tower: louvred frame, blue fans on both sides, three open stacks
-    K.frame((143.1, 150.8, 0), yaw)
+    site(K, (143.1, 150.8), yaw)
     K.mat("black")
     for x in (-1.2, 1.2):
         for y in (-1.7, 1.7):
@@ -580,7 +591,7 @@ def exchangers(K):
         )
         K.mat("steelD").tube((0, s * 4.1, 4), (0, s * 4.3, 4), 0.55, 12)
         K.mat("black").cbox((0, s * 3.0, PAD + 0.7), (1.6, 1.8, 1.4))
-    K.frame()
+    site(K)
     exchanger_lines(K)
 
 
@@ -677,7 +688,7 @@ def exchanger_lines(K):
         flange(K, (x, y, z - 0.1), (x, y, z + 0.1), 0.3, 18)
         a, b = V(*path[0]), V(*path[1])
         flange(K, a, a + unit(b - a) * 0.2, 0.3, 18)
-    K.frame()
+    site(K)
     # three small valve lines
     for path, c, kind in (
         ([(155.18, 160.64), (155.76, 159.78), (156.13, 157.53), (155.31, 157.4)], (155.95, 158.7), "red"),
@@ -775,7 +786,7 @@ def booster_exchanger(K, o, yaw):
         K.beam((38.6, y, PAD), (38.6, y, 4.2), 0.2)
     # small two-valve skid north of the shell
     valve_pair(K, (43.6, 9.6))
-    K.frame()
+    site(K)
 
 
 def valve_pair(K, o):
@@ -1134,11 +1145,11 @@ def vaporisers(K):
 
 
 def shed(K):
-    """Long shed along the road wall with its stair, fan box and three canopies.
+    """Long shed along the road wall with its stair and fan box.
 
     Plan and slope of the roof (higher on the road side): aerial of 13 December 2026 and the early 2026 public
     aerial together; door sill: ground picture of
-    5 November 2026, to about 0.4 m. The canopies' height is a guess."""
+    5 November 2026, to about 0.4 m."""
     x0, x1, s, n, zs, zn = 56.6, 85.8, 52.5, 60.6, 4.6, 6.4
     K.mat("dark").add(
         [
@@ -1170,17 +1181,6 @@ def shed(K):
     K.mat("alu").box((x1 + 0.05, 57.5, 1.4), (x1 + 1.5, 60.0, 2.3))
     for y in (58.2, 59.3):
         K.mat("dark").tube((x1 + 0.8, y, 2.3), (x1 + 0.8, y, 2.36), 0.42, 20)
-    # three canopies on posts and a cabinet
-    for x, y in ((95.0, 54.6), (95.1, 58.1), (91.2, 57.3)):
-        K.mat("roof").box((x, y, 2.5), (x + 3.2, y + 2.9, 2.6))
-        for k in range(11):
-            K.box((x + 0.3 * k, y, 2.6), (x + 0.3 * k + 0.06, y + 2.9, 2.64))
-        K.mat("black")
-        for q in ((x + 0.1, y + 0.1), (x + 3.1, y + 0.1), (x + 0.1, y + 2.8), (x + 3.1, y + 2.8)):
-            K.beam((*q, 0), (*q, 2.5), 0.1)
-        for v in (y + 0.1, y + 2.8):
-            K.beam((x, v, 2.42), (x + 3.2, v, 2.42), 0.1)
-    K.mat("grey").box((91.0, 54.4, 0.1), (92.5, 55.9, 1.9))
 
 
 def road_wall(K):
@@ -1279,10 +1279,10 @@ def racks(K):
     Wall rack and header rack: legs, width and pipes measured in the 1230 s still. North rack and spine: from
     the still and the NOAA aerial, pipes from the 1020 s still; small lines and trays on them are a guess."""
     lv = (4.4, 6.65)
-    # along the blast wall; the two outer bare pipes supply the valve skids
+    # along the blast wall; the two thick pipes supply the valve skids (black: 13 December 2026 aerial)
     wall = [
-        (-1.0, 7.1, 0.42, "bare", 3.0, 49.5),
-        (0.1, 7.1, 0.42, "bare", 15.4, 49.5),
+        (-1.0, 7.1, 0.42, "cold", 3.0, 49.5),
+        (0.1, 7.1, 0.42, "cold", 15.4, 49.5),
         (0.3, 4.75, 0.22, "bare", 3.2, 49.5),
         (1.1, 5.8, 0.27, "cold", 1.4, 49.5),
         (-0.6, 4.75, 0.27, "cold", 1.4, 49.5),
@@ -1439,6 +1439,10 @@ def long_tank(K, x, n, colour="white", rings=False, south=None):
     on the slab the tank stands on."""
     r, z, s = 3.05, AXIS - FLOOR, n - 48.9 if south is None else south  # the frame lies on the slab
     K.mat(colour).tank((x, n, z), (x, s, z), r, 0.45, 40)
+    for i in range(6):  # round caps in an arc on the north head: ground pictures of 5 November 2026
+        a = math.radians(-34 + 13.6 * i)
+        q = V(x + 2.05 * math.sin(a), n - 1.37 * (1 - math.sqrt(1 - (2.05 / r) ** 2)), z + 2.05 * math.cos(a))
+        K.tube(q - V(0, 0.15, 0), q + V(0, 0.12, 0), 0.18, 16)
     for y in (n - 10.9, n - 37.5):
         K.mat(colour).lathe((x, y - 0.04, z), (x, y + 0.04, z), [(0, r + 0.012), (1, r + 0.012)], 40, False)
         for e in (-1, 1):
@@ -1662,12 +1666,42 @@ def east_yard(K):
         K.mat("yellow").tube((x, y, 0), (x, y, 1.1), 0.1, 14)
 
 
+def tube_skid(K, x0, x1, y):
+    """Rack of twelve long gas tubes in a white frame, on the pad between the west ends of the pump rows.
+
+    Seen in the target video; place, length and width: aerial of 13 December 2026, solved from sixteen motors,
+    to about 0.3 m. Height from both, 1.6 to 1.8 m; the number of layers and the end frame are a guess. A
+    second one further east is hidden in the video and not there on 7 December, so it is left out."""
+    z, w = PAD, 1.2
+    body = [(0, 0.05), (0.01, 0.17), (0.03, 0.245), (0.97, 0.245), (1, 0.1)]
+    K.mat("white")
+    for i in range(4):
+        for k in range(3):
+            c = (y + (i - 1.5) * 0.57, z + 0.42 + 0.5 * k)
+            K.lathe((x0 + 0.12, *c), (x1 - 0.75, *c), body, 16)
+            K.tube((x1 - 0.75, *c), (x1 - 0.5, *c), 0.05, 10)
+    for x in (x0, x0 + 3.7, x0 + 7.4, x1 - 0.8, x1):
+        for e in (-w, w):
+            K.beam((x, y + e, z), (x, y + e, z + 1.72), 0.09)
+        for h in (0.1, 1.68):
+            K.beam((x, y - w, z + h), (x, y + w, z + h), 0.09, 0.12)
+    for e in (-w, w):
+        for h in (0.1, 1.68):
+            K.beam((x0, y + e, z + h), (x1, y + e, z + h), 0.09, 0.14)
+        K.beam((x1, y - e, z + 0.15), (x1, y + e, z + 1.6), 0.07)
+    K.mat("steel").tube((x1 - 0.48, y - 1.0, z + 0.95), (x1 - 0.48, y + 1.0, z + 0.95), 0.04, 10)
+    for i in range(4):
+        q = y + (i - 1.5) * 0.57
+        K.tube((x1 - 0.48, q, z + 0.4), (x1 - 0.48, q, z + 1.45), 0.03, 10)
+
+
 def build():
     K = Kit("GRP_rackfield")
     np.random.default_rng(11)
     up = V(0, 0, 1)
     g = [(101.5, 107.5), (166, 121), (158, 180), (94, 167)]
     o = [(96, 101), (171, 115), (163, 186), (88, 173)]
+    site(K)
     K.mat("pad").add(
         [(*p, 1.3) for p in g] + [(*p, -0.03) for p in o],
         [(0, 1, 2, 3)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)],
@@ -1680,7 +1714,7 @@ def build():
     valve_train(K, 14.7, 0.2, -23.1)
     valve_train(K, 28.1, 19.2, -22.0)
     tank_skid(K)
-    K.frame()
+    site(K)
     K.frame((*SOUTH, 0), YAW)
     racks(K)
     vaporisers(K)
@@ -1695,7 +1729,7 @@ def build():
     K.box((10.7, 45, -1.5), (98.9, 61.8, FLOOR - 0.005))
     K.prism([(4.7, 45), (10.7, 45), (10.7, 61.8), (4.7, 61.8)], -1.5, [-0.03, 1.29, 1.29, -0.03])
     K.box((3, -24.6, 0), (62, -9, PAD - 0.01))  # the pad runs on flat to the blast wall (1230 s still)
-    K.frame()
+    site(K)
     # blast wall, west return leg
     # straight on along the storage tanks: NOAA aerial and the 907 s overview
     W = [(110, 101.8), (111.6, 98.2), (114.2, 97.8), (142, 103.55), (262.5, 133.3)]
@@ -1723,9 +1757,9 @@ def build():
         K.mat("conc")
     # Tall tanks. South pair: skirt seen directly in the 1230 s still and the whole tank in the NOAA aerial,
     # 1.5 m apart; the mean is used. Height from the lean in the aerial, checked with the shadow length.
-    # Cream in every picture of 2026.
-    tall_tank(K, 154.1, 115.7, 2.15, PAD, 21.9, True, "beige")
-    tall_tank(K, 159.6, 117.2, 2.15, PAD, 22.2, True, "beige")
-    crate(K, (106.2, 140), (5.6, 2.3, 1.9), 1.3, "white", 10)
-    crate(K, (131, 145), (6.5, 2.4, 2.2), 1.3, "white", 12)
+    # White in the aerial of 13 December 2026.
+    tall_tank(K, 154.1, 115.7, 2.15, PAD, 21.9, True)
+    tall_tank(K, 159.6, 117.2, 2.15, PAD, 22.2, True)
+    K.frame((*SOUTH, 0), YAW)
+    tube_skid(K, -2.85, 9.05, 15.8)
     return K.done()

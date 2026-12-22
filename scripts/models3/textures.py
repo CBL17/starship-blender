@@ -75,8 +75,8 @@ def seamed_roof(shape, base, seed):
     return grey(base, a * (1 - 0.10 * lines(h, 2, 2))[:, None]) * (1 - dirt) + tint * dirt
 
 
-def membrane(shape, base, seed):
-    """White roof sheets: welded seams, brown dirt that collects in patches"""
+def membrane(shape, base, seed, amount=0.42, rust=0.30):
+    """White roof sheets: welded seams, brown dirt that collects in patches, rusty run-off"""
     h, w = shape
     a = (
         1
@@ -84,8 +84,18 @@ def membrane(shape, base, seed):
         + 0.025 * noise(shape, (4, 4), seed)
         + 0.03 * noise(shape, (90, 6), seed + 1)
     )
-    dirt, tint = stains(shape, base, seed + 2, 0.33, (0.78, 0.70, 0.58))
-    return grey(base, a * (1 - 0.05 * lines(h, 3, 1.5))[:, None]) * (1 - dirt) + tint * dirt
+    dirt, tint = stains(shape, base, seed + 2, amount, (0.78, 0.70, 0.58))
+    roof = grey(base, a * (1 - 0.05 * lines(h, 3, 1.5))[:, None]) * (1 - dirt) + tint * dirt
+    run = np.clip(noise(shape, (70, 2.5), seed + 6) + noise(shape, (90, 90), seed + 7) - 0.75, 0, 1)
+    run = run[..., None] * rust
+    return roof * (1 - run) + np.asarray(base) * (0.72, 0.50, 0.34) * run
+
+
+def yard(shape, base, seed):
+    """Slabs of the build lot: oil, tyre marks and a few dark damp patches"""
+    b = slabs(shape, base, seed, 8, 0.06, 0.45)
+    damp = np.clip((noise(shape, (28, 34), seed + 8) - 0.55) * 2.6, 0, 1)[..., None]
+    return b * (1 - 0.24 * damp)
 
 
 def slabs(shape, base, seed, across=8, patchy=0.05, dirt=0.35):
@@ -183,6 +193,11 @@ TEXTURES = {
     "bayRoof": (seamed_roof, (), (20, 20), 0, (512, 512), 0.5, 0.0),
     "roofG": (seamed_roof, (), (24, 24), 0, (512, 512), 0.5, 0.0),
     "roofW": (membrane, (), (42, 42), 0, (1024, 1024), 0.8, 0.0),
+    "roofWorn": (membrane, (0.65, 0.35), (42, 42), 0, (1024, 1024), 0.85, 0.0),
+    "yard": (yard, (), (64, 64), 0, (1024, 1024), 0.9, 0.0),
+    "yardSoil": (grit, (), (16, 16), 0, (512, 512), 0.95, 0.0),
+    "patio": (slabs, (16, 0.05, 0.1), (16, 16), 0, (512, 512), 0.9, 0.0),
+    "scrubLot": (growth, ((1.25, 1.08, 0.95),), (36, 36), 0, (512, 512), 0.95, 0.0),
     "deck": (patched_deck, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),
     "garageRoof": (slabs, (6, 0.03, 0.25), (36, 36), 0, (768, 768), 0.9, 0.0),
     "paving": (slabs, (), (48, 48), 0, (1024, 1024), 0.9, 0.0),

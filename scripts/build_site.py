@@ -25,12 +25,14 @@ GROUPS = [
     "asu",
     "production",
     "buildyard",
+    "buildlot",
     "starfactory",
     "gigabay",
     "megabays",
     "highway",
     "village",
     "frontage",
+    "shore",
 ]
 sys.argv = ["build3.py", "--", "work/scene_w3.blend"]
 runpy.run_path("scripts/build3.py", run_name="__main__")
