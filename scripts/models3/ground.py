@@ -11,6 +11,7 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 from kit import Kit, V, unit
+from mount import PIT, YAW
 from production_plan import offset
 from site_plan import FENCE, KERBED, LOT, PAD, ROAD
 
@@ -123,8 +124,9 @@ def build():
     K = Kit("GRP_site")
     up = V(0, 0, 1)
     # slab with the flame-trench cut-out (built as strips round the hole)
-    c, s = math.cos(math.radians(-7.5)), math.sin(math.radians(-7.5))
-    H = [(c * x - s * y, s * x + c * y) for x, y in ((-42.3, -7.6), (38.6, -7.6), (38.6, 6.6), (-42.3, 6.6))]
+    c, s = math.cos(math.radians(YAW)), math.sin(math.radians(YAW))
+    a, b = PIT
+    H = [(c * x - s * y, s * x + c * y) for x, y in ((-a, -b), (a, -b), (a, b), (-a, b))]
     vs, _, fs, *_r = delaunay_2d_cdt(
         [Vector(p) for p in PAD + H],
         [],

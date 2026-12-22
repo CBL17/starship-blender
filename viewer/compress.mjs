@@ -1,5 +1,6 @@
 // Shrink a .glb for the web and split it in PARTS: node viewer/compress.mjs viewer/w3.glb writes w3_pad.glb and so on, then removes w3.glb
 // Positions become 16-bit, normals 8-bit, then everything is packed with meshopt. No vertex or triangle is removed.
+import { spawnSync } from "node:child_process";
 import { statSync, unlinkSync } from "node:fs";
 import { NodeIO, PropertyType } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
@@ -15,7 +16,7 @@ const WIDE_STEP = [1 / 256, 1 / 2048, 1 / 256];
 // The viewer loads the parts in this order, so the opening view comes first. "rest" gets every model that is not listed.
 const PARTS = {
   pad: ["tower", "mount", "booster", "site", "apron", "leftside"],
-  farm: ["farm", "rackfield", "tower1", "pad1", "asu"],
+  farm: ["farm", "rackfield", "farm1", "tower1", "pad1", "asu"],
   rest: null,
 };
 const listed = Object.values(PARTS).flatMap(names => names ?? []);
@@ -95,12 +96,19 @@ async function writePart(out, names) {
   return { size: statSync(out).size, worst, vertices };
 }
 
-const before = statSync(file).size;
-for (const [part, names] of Object.entries(PARTS)) {
+// Each part gets a process of its own: three in one process run into the memory limit of scripts/slot.sh
+const part = process.argv[3];
+if (part) {
   const out = file.replace(".glb", `_${part}.glb`);
-  const { size, worst, vertices } = await writePart(out, names);
+  const { size, worst, vertices } = await writePart(out, PARTS[part]);
   if (!vertices) throw new Error(`${out} is empty`);
   console.log(`COMPRESSED ${out} ${(size / 1e6).toFixed(1)} MB, ${vertices} vertices moved at most ${(worst * 1000).toFixed(1)} mm`);
+} else {
+  const before = statSync(file).size;
+  for (const name of Object.keys(PARTS)) {
+    const { status, signal } = spawnSync(process.execPath, [process.argv[1], file, name], { stdio: "inherit" });
+    if (status !== 0) throw new Error(`compressing part "${name}" failed (${signal ?? status})`);
+  }
+  unlinkSync(file);
+  console.log(`was ${(before / 1e6).toFixed(1)} MB`);
 }
-unlinkSync(file);
-console.log(`was ${(before / 1e6).toFixed(1)} MB`);

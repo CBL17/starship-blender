@@ -38,7 +38,7 @@ built scene only when the hash of the whole commit matches. It proves what chang
 
 ## Scene
 - Frame: metres, z up, origin = launch-ring axis on the ground, x right, y away from the drone. True north is not +y.
-- Models: `scripts/models3/{tower,mount,booster,farm,rackfield,leftside,tower1,apron,ground,pad1,asu,production,buildyard,buildlot,starfactory,gigabay,megabays,highway,village,frontage,shore,hopper}.py`. Each has `build()` and makes one `GRP_*` empty
+- Models: `scripts/models3/{tower,mount,booster,farm,rackfield,farm1,leftside,tower1,apron,ground,pad1,asu,production,buildyard,buildlot,starfactory,gigabay,megabays,highway,village,frontage,shore,hopper}.py`. Each has `build()` and makes one `GRP_*` empty
   (`ground.py` makes `GRP_site`). `raptor.py` is one engine; `booster.py` places 33 copies that share its meshes. They use the helpers in `kit.py` (`box`, `beam`, `tube`, `lathe`, `tank`, `pipe`, `truss`, `rack`, `rail`, `stair`...).
 - Village plan: `village.py` draws `work/sat/village.json`, which `make_village.py` makes from OpenStreetMap, lidar and imagery.
 - Build lot: `buildlot.py` holds the streets, plots, paint and equipment in the lot's own grid (`site(e, n)` in `production_plan.py`);

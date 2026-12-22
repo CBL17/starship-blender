@@ -8,10 +8,12 @@ import math
 
 import numpy as np
 
-from farm import car, crate
-from kit import Kit, V, unit
+from farm import car
+from kit import COL, Kit, V, unit
 
 UP = V(0, 0, 1)
+
+COL["bayL"] = (0.62, 0.57, 0.49)  # faded paint of the open containers
 
 
 def polar(c, deg, r, z):
@@ -183,6 +185,36 @@ def lift_station(K):
     K.frame()
 
 
+def open_container(K, x, y, yaw):
+    """20 ft container without roof and doors: ribbed side walls, corner posts with castings, rails, header
+    bars and floor. x, y = its south-west corner. Seen in the aerials of 7 and 13 December 2026; the depth of
+    the ribs is a guess."""
+    K.frame((x, y, 0), yaw)
+    length, w, h = 6.06, 2.44, 2.75
+    for v, s in ((0.0, 1), (w, -1)):
+        K.mat("bayL")
+        n = 21
+        for i in range(n):  # trapezoidal ribs: plates that alternate between two planes, joined by slants
+            u0, u1 = 0.1 + (length - 0.2) * i / n, 0.1 + (length - 0.2) * (i + 1) / n
+            deep = 0.05 if i % 2 else 0.0
+            K.box((u0, v + s * deep - 0.012, 0.16), (u1, v + s * deep + 0.012, h - 0.1))
+            if i:
+                K.box((u0 - 0.012, min(v, v + s * 0.05), 0.16), (u0 + 0.012, max(v, v + s * 0.05), h - 0.1))
+        K.beam((0, v + 0.03 * s, 0.09), (length, v + 0.03 * s, 0.09), 0.08, 0.16)
+        K.beam((0, v + 0.03 * s, h - 0.05), (length, v + 0.03 * s, h - 0.05), 0.08, 0.1)
+        for u in (0.08, length - 0.08):
+            K.beam((u, v + 0.06 * s, 0), (u, v + 0.06 * s, h), 0.15, 0.13)
+            K.mat("steelD")
+            for z in (0.06, h - 0.04):
+                K.cbox((u, v + 0.06 * s, z), (0.18, 0.17, 0.12))
+            K.mat("bayL")
+    for u in (0.08, length - 0.08):
+        K.beam((u, 0.1, h - 0.05), (u, w - 0.1, h - 0.05), 0.1)
+        K.beam((u, 0.1, 0.08), (u, w - 0.1, 0.08), 0.12, 0.14)
+    K.mat("steelD").box((0.1, 0.05, 0.1), (length - 0.1, w - 0.05, 0.14))
+    K.frame()
+
+
 def build():
     K = Kit("GRP_leftside")
     # concrete wall along the highway, painted black, with a return wing that ramps down at the gate
@@ -221,24 +253,17 @@ def build():
     service_structure(K, (-73.3, 120.0), -57)
     building_and_wash_bay(K)
     lift_station(K)
-    # two open-top containers with corner posts
     for x, y in ((-44.1, 140.9), (-37.75, 143.6)):
-        d, n = polar((0, 0), 21, 1, 0), polar((0, 0), 111, 1, 0)
-        p = V(x, y, 0) + d * 3.03 + n * 1.22
-        crate(K, p, (6.06, 2.44, 2.55), 0, "tan", 21)
-        K.mat("concL")
-        for i in (-1, 1):
-            for j in (-1, 1):
-                q = p + d * 2.95 * i + n * 1.14 * j
-                K.beam(q, q + UP * 2.85, 0.2)
-    # steel-framed cover in the paving
-    q = [V(-40.1, 78.3, 0), V(-29.9, 76.6, 0), V(-30.8, 69.8, 0), V(-41.7, 71.4, 0)]
-    K.mat("concD").prism([p[:2] for p in q[::-1]], -0.02, 0.04)
+        open_container(K, x, y, 21)
+    # steel-framed cover in the paving beside the pipe hall, on the raised ground of farm.py
+    z = 2.1
+    q = [V(-42.0, 69.35, z), V(-30.6, 67.2, z), V(-32.25, 60.1, z), V(-43.65, 62.25, z)]
+    K.mat("conc").prism([p[:2] for p in q[::-1]], z - 0.05, z + 0.04)
     K.mat("steelD")
     for a, b in zip(q, q[1:] + q[:1]):
-        K.beam(a, b, 0.3, 0.08)
+        K.beam(a, b, 0.3, 0.1)
     for t in (0.33, 0.67):
-        K.beam(q[0] * (1 - t) + q[1] * t, q[3] * (1 - t) + q[2] * t, 0.15, 0.07)
+        K.beam(q[0] * (1 - t) + q[1] * t, q[3] * (1 - t) + q[2] * t, 0.15, 0.09)
     north_yard(K)
     return K.done()
 
