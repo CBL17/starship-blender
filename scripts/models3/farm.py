@@ -331,7 +331,7 @@ def horizontal_tank(K, cap, tee, south, north, stubs, saddles, clamps):
         K.mat("pipeB")
         K.lathe(c + top - d * 0.45, c + top + d * 0.45, [(0, r + 0.03), (1, r + 0.03)], 14)  # reinforced tee
         if t > 2:  # weathered wrap over the field joint beside it
-            K.mat("steelD").tube(c + top + d * 0.75, c + top + d * 1.45, r + 0.01, 16)
+            K.mat("asphalt").tube(c + top + d * 0.75, c + top + d * 1.45, r + 0.01, 16)
             K.mat("pipeB")
         K.lathe(  # the branch narrows from the header to the tank nozzle
             c + UP * (crown + 0.05),
@@ -465,9 +465,9 @@ def sumps(K):
     on the ground between them. Points on the ground of the 25 November oblique; the parts hidden by the
     tanks and white pipes are extrapolated."""
     g = GRADE
-    K.mat("grey").prism([(30.0, 89.0), (30.9, 84.2), (39.3, 86.2), (38.6, 90.95)], g - 0.05, g + 0.03)
+    K.mat("concD").prism([(30.0, 89.0), (30.9, 84.2), (39.3, 86.2), (38.6, 90.95)], g - 0.05, g + 0.03)
     for (x0, y0), (x1, y1), w in (((33.4, 89.65), (34.2, 85.15), 1.0), ((36.75, 90.4), (37.6, 85.95), 0.9)):
-        K.mat("concD").slab(  # stained strips
+        K.mat("asphalt").slab(  # stained strips
             [
                 (x, y, g + 0.035)
                 for x, y in ((x0, y0), (x1, y1), (x1 + w, y1 + 0.24 * w), (x0 + w, y0 + 0.2 * w))
@@ -499,11 +499,11 @@ def sumps(K):
         K.mat("pipeB").pipe(
             [(31.2, y - 1.6, g + 0.16), (35.1, y - 0.72, g + 0.16), (x, y, g + 0.16)], 0.045, 6
         )
-    for x, y, top in ((38.0, 84.1, 4.25), (38.35, 84.3, 4.25)):
+    for x, y, top in ((37.9, 83.7, 4.0), (38.25, 83.8, 4.0)):
         K.pipe(
-            [(x - 0.1, y - 1.6, g + 0.16), (x, y, g + 0.16), (x, y, top), (x - 0.12, y + 0.5, top)], 0.055, 6
+            [(x - 0.1, y - 1.6, g + 0.16), (x, y, g + 0.16), (x, y, top), (x - 0.12, y + 0.75, top)], 0.055, 6
         )
-    K.mat("black").beam((37.95, 84.1, 2.2), (38.4, 84.32, 2.2), 0.06)
+    K.mat("black").beam((37.85, 83.7, 2.2), (38.3, 83.82, 2.2), 0.06)
     for q in (  # ribbed aluminium ramps over the hoses
         ((35.15, 85.02), (35.83, 85.08), (36.09, 84.18), (35.43, 84.14)),
         ((35.51, 83.93), (36.14, 84.04), (36.3, 83.33), (35.55, 83.2)),
