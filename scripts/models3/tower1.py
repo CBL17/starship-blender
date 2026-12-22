@@ -1,7 +1,7 @@
 """Pad 1 tower as it stood under construction in October 2026.
 Its launch mount is unfinished and not modelled.
 
-Local frame: origin = middle of the south face, x' along that face, y' into the tower, turned -8 deg.
+Local frame: origin = middle of the south face, x' along that face, y' into the tower, turned -12 deg.
 The catch arms face the +x'/+y' corner, where the old launch mount stood.
 Measured from photos: see the pull request that added this file. Marked "guess" below = not measured."""
 
@@ -9,7 +9,7 @@ import numpy as np
 
 from kit import Kit, V, unit
 
-ORIGIN, YAW = (330.8, 63.2, -1.4), -8.0  # the terrain is at -1.4 m here
+ORIGIN, YAW = (330.9, 63.1, 0.3), -12.0  # on the yard of pad1.py, parallel to its trench
 W, D, CW = 6.4, 12.4, 2.0  # half width, depth, column size: same section as the Pad 2 tower
 BASE, PITCH, BAYS = 11.2, 5.58, 23  # top of the concrete, height of one bracing bay, number of bays
 TOP = BASE + PITCH * BAYS

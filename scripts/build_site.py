@@ -8,7 +8,7 @@ import sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(R)
-GROUPS = ["tower", "mount", "booster", "farm", "rackfield", "leftside", "tower1", "site"]
+GROUPS = ["tower", "mount", "booster", "farm", "rackfield", "leftside", "tower1", "site", "pad1"]
 sys.argv = ["build3.py", "--", "work/scene_w3.blend"]
 runpy.run_path("scripts/build3.py", run_name="__main__")
 import bpy  # noqa: E402 - build3 must run first: it resets Blender
