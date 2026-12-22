@@ -9,6 +9,7 @@ import bpy
 import numpy as np
 
 import materials
+import textures
 
 COL = {
     "sand": (0.55, 0.47, 0.37),
@@ -360,6 +361,7 @@ class Kit:
             bm.free()
             me.attributes.new(materials.TONE, "FLOAT", "POINT").data.foreach_set("value", tone)
             me.materials.append(materials.build(m, COL))
+            textures.apply(me, me.materials[0], COL[m])
             me.shade_smooth()
             me.set_sharp_from_angle(angle=math.radians(35))
             o = bpy.data.objects.new(me.name, me)
