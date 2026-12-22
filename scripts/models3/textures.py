@@ -14,6 +14,8 @@ import numpy as np
 import materials
 
 GRID = math.radians(70.6)  # direction of the production site's buildings
+STREET = math.radians(17.0)  # direction of San Martin Boulevard: its concrete joints follow the kerbs
+ON_STREET = ("frRoad", "frWalk")
 
 
 def noise(shape, size, seed):
@@ -194,6 +196,10 @@ TEXTURES = {
     "brick": (courses, (8,), (6, 3.45), G + 0.6, (512, 512), 0.9, 0.0),
     "tile": (courses, (14, 20), (6, 6), 0, (512, 512), 0.85, 0.0),
     "darkRoof": (courses, (14, 20), (6, 6), 0, (512, 512), 0.85, 0.0),
+    "frRoad": (slabs, (8, 0.03, 0.22), (36, 36), 0, (1024, 1024), 0.9, 0.0),
+    "frWalk": (slabs, (8, 0.04, 0.12), (12, 12), 0, (512, 512), 0.9, 0.0),
+    "frLawn": (growth, ((1.05, 1.02, 0.95),), (24, 24), 0, (512, 512), 0.95, 0.0),
+    "frVerge": (growth, ((1.30, 1.08, 0.88),), (48, 48), 0, (1024, 1024), 0.95, 0.0),
     "road": (asphalt, (), (18, 18), 0, (512, 512), 0.9, 0.0),
 }
 for _i in range(1, 8):  # the steps between the pad's asphalt and the paler road
@@ -211,16 +217,16 @@ def image(name, colour):
     return im
 
 
-def coordinates(me, size, z0):
+def coordinates(me, size, z0, grid=GRID):
     n = np.empty(len(me.polygons) * 3)
     me.polygons.foreach_get("normal", n)
     n = n.reshape(-1, 3)
     level = np.abs(n[:, 2]) > 0.97
     u = np.c_[-n[:, 1], n[:, 0], n[:, 0] * 0]  # along the wall
-    u[level] = (math.cos(GRID), math.sin(GRID), 0)
+    u[level] = (math.cos(grid), math.sin(grid), 0)
     u /= np.linalg.norm(u, axis=1)[:, None]
     v = np.cross(n, u)
-    v[level] = (-math.sin(GRID), math.cos(GRID), 0)
+    v[level] = (-math.sin(grid), math.cos(grid), 0)
     counts = np.empty(len(me.polygons), "i")
     me.polygons.foreach_get("loop_total", counts)
     face = np.repeat(np.arange(len(counts)), counts)
@@ -239,7 +245,7 @@ def apply(me, material, colour):
     spec = TEXTURES.get(material.name)
     if not spec or not len(me.polygons):
         return
-    coordinates(me, spec[2], spec[3])
+    coordinates(me, spec[2], spec[3], STREET if material.name in ON_STREET else GRID)
     tree = material.node_tree
     if tree.nodes.get("Texture"):
         return
