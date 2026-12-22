@@ -469,7 +469,7 @@ def exchanger_lines(K):
         flange(K, (x, y, z - 0.1), (x, y, z + 0.1), 0.3, 18)
         a, b = V(*path[0]), V(*path[1])
         flange(K, a, a + unit(b - a) * 0.2, 0.3, 18)
-    K.frame()
+    K.frame(*PLAN)
     # three small valve lines
     for path, c, kind in (
         ([(155.18, 160.64), (155.76, 159.78), (156.13, 157.53), (155.31, 157.4)], (155.95, 158.7), "red"),
