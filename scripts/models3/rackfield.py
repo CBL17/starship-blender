@@ -26,6 +26,10 @@ import math
 
 import numpy as np
 
+import parts
+import pumpparts
+import steelwork
+import tankparts
 from kit import COL, Kit, V, unit
 from pad1 import height as ground
 
@@ -38,68 +42,153 @@ YAW = 11.9  # south row, storage tanks and racks all share this direction
 # fitted to the video on the Pad 2 farm, turns the whole pump farm by 2 degrees (+-0.4): K.frame(*PLAN).
 PLAN = (-4.82, 0.31, 0), -1.96
 COLOURS = {
-    "tankseam": (0.74, 0.74, 0.73),  # thin weld lines in white paint
     # paint of the storage tanks: sunlit sides in the aerial of 13 December 2026, against the white ones
     "ivory": (0.88, 0.83, 0.77),  # first three
-    "beige": (0.86, 0.79, 0.70),  # next five, and the banded pair
-    "linen": (0.83, 0.74, 0.63),  # next four
-    "fins": (0.44, 0.44, 0.41),  # weathered aluminium fins of the vaporisers
     # northern exchanger group, late 2026 aerial photo: sunlit cladding and heater panels against the pad
     "cladding": (0.62, 0.59, 0.54),
     "buffpanel": (0.52, 0.45, 0.37),
     "shelltan": (0.57, 0.51, 0.44),  # brown exchanger shells
-    "bareline": (0.44, 0.41, 0.37),  # dull stainless of the pump stands and the lines beside them
-    "flangegrey": (0.53, 0.53, 0.52),
     "shedgrey": (0.45, 0.44, 0.43),
     "unitgrey": (0.56, 0.56, 0.55),
-    "weathered": (0.62, 0.58, 0.53),  # bare stainless headers, paler than "taupe"
+    "foamedge": (0.60, 0.40, 0.12),  # yellow foam at the cut ends of pipe insulation
 }
 COL.update(COLOURS)
+BENTS = []  # (middle on the ground, direction of the rack, half width, tops of the beams) of every rack bent
 
 
-def flange(K, p, q, r, n=14):
+def look_of(K):
+    """Name of the material in use."""
+    return next(k for k, v in K.d.items() if v is K.cur)
+
+
+def upright(d):
+    """Up, or for a pipe that stands upright any level direction."""
+    return (0, 0, 1) if abs(unit(V(*d))[2]) < 0.9 else (1, 0, 0)
+
+
+def clear(a, d, gap):
+    """Bare joint of a pipe from a along d, moved aside where it would lie on a cross beam of a rack."""
+    for c, along, half, _ in BENTS:
+        go = float(d @ along)
+        if abs(go) > 0.8:
+            t = float((c - a) @ along) / go
+            if np.linalg.norm((a + d * t - c)[:2]) < half and gap[0] - 0.3 < t < gap[1] + 0.3:
+                return t + 0.45, t + 0.73
+    return gap
+
+
+def straight(K, pts, cuts, r, pitch, first, open_at=(), m="jacket"):
+    """Jackets on the straight legs of a pipe. cuts = length taken by the elbow at a corner; a joint stays
+    bare every `pitch`, and round every (point, half length) of open_at."""
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        a, b = V(*a), V(*b)
+        length = np.linalg.norm(b - a)
+        d = (b - a) / length
+        lo, hi = cuts.get(i, 0.0) + 0.06, length - cuts.get(i + 1, 0.0) - 0.06
+        gaps = [(t - 0.14, t + 0.14) for t in np.arange(lo + first, hi - 0.8, pitch)]
+        gaps = [clear(a, d, g) for g in gaps]
+        for c, half in open_at:
+            t = float((V(*c) - a) @ d)
+            if lo - half < t < hi + half and np.linalg.norm(V(*c) - a - d * t) < 0.3:
+                gaps = [g for g in gaps if g[1] < t - half - 0.5 or g[0] > t + half + 0.5]
+                gaps.append((t - half, t + half))
+        gaps.sort()
+        ends = [lo, *(t for g in gaps for t in g), hi]
+        for p, q in zip(ends[::2], ends[1::2]):
+            if q - p > 0.12:
+                lagged(K, a + d * p, a + d * q, r, m)
+        K.mat("weathered")
+        for p, q in gaps:
+            if q - p < 0.4:
+                pumpparts.bead(K, a + d * (p + q) / 2, d, r * 0.8, 20)
+
+
+def rest(K, pts, r):
+    """Straps where a level pipe lies on the cross beams of the racks."""
+    for a, b in zip(pts, pts[1:]):
+        a, b = V(*a), V(*b)
+        length = np.linalg.norm(b - a)
+        d = (b - a) / length
+        if abs(d[2]) > 0.05 or length < 1.0:
+            continue
+        for c, along, half, tops in BENTS:
+            go = float(d @ along)
+            if abs(go) < 0.8:
+                continue
+            t = float((c - a) @ along) / go
+            p = a + d * t
+            if not 0.3 < t < length - 0.3 or np.linalg.norm((p - c)[:2]) > half - 0.2:
+                continue
+            if min(abs(p[2] - r - top) for top in tops) < 0.06:
+                pumpparts.strap(K, p, d, k=r / 0.25)
+
+
+def tray_run(K, a, b, half=0.22, z=(0, 0, 1)):
+    """Ladder cable tray from a to b in lengths of 3 m, with its cables."""
+    a, b = V(*a), V(*b)
+    length = np.linalg.norm(b - a)
+    d = (b - a) / length
+    n = max(1, round(length / 3))
+    size = round(length / n - 0.005, 2)
+    for i in range(n):
+        steelwork.cable_tray(K, a + d * length * i / n, d, z, length=size, w=round(2 * half, 2))
+
+
+def lagged(K, a, b, r, m="jacket", spiral=None):
+    """Straight insulated piece of a pipe from a to b: jacket with its seams, foam showing at both ends."""
+    a, b = V(*a), V(*b)
+    length = np.linalg.norm(b - a)
+    spiral = r < 0.3 if spiral is None else spiral
+    cut = round(math.floor(length * 10 + 1e-6) / 10, 1)  # whole steps of 0.1 m: few different pieces
+    if cut < 0.1:
+        return
+    d = (b - a) / length
+    pumpparts.jacket(K, a + d * (length - cut) / 2, d, upright(d), length=cut, r=r, m=m, spiral=spiral)
+
+
+def rail_run(K, pts, h=1.07, kick=True):
+    """Handrail along a level polyline in separate panels with rounded corners, as in the pictures."""
+    for a, b in zip(pts, pts[1:]):
+        a, b = V(*a), V(*b)
+        length = np.linalg.norm(b - a)
+        if length < 0.4:
+            continue
+        d = (b - a) / length
+        n = math.ceil(length / 3.05)
+        size = round(math.floor(length / n * 5 - 0.1) / 5, 1)  # whole steps of 0.2 m: few different panels
+        gap = length / n - size
+        for i in range(n):
+            pumpparts.rail_panel(K, a + d * (i * length / n + gap / 2), d, length=size, h=h, kick=kick)
+
+
+def flange(K, p, q, r, n=0):
     """Bolted flange pair where a pipe of radius r crosses from p to q (two points close together)."""
     p, q = V(*p), V(*q)
-    for a, b in ((0, 0.42), (0.58, 1)):
-        K.tube(p + (q - p) * a, p + (q - p) * b, r * 1.5, n)
-    K.bolts((p + q) / 2, q - p, r * 1.3, max(8, 2 * round(r * 20)), np.linalg.norm(q - p) / 2 + 0.03)
+    m = look_of(K)
+    if r < 0.13:
+        pumpparts.joint(K, (p + q) / 2, q - p, upright(q - p), r / 0.1, m=m, bolts=4 if r < 0.045 else 8)
+    else:
+        bolts = 12 if r < 0.19 else 16 if r < 0.28 else 20
+        pumpparts.pair(K, (p + q) / 2, q - p, upright(q - p), r / 0.25, m=m, bolts=bolts)
+    K.mat(m)
 
 
 def blind(K, p, d, r):
     """Capped pipe end at p; d points out of the pipe."""
     p, d = V(*p), unit(V(*d))
-    K.tube(p - d * 0.16, p, r * 1.45, 16)
-    K.tube(p + d * 0.02, p + d * 0.14, r * 1.45, 16)
-    K.bolts(p, d, r * 1.27, max(8, 2 * round(r * 20)), 0.18)
+    m = look_of(K)
+    parts.blind(
+        K, p + d * 0.01, d, upright(d), r / 0.25, m=m, bolts=8 if r < 0.12 else 12 if r < 0.24 else 16
+    )
+    K.mat(m)
 
 
 def swept(K, pts, r, bend, n=14, steps=6):
-    """Round pipe along a polyline whose corners are true circular elbows of centre-line radius bend."""
-    P = [V(*p) for p in pts]
-    line = [P[0]]
-    for a, b, c in zip(P, P[1:], P[2:]):
-        u, w = unit(b - a), unit(c - b)
-        turn = math.acos(max(-1.0, min(1.0, float(u @ w))))
-        if turn < 0.02:
-            continue
-        half = math.tan(turn / 2)
-        cut = min(bend * half, 0.49 * np.linalg.norm(b - a), 0.49 * np.linalg.norm(c - b))
-        side = unit(w - u * (u @ w))
-        for i in range(steps + 1):
-            t = turn * i / steps
-            line.append(b - u * cut + (u * math.sin(t) + side * (1 - math.cos(t))) * cut / half)
-    line.append(P[-1])
-    v, f, a = [], [], None
-    for i, p in enumerate(line):
-        t = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
-        a = K._fr(p, p + t)[1] if a is None else unit(a - t * (a @ t))
-        b = np.cross(t, a)
-        v += [p + (a * math.cos(w) + b * math.sin(w)) * r for w in np.linspace(0, 2 * math.pi, n, False)]
-    for j in range(len(line) - 1):
-        for i in range(n):
-            k = (i + 1) % n
-            f.append((j * n + i, j * n + k, (j + 1) * n + k, (j + 1) * n + i))
-    K.add(v, [*f, tuple(range(n - 1, -1, -1)), tuple((len(line) - 1) * n + i for i in range(n))])
+    """Round pipe along a polyline whose corners are true elbows of centre-line radius bend, welded in."""
+    if r < 0.065:
+        parts.bent(K, pts, r, bend, min(max(n, 10), 14), min(steps, 5))
+    else:
+        pumpparts.piped(K, pts, r, bend, max(n, 18), max(steps, 7))
 
 
 def sector(K, c, r, z0, z1, a0, a1, t=0.02, n=4):
@@ -120,63 +209,35 @@ def side_box(K, c, a, dist, z, size):
     K.beam(p - h, p + h, size[0], size[1], up=o)
 
 
-def actuator(K, a, e, ra, length, foot):
-    """Red valve drive at a: plain cylinder along e, ribbed spring drum behind it, steel stand down to foot.
-
-    Shapes and proportions: ground picture of June 2025; they still look like this on 30 November."""
-    s, up = V(-e[1], e[0], 0), V(0, 0, 1)
-    K.mat("steel").tube(V(a[0], a[1], foot), a - up * (ra + 0.3), 0.09, 12)
-    for w in (ra + 0.3, ra + 0.12):
-        K.beam(a - up * (w + 0.02), a - up * (w - 0.02), 0.4, 0.34)
-    for i in (-0.13, 0.13):
-        K.beam(a + s * i - up * (ra + 0.3), a + s * i - up * (ra + 0.1), 0.05, 0.28)
-    K.tube(a - up * (ra + 0.1), a - up * ra * 0.6, 0.13, 12)
-    K.tube(a + up * ra * 0.7, a + up * (ra + 0.1), 0.07, 10)
-    K.mat("red").beam(a - e * 0.14, a + e * 0.24, ra * 1.25, ra * 1.45)
-    K.tube(a + e * 0.22, a + e * length, ra, 18)
-    K.beam(a + e * length + s * ra * 0.5, a + e * length - s * ra * 0.5, 0.045, 0.05)
-    K.beam(a + e * length * 0.62 + up * ra * 0.9, a + e * length * 0.62 + up * (ra + 0.08), 0.02, 0.07)
-    R, long = ra * 1.38, ra * 3.1
-    near, far = a - e * 0.14, a - e * (0.14 + long)
-    prof = [(0, R * 1.1), (0.06, R * 1.1), (0.06, R), (0.92, R), (0.92, R * 1.1), (1, R * 1.1)]
-    K.lathe(near, far, prof, 18)
-    for t in np.linspace(0, 2 * math.pi, 10, False):
-        o = (s * math.cos(t) + up * math.sin(t)) * R * 1.03
-        K.beam(near + o, far + o, 0.03, 0.03, up=o)
-    # solenoid valve and its tubing on the side of the housing
-    K.mat("steel").cbox(a + s * ra * 0.95 + up * 0.02, (0.13, 0.13, 0.17))
-    for lift, back in ((0.55, 0.55), (-0.35, 0.8)):
-        p, q = a + s * ra * 1.05 + up * ra * lift, e * (0.14 + long * back)
-        K.pipe([p, p + s * 0.14, p + s * 0.14 - q, p - q], 0.012, 6)
-
-
-def actuated_valve(K, c, d, r, length=2.3, ra=0.2, side=0.42, up=0.5, back=False):
-    """Butterfly valve at c on a pipe along d; its red pneumatic drive lies beside or above the pipe."""
+def actuated_valve(K, c, d, r, length=2.3, ra=0.2, side=0.42, up=0.5, back=False, air=None):
+    """Butterfly valve at c on a pipe along d; its red spring drive stands on it, along the pipe. side >
+    0.2: the drive's stem is level, so that the drive hangs beside the pipe. air = height where its air line
+    ends (the pad)."""
     c, d = V(*c), unit(V(*d))
-    s = V(d[1], -d[0], 0)
-    K.mat("flangegrey").tube(c - d * 0.2, c + d * 0.2, r * 1.3, 18)
-    for t in (-0.27, 0.27):
-        K.tube(c + d * (t - 0.05), c + d * (t + 0.05), r * 1.6, 20)
-        K.bolts(c + d * t, d, r * 1.42, max(8, 2 * round(r * 24)), 0.07)
-    a = c + s * side + V(0, 0, up)
-    foot = c[2] + r * 1.2
-    if side > 0.2:  # the drive hangs beside the pipe: short arm from the valve's neck
-        foot = a[2] - ra - 0.32
-        K.mat("steelD").tube(c + V(0, 0, r), c + V(0, 0, max(up - ra - 0.28, r + 0.1)), 0.08, 12)
-        K.beam(c + V(0, 0, up - ra - 0.3), a - V(0, 0, ra + 0.3), 0.3, 0.05)
-    actuator(K, a, d if back else -d, ra, length - 0.14 - ra * 3.1, min(foot, a[2] - ra - 0.31))
-
-
-def jacketed(K, pts, r, pitch=1.35, body="black"):
-    """Cold pipe in a black jacket with bright clamp bands, or in a brown one with dark bands."""
-    K.mat(body).pipe(pts, r, 14)
-    K.mat("steel" if body == "black" else "dark")
-    for a, b in zip(pts, pts[1:]):
-        a, b = V(*a), V(*b)
-        length = np.linalg.norm(b - a)
-        d = (b - a) / length
-        for t in np.arange(0.7, length - 0.4, pitch):
-            K.lathe(a + d * (t - 0.09), a + d * (t + 0.09), [(0, r * 1.07), (1, r * 1.07)], 14, False)
+    k = r / 0.25
+    stem = V(d[1], -d[0], 0) if side > 0.2 else V(0, 0, 1)
+    j = max(ra / 0.21, 0.55) * 0.95
+    parts.butterfly(K, c, d, stem, k)
+    parts.stand(K, c + stem * 0.56 * k, d, stem, j)
+    x = d if back else -d
+    o = c + stem * (0.56 * k + 0.65 * j)
+    parts.spring_drive(K, o, x, stem, j)
+    # its air line: from the filter to the ground beside the pipe, with a shut-off valve
+    y = np.cross(stem, x)
+    p = o + (x * 0.06 + y * 0.235 - stem * 0.355) * j
+    way = [p, p - stem * 0.05]
+    if stem[2] > 0.5:
+        way += [way[-1] + y * (r + 0.13 - 0.235 * j)]
+    else:
+        way += [way[-1] - d * (0.45 * k + 0.12)]
+    air = PAD if air is None else air
+    way += [V(way[-1][0], way[-1][1], air)]
+    m = look_of(K)
+    K.mat("tubing")
+    parts.line(K, way, 0.0095, 0.05, 7)
+    K.mat(m)
+    if way[-2][2] - air > 0.9:
+        parts.lever_valve(K, (*way[-1][:2], air + 0.75), (0, 0, 1), d, k=0.8)
 
 
 def deck(K, x0, x1, y0, y1, z, depth=0.4, holes=(), middle=None):
@@ -208,198 +269,52 @@ def cross(K, a, b, z0, z1, w=0.12):
     K.beam((*b, z0), (*a, z1), w)
 
 
-def big_motor(K, x, z0, z1, light):
-    """Upright motor of the north row on its open lantern, 1.6 m wide.
-
-    Ground picture of June 2025 (nearest unit, 144 px per metre): seam, band of holes, air intake, boxes and
-    their angles, conduit, lantern with four windows. The top is seen in the 30 November still."""
-    c, r, up = (x, 0), 0.8, V(0, 0, 1)
-    K.mat("grey" if light else "steelD")
-    seam, sill, head = z1 - 1.0, z0 + 0.42, z0 + 1.5
-    K.lathe((x, 0, z0), (x, 0, sill), [(0, 0.62), (0.12, r), (1, r)], 32)
-    sector(K, c, r, sill, head, 130, 442, 0.06, 26)
-    K.tube((x, 0, head), (x, 0, seam), r, 32)
-    K.tube((x, 0, seam), (x, 0, z1 - 0.36), r - 0.02, 32)
-    K.tube((x, 0, z1 - 0.1), (x, 0, z1), r, 32)
-    # air intake: flat back wall and its two cheeks
-    u, w = (V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0) for a in (82, 130))
-    mid = unit(u + w)
-    for q in (u, w):
-        p = V(x, 0, 0) + q * r * 0.97 - mid * 0.12
-        K.beam(p + up * sill, p + up * head, 0.03, 0.24, up=mid)
-    back = V(x, 0, 0) + (u + w) * r * 0.485 - mid * 0.25
-    K.beam(back + up * sill, back + up * head, 0.68, 0.03, up=mid)
-    K.mat("steel").tube((x, 0, z1 - 0.36), (x, 0, z1 - 0.1), r - 0.035, 32)
-    K.mat("grey").tube((x, 0, z1), (x, 0, z1 + 0.012), r * 0.96, 32)
-    K.tube((x, 0, z1 + 0.012), (x, 0, z1 + 0.04), r * 0.6, 24)
-    K.mat("dark").tube((x, 0, z1 + 0.04), (x, 0, z1 + 0.09), 0.05, 8)
-    # terminal box with its conduit to the deck, small control box, sensor head
-    side_box(K, c, 48, 0.98, z1 - 1.35, (0.48, 0.34, 0.7))
-    side_box(K, c, 210, 0.9, z0 + 0.42, (0.36, 0.22, 0.42))
-    side_box(K, c, 122, 0.82, z0 + 0.3, (0.14, 0.1, 0.13))
-
-    def at(a, d, z):
-        return V(x + d * math.cos(math.radians(a)), d * math.sin(math.radians(a)), z)
-
-    K.pipe(
-        [at(48, 1.0, z1 - 1.7), at(48, 1.0, z1 - 2.5), at(50, 1.12, z1 - 3.2), at(50, 1.12, 7.45)], 0.065, 10
-    )
-    K.pipe([at(210, 0.92, z0 + 0.22), at(212, 0.95, z0 - 0.05), at(215, 0.72, z0 - 0.35)], 0.025, 6)
-    K.pipe(
-        [at(228, 0.78, z1 - 0.55), at(228, 1, z1 - 0.48), at(224, 1.02, z1 - 0.85), at(212, 0.84, z1 - 1.1)],
-        0.014,
-        6,
-    )
-    K.pipe([at(212, 0.82, z1 - 1.1), at(210, 0.84, z0 + 0.63)], 0.014, 6)
-    K.mat("steel").tube(at(50, 1.12, Z_HIGH), at(50, 1.12, 7.45), 0.05, 10)
-    side_box(K, c, 203, 0.802, z1 - 1.32, (0.12, 0.01, 0.16))  # two plates
-    side_box(K, c, 203, 0.802, z1 - 1.5, (0.14, 0.01, 0.07))
-    # open ring under the motor, then the lantern: four walls, windows, guards, lifting plates
-    top, low = z0 - 0.14, 7.42
-    K.mat("black").tube((x, 0, top), (x, 0, z0 + 0.02), 0.36, 16)
-    for k in range(8):
-        K.beam(at(45 * k, 0.33, z0 - 0.06), at(45 * k, 0.56, z0 - 0.06), 0.05, 0.14)
-    K.tube((x, 0, low), (x, 0, top), 0.16, 10)
-    K.mat("steel").tube((x, 0, top - 0.07), (x, 0, top), 0.6, 24)
-    K.tube((x, 0, low - 0.08), (x, 0, low), 0.62, 24)
-    for k in range(4):
-        a = 90 * k + 25
-        K.mat("steel")
-        sector(K, c, 0.57, low, top - 0.07, a - 29, a + 29, 0.025, 5)
-        for e in (-29, 29):
-            K.beam(at(a + e, 0.56, low), at(a + e, 0.56, top - 0.07), 0.05)
-        side_box(K, c, a, 0.62, (low + top) / 2 + 0.1, (0.025, 0.12, top - low - 0.4))
-        K.mat("steelD")
-        sector(K, c, 0.555, low, low + 0.42, a + 30, a + 60, 0.01, 2)
-    K.mat("steel").bolts((x, 0, top - 0.02), (0, 0, 1), 0.52, 12, 0.06)
-
-
-def slim_motor(K, x, z0, z1):
-    """Thin black motor of the south row."""
-    r = 0.4
-    K.mat("flangegrey")
-    for z in (Z_HIGH + 0.85, z0 - 0.14):
-        K.tube((x, 0, z - 0.07), (x, 0, z + 0.07), 0.49, 20)
-        K.bolts((x, 0, z), (0, 0, 1), 0.44, 12, 0.08)
-    prof = [(0, 0.86), (0.03, 1), (0.7, 1), (0.7, 1.04), (0.73, 1.04), (0.73, 1), (0.95, 0.99), (1, 0.93)]
-    K.mat("black").lathe((x, 0, z0), (x, 0, z1), [(u, r * v) for u, v in prof], 24)
-    K.mat("flangegrey").tube((x, 0, z1), (x, 0, z1 + 0.05), r * 0.88, 20)
-    K.tube((x, 0, z1 + 0.05), (x, 0, z1 + 0.13), 0.07, 10)
-    K.mat("dark").cbox((x + 0.25, -r - 0.14, z0 + 0.95), (0.5, 0.34, 0.9))
-    K.pipe([(x + 0.25, -r - 0.14, z0 + 0.6), (x + 0.25, -r - 0.14, Z_HIGH)], 0.05, 10)
-
-
-def deck_lamp(K, x, y):
-    """Lamp post beside a pump: cross arm with two flat LED lights, long side along the row."""
-    top = 11.9
-    K.mat("black").beam((x, y, Z_HIGH), (x, y, top), 0.13)
-    K.beam((x, y - 0.55, top - 0.1), (x, y + 0.55, top - 0.1), 0.07)
-    for e in (-0.45, 0.45):
-        n = (0, -e * 0.6, 1)
-        K.mat("grey").beam((x - 0.52, y + e, top), (x + 0.52, y + e, top), 0.32, 0.07, up=n)
-        K.mat("white").beam((x - 0.48, y + e, top - 0.045), (x + 0.48, y + e, top - 0.045), 0.26, 0.02, up=n)
-
-
-def pump_unit(K, x, big, cold, light=False):
+def pump_unit(K, x, big, cold):
     """One pump and its lines. y = 0 at the motor; the suction side is +y (north), the discharge side is -y.
 
-    big: wide grey motors (north row); the south row has thin black ones. cold: frosted in the video.
+    big: wide grey motors (north row); the south row has slim ones. cold: frosted in the video.
     Places along y and heights were read off three units of the 30 November still and, for the strainer, also
-    off the April 2026 aerial; the pipe is taken as 20 inch."""
-    line = "frost" if cold else "bareline"
-    zs, zd = Z_SUCTION, Z_DISCHARGE
-    # suction: long elbow standing on the low deck, actuated valve, strainer, S-bend up to the pump
-    K.mat("concL").box((x - 0.6, 7.95, Z_LOW), (x + 0.6, 9.1, Z_LOW + 0.03))
-    K.mat("taupe")
-    swept(K, [(x, 8.5, Z_LOW), (x, 8.5, zs), (x, 5.5, zs)], 0.254, 0.8, 16, 8)
-    K.mat("flangegrey")
-    flange(K, (x, 8.5, Z_LOW + 0.04), (x, 8.5, Z_LOW + 0.2), 0.254, 20)
-    actuated_valve(K, (x, 6.95, zs), (0, -1, 0), 0.254, 2.4, 0.21, 0, 1.28)
-    flange(K, (x, 6.22, zs), (x, 6.06, zs), 0.254, 20)
-    K.mat("flangegrey").lathe(
-        (x, 5.45, Z_LOW + 0.06), (x, 5.45, zs + 0.36), [(0, 0.3), (0.06, 0.44), (1, 0.44)], 24
-    )
-    for z in (zs + 0.36, zs + 0.48):
-        K.tube((x, 5.45, z), (x, 5.45, z + 0.1), 0.57, 28)
-    K.bolts((x, 5.45, zs + 0.47), (0, 0, 1), 0.5, 20, 0.14, 0.06)
-    K.tube((x, 5.45, zs + 0.58), (x, 5.45, zs + 0.7), 0.09, 12)
-    K.tube((x, 5.45, zs + 0.7), (x, 5.45, zs + 0.77), 0.17, 14)
-    for y in (7.72, 6.52, 4.9):  # stands with a height screw
-        for u in (0.02, zs - 0.3 - Z_LOW):
-            K.cbox((x, y, Z_LOW + u), (0.28, 0.24, 0.035))
-        K.tube((x, y, Z_LOW), (x, y, zs - 0.24), 0.045, 10)
-    K.mat("taupe")
-    swept(K, [(x, 5.1, zs), (x, 3.65, zs), (x, 3.65, zd), (x, 0.4, zd)], 0.254, 0.78, 16, 8)
-    K.mat("flangegrey")
-    flange(K, (x, 4.72, zs), (x, 4.52, zs), 0.254, 20)
-    flange(K, (x, 1.05, zd), (x, 0.85, zd), 0.254, 20)
-    K.mat("black").tube((x, 3.65, 5.98), (x, 3.65, 6.24), 0.3, 18)
-    K.mat("flangegrey").ibeam((x - 0.55, 2.42, zd + 0.36), (x + 0.55, 2.42, zd + 0.36), 0.16, 0.18)
-    K.mat("black")
-    for a in (-0.42, 0.42):
-        K.beam((x + a, 2.3, Z_HIGH), (x + a, 2.42, zd + 0.3), 0.09)
-    # pump: base plate over the opening in the deck, discharge head, motor
-    K.mat("rust").box((x - 0.9, -0.95, Z_HIGH), (x + 0.9, 0.95, Z_HIGH + 0.12))
-    K.mat("black")
-    K.rail([(x - 1.0, 1.05, Z_HIGH), (x - 1.0, -1.1, Z_HIGH)], 1.0, 0.03, 1.1)
+    off an aerial photo; the pipe is taken as 20 inch."""
+    m = "frost" if cold else "weathered"
+    pumpparts.suction_set(K, (x, 0, Z_LOW))
+    pumpparts.pump_head(K, (x, 0, Z_HIGH), big=big, m=m)
     if big:
-        K.mat(line).tube((x, 0, Z_HIGH + 0.12), (x, 0, 7.36), 0.54, 24)
-        K.tube((x, 0, Z_HIGH + 0.12), (x, 0, Z_HIGH + 0.24), 0.74, 24)
-        K.mat("flangegrey").bolts((x, 0, Z_HIGH + 0.2), (0, 0, 1), 0.66, 16, 0.07, 0.06)
-        big_motor(K, x, 8.55, 11.3, light)
+        pumpparts.big_motor(K, (x, 0, Z_HIGH))
     else:
-        K.mat(line).tube((x, 0, Z_HIGH + 0.12), (x, 0, 8.4), 0.36, 20)
-        K.mat("flangegrey").tube((x, 0, Z_HIGH + 0.12), (x, 0, Z_HIGH + 0.24), 0.5, 20)
-        K.bolts((x, 0, Z_HIGH + 0.2), (0, 0, 1), 0.44, 12, 0.07)
-        slim_motor(K, x, 8.5, 11.12)
-    # discharge: actuated valve, spool, check valve with a bolted cover, tee into the header
-    K.mat(line).tube((x, -0.3, zd), (x, -6.2, zd), 0.24, 18)
-    K.tube((x, -3.4, zd), (x, -5.0, zd), 0.31, 18)
-    flange(K, (x, -0.68, zd), (x, -0.86, zd), 0.24, 18)
-    actuated_valve(K, (x, -1.75, zd), (0, 1, 0), 0.24, 1.6, 0.16, 0, 0.82)
-    K.mat("flangegrey")
-    flange(K, (x, -3.08, zd), (x, -3.28, zd), 0.25, 18)
-    flange(K, (x, -5.08, zd), (x, -5.26, zd), 0.25, 18)
-    K.tube((x, -5.74, zd - 0.42), (x, -5.74, zd + 0.3), 0.36, 20)
-    K.tube((x, -5.74, zd + 0.3), (x, -5.74, zd + 0.42), 0.45, 24)
-    K.bolts((x, -5.74, zd + 0.4), (0, 0, 1), 0.4, 20, 0.05, 0.06)
-    K.beam((x - 0.16, -5.74, zd + 0.46), (x + 0.16, -5.74, zd + 0.46), 0.05, 0.08)
-    flange(K, (x, -6.16, zd), (x, -6.32, zd), 0.24, 18)
-    K.mat("black").tube((x, -6.3, zd), (x, -6.9 if x > 14 else -7.6, zd), 0.25, 18)
-    K.mat(line).pipe(
-        [(x + 0.5, -0.9, zd), (x + 0.62, -1.3, zd), (x + 0.62, -5.0, zd), (x + 0.2, -5.4, zd)], 0.09, 10
-    )
-    K.mat("steelD").pipe(
-        [(x - 0.55, 0.6, zd + 0.3), (x - 0.55, -4.6, zd + 0.3), (x - 0.55, -4.6, Z_HIGH)], 0.04, 10
-    )
-    for y in (-2.6, -4.6):
-        K.mat("black").beam((x, y, Z_HIGH), (x, y, zd - 0.2), 0.12)
-        K.beam((x - 0.35, y, zd - 0.32), (x + 0.75, y, zd - 0.32), 0.1)
+        pumpparts.slim_motor(K, (x, 0, Z_HIGH))
+    pumpparts.discharge_set(K, (x, 0, Z_HIGH), m=m)
+    end = -6.72 if x > 14 else -7.5
+    K.mat("weathered")
+    parts.turn(K, [(0, 0.24), (-6.3 - end, 0.24)], (x, -6.3, Z_DISCHARGE), (0, -1, 0), 26)
+    if end < -7:
+        lagged(K, (x, -6.5, Z_DISCHARGE), (x, end + 0.12, Z_DISCHARGE), 0.29)
     # lamp post and the open frame beside it
-    deck_lamp(K, x + 1.49, -1.76)
-    K.mat("black")
-    for y in (-3.3, -4.5):
-        K.beam((x + 1.7, y, Z_HIGH), (x + 1.7, y, Z_HIGH + 1.25), 0.09)
-    for u in (0.6, 1.25):
-        K.beam((x + 1.7, -3.3, Z_HIGH + u), (x + 1.7, -4.5, Z_HIGH + u), 0.09)
+    pumpparts.lamp_post(K, (x + 1.49, -1.76, Z_HIGH))
+    pumpparts.instrument_rack(K, (x + 1.7, -4.5, Z_HIGH))
 
 
 def header(K, pts, r, tees=(), pitch=1.8):
-    """Discharge header: black jacket with bright collars. At a pump (tees: places along x) a bare tee
-    1.2 m long with a collar 1 m to either side; elsewhere a collar every 1.8 m (30 November still)."""
-    K.mat("black").pipe(pts, r, 18)
-    K.mat("taupe")
+    """Discharge header: bare pipe with black jackets. At a pump (tees: places along x) the pipe is bare for
+    1.5 m, and for 0.75 m halfway to the next one, as in the pictures; elsewhere there is a collar every
+    1.8 m (30 November still)."""
     for a, b in zip(pts, pts[1:]):
         a, b = V(*a), V(*b)
         length = np.linalg.norm(b - a)
         d = (b - a) / length
+        K.mat("weathered")
+        parts.turn(K, [(0, r * 0.84), (length, r * 0.84)], a, d, 24)
         near = [(x - a[0]) / d[0] for x in tees if min(a[0], b[0]) + 0.4 < x < max(a[0], b[0]) - 0.4]
-        spots = [(t, 0.6, 1.16) for t in near] + [(t + e, 0.11, 1.06) for t in near for e in (-1.07, 1.07)]
+        gaps = [q for t in near for q in ((t - 0.95, t + 0.6), (t + 1.2, t + 1.95)) if q[1] < length - 0.2]
         if not near:
-            spots = [(t, 0.1, 1.06) for t in np.arange(0.9, length - 0.4, pitch)]
-        for t, half, fat in spots:
-            if half < t < length - half:
-                K.tube(a + d * (t - half), a + d * (t + half), r * fat, 18)
+            gaps = [(t - 0.11, t + 0.11) for t in np.arange(0.9, length - 0.4, pitch)]
+        cuts = sorted([(0.0, 0.12), (length - 0.12, length), *gaps])
+        for (_, p), (q, _) in zip(cuts, cuts[1:]):
+            if q - p > 0.15:
+                lagged(K, a + d * p, a + d * q, r)
+        K.mat("weathered")
+        for p, q in gaps:
+            for t in (p + 0.12, q - 0.12) if q - p > 0.5 else ((p + q) / 2,):
+                pumpparts.bead(K, a + d * t, d, r * 0.84, 24)
 
 
 def pump_row(K, o, yaw, n, pitch, big, stop, joined):
@@ -408,28 +323,29 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
     K.frame((*o, 0), yaw)
     xe = (n - 1) * pitch + 3.0
     mid = 3.5 * pitch  # units 0-3 feed the west header, the rest the east one
-    # two stairwells in the low deck: railed openings in the April 2026 aerial; their slope is a guess
+    # two stairwells in the low deck: railed openings in the aerial photo; their slope is a guess
     wells = [(x, x + 0.85, 5.6, 9.4) for x in (1.9, (n - 1) * pitch - 2.7)]
     deck(K, -1.7, xe, 2.0, 10.2, Z_LOW, holes=wells, middle=5.3)
     for a, b, c, d in wells:
-        K.mat("black").rail([(a, d, Z_LOW), (a, c, Z_LOW), (b, c, Z_LOW), (b, d, Z_LOW)], 1.1, 0.03, 1.3)
+        rail_run(K, [(a, d, Z_LOW), (a, c, Z_LOW), (b, c, Z_LOW), (b, d, Z_LOW)])
         K.mat("steelD").stair(((a + b) / 2, c + 0.1, PAD), ((a + b) / 2, d - 0.05, Z_LOW), b - a - 0.1)
     deck(K, -1.4, xe, -2.1, 2.3, Z_HIGH)
     deck(K, -2.1, xe, -8.55, -2.1, Z_HIGH, holes=[(13.8, 14.6, -8.1, -7.3), (17.85, 18.65, -8.2, -7.4)])
-    K.mat("black")
-    K.rail([(-1.7, 2.6, Z_LOW), (-1.7, 10.15, Z_LOW), (xe, 10.15, Z_LOW), (xe, 2.6, Z_LOW)], 1.1, 0.03, 2)
-    K.rail(
-        [(xe, 2.25, Z_HIGH), (-1.35, 2.25, Z_HIGH), (-1.35, -2.1, Z_HIGH), (-2.05, -2.1, Z_HIGH)],
-        1.1,
-        0.03,
-        2,
-    )
-    K.rail(
-        [(-2.05, -2.1, Z_HIGH), (-2.05, -8.5, Z_HIGH), (xe, -8.5, Z_HIGH), (xe, 2.25, Z_HIGH)],
-        1.1,
-        0.025,
-        2,
-    )
+    rail_run(K, [(-1.7, 2.6, Z_LOW), (-1.7, 10.15, Z_LOW), (xe, 10.15, Z_LOW), (xe, 2.6, Z_LOW)])
+    # the rails leave out the pumps' suction pipes on the north side and the headers at the east end
+    gaps = [i * pitch + e for i in range(n) for e in (-0.42, 0.42)]
+    west = [(-1.35, 2.25, Z_HIGH), (-1.35, -2.1, Z_HIGH), (-2.05, -2.1, Z_HIGH)]
+    rail_run(K, [(gaps[0], 2.25, Z_HIGH), *west])
+    for a, b in zip(gaps[1::2], gaps[2::2]):
+        rail_run(K, [(b, 2.25, Z_HIGH), (a, 2.25, Z_HIGH)])
+    south = [(-2.05, -8.5, Z_HIGH), (xe, -8.5, Z_HIGH)]
+    if big:  # a column of the headers beside the deck stands in the rail's line
+        south[1:] = [(33.5, -8.5, Z_HIGH)]
+        rail_run(K, [(34.12, -8.5, Z_HIGH), (xe, -8.5, Z_HIGH)])
+    rail_run(K, [(-2.05, -2.1, Z_HIGH), *south])
+    rail_run(K, [(xe, -5.95 if big else -6.45, Z_HIGH), (xe, 2.25, Z_HIGH), (gaps[-1], 2.25, Z_HIGH)])
+    for i in range(int((xe + 2.1) / 4)):  # channel along the southern edge
+        pumpparts.deck_edge(K, (-2.1 + 4 * i, -8.57, Z_HIGH - 0.06))
     # discharge headers: the outer one dips through the deck in the middle of the row, passes under the blind
     # end of the inner one and comes up again; aerial photos of late 2026 from the south-west and the east
     zh, low = Z_DISCHARGE, 3.3
@@ -439,93 +355,66 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
     header(K, [(rise + 1.35, -7.8, zh), (stop, -7.8, zh)], 0.3)
     header(K, [(15.0, -6.9, zh), (stop, -6.9, zh)], 0.3, [x for x in tees if x > mid])
     K.mat("weathered")
-    swept(K, [(down - 0.85, -7.7, zh), (down, -7.7, zh), (down, -7.7, 6.05)], 0.31, 0.75, 22, 10)
-    swept(K, [(rise, -7.8, 6.05), (rise, -7.8, zh), (rise + 1.0, -7.8, zh)], 0.31, 0.75, 22, 10)
-    swept(K, [(down, -7.7, 4.3), (down, -7.7, low), (down + 1.0, -7.71, low)], 0.31, 0.75, 22, 10)
-    swept(K, [(rise - 1.0, -7.79, low), (rise, -7.8, low), (rise, -7.8, 4.7)], 0.31, 0.75, 22, 10)
-    K.mat("black")
-    K.tube((down, -7.7, 6.1), (down, -7.7, 4.25), 0.3, 22)
-    K.tube((rise, -7.8, 6.1), (rise, -7.8, 4.65), 0.3, 22)
-    K.tube((down + 0.9, -7.71, low), (rise - 0.9, -7.79, low), 0.3, 22)
-    K.mat("weathered").tube((16.1, -7.74, low), (17.0, -7.76, low), 0.32, 22)
+    r = 0.252
+    pumpparts.piped(
+        K,
+        [(down - 0.85, -7.7, zh), (down, -7.7, zh), (down, -7.7, low), (rise, -7.8, low), (rise, -7.8, zh)]
+        + [(rise + 1.4, -7.8, zh)],
+        r,
+        0.72,
+        24,
+        9,
+    )
+    lagged(K, (down, -7.7, 6.1), (down, -7.7, 4.25), 0.3)
+    lagged(K, (rise, -7.8, 4.45), (rise, -7.8, 6.1), 0.3)
+    lagged(K, (down + 0.9, -7.71, low), (16.1, -7.74, low), 0.3)
+    lagged(K, (17.0, -7.76, low), (rise - 0.9, -7.79, low), 0.3)
     K.mat("flangegrey")
-    flange(K, (rise + 1.1, -7.8, zh), (rise + 1.3, -7.8, zh), 0.3, 22)
+    flange(K, (16.47, -7.75, low), (16.63, -7.75, low), r)
+    flange(K, (rise + 1.1, -7.8, zh), (rise + 1.3, -7.8, zh), r)
+    for x in (15.4, 17.5):
+        pumpparts.strap_stand(K, (x, -7.74, low), h=low - PAD, r=0.3)
     # pipe stands under the headers, one beside every collar
     for x in np.arange(-0.5, stop - 0.5, pitch / 2):
         for y in (-7.7 if x < down - 0.8 else -7.8, -6.9):
             if (y == -6.9 and x < 15.2) or (y != -6.9 and down - 0.8 < x < rise + 0.7):
                 continue
-            K.mat("flangegrey").tube((x, y, Z_HIGH), (x, y, zh - 0.36), 0.055, 12)
-            K.cbox((x, y, Z_HIGH + 0.015), (0.3, 0.26, 0.03))
-            K.cbox((x, y, zh - 0.34), (0.2, 0.42, 0.04))
-            K.pipe(
-                [(x, y - 0.32, zh - 0.32)]
-                + [(x, y - 0.32 * math.cos(a), zh + 0.32 * math.sin(a)) for a in np.linspace(0, math.pi, 9)]
-                + [(x, y + 0.32, zh - 0.32)],
-                0.014,
-                6,
-            )
+            pumpparts.strap_stand(K, (x, y, zh), h=0.8, r=0.3)
     K.mat("flangegrey")
-    blind(K, (-1.36, -7.7, zh), (-1, 0, 0), 0.3)
-    blind(K, (14.95, -6.9, zh), (-1, 0, 0), 0.3)
+    blind(K, (-1.4, -7.7, zh), (-1, 0, 0), r)
+    blind(K, (14.9, -6.9, zh), (-1, 0, 0), r)
     for y in (-7.8, -6.9):
-        flange(K, (stop - 0.02, y, zh), (stop + 0.16, y, zh), 0.3, 20)
-    K.mat("black")
+        flange(K, (stop - 0.02, y, zh), (stop + 0.16, y, zh), r)
     for i in range(n):
         x = i * pitch
-        pump_unit(K, x, big, i >= 4, big and i == 1)
-        # trestle under the discharge deck: pairs of legs with X bracing, straight from the 1230 s still
-        a, b = x - 1.37, x + 0.75
-        K.mat("black")
-        ys = (1.35, -0.75, -2.5, -8.4)
-        top = Z_HIGH - 0.45
-        for u in (a, b):
-            for y in ys:
-                K.beam((u, y, PAD), (u, y, top), 0.2 if y < 0 else 0.32)
-                K.cbox(
-                    (u, y, PAD + (0.52 if y == ys[-1] else 0.04)),
-                    (0.34, 0.34, 0.06) if y == ys[-1] else (0.42, 0.42, 0.06),
-                )
-        for y in (1.35, -8.4):
-            cross(K, (a, y), (b, y), PAD + 0.55, top - 0.2, 0.09)
-            K.beam((a, y, 3.75), (b, y, 3.75), 0.13)
-        cross(K, (a, -2.5), (a, -8.4), PAD + 0.3, top - 0.2, 0.13)
-        cross(K, (a, 1.35), (a, -0.75), PAD + 0.3, top - 0.2, 0.14)
-        K.beam((a, -2.5, 3.75), (a, -8.4, 3.75), 0.13)
-        if i < n - 1:
-            K.beam((b + 0.1, ys[-1], top - 0.2), (b + pitch - 2.25, ys[-1], PAD + 0.6), 0.12)
-        K.mat("concL")
-        for u in (a, b):
-            K.box((u - 0.22, ys[-1] - 0.22, PAD), (u + 0.22, ys[-1] + 0.22, PAD + 0.49))
-        # low deck: a braced steel frame under each pump, seen before the pipes went in (delivery picture of
-        # 2025): posts 1.8 m apart, one diagonal in each frame and one the other way between two frames
-        K.mat("black")
-        for y in (9.9, 5.6):
-            for u in (x - 0.9, x + 0.9):
-                K.ibeam((u, y, PAD), (u, y, Z_LOW - 0.45), 0.24, 0.24)
-                K.cbox((u, y, PAD + 0.02), (0.36, 0.36, 0.04))
-            K.ibeam((x - 0.9, y, PAD + 0.32), (x + 0.9, y, PAD + 0.32), 0.16, 0.2)
-            K.beam((x - 0.8, y, Z_LOW - 0.6), (x + 0.8, y, PAD + 0.5), 0.12)
-            if i < n - 1:
-                K.beam((x + 1.0, y, PAD + 0.4), (x + pitch - 1.0, y, Z_LOW - 0.6), 0.12)
-        for u in (x - 0.9, x + 0.9):
-            K.ibeam((u, 9.9, PAD + 0.32), (u, 5.6, PAD + 0.32), 0.16, 0.2)
-        # suction branch: long elbow under the deck, flanges, straight to the header
-        K.mat("flangegrey")
-        swept(K, [(x, 8.5, Z_LOW), (x, 8.5, 2.4), (x, 2.6, 2.4)], 0.254, 1.15, 16, 8)
-        flange(K, (x, 8.5, Z_LOW - 0.3), (x, 8.5, Z_LOW - 0.12), 0.254, 18)
-        flange(K, (x, 7.0, 2.4), (x, 6.82, 2.4), 0.254, 18)
-    K.mat("flangegrey")
-    # suction headers, blind ends seen at the west end
+        pump_unit(K, x, big, i >= 4)
+        pumpparts.trestle(K, (x, 0, PAD), full=i < n - 1)
+        pumpparts.low_frame(K, (x, 0, PAD), full=i < n - 1)
+        pumpparts.suction_branch(K, (x, 0, PAD))
+    # suction headers on strapped stands, blind ends seen at the west end
     for i, (y, z, r) in enumerate(((2.1, 2.2, 0.36), (3.4, 3.1, 0.3))):
         end = xe + (0 if i < joined else 1.2)
-        K.pipe([(-1.3, y, z), (end, y, z)], r, 14)
+        K.mat("flangegrey")
+        pumpparts.piped(K, [(-1.3, y, z), (end, y, z)], r, n=28)
         blind(K, (-1.35, y, z), (-1, 0, 0), r)
         if i < joined:
-            flange(K, (end - 0.02, y, z), (end + 0.16, y, z), r, 20)
+            flange(K, (end - 0.02, y, z), (end + 0.16, y, z), r)
         else:
             blind(K, (end + 0.05, y, z), (1, 0, 0), r)
+        for j in range(n):
+            K.mat("flangegrey")
+            for e in (-0.42, 0.42, 2.2):
+                pumpparts.bead(K, (j * pitch + e, y, z), (1, 0, 0), r, 28)
+            pumpparts.strap_stand(K, (j * pitch + 1.45, y, z), h=round(z - PAD, 1), r=r)
+        for x in (1.5 * pitch + 0.2, (n - 2.5) * pitch + 0.2):
+            K.mat("flangegrey")
+            flange(K, (x - 0.08, y, z), (x + 0.08, y, z), r)
     K.frame(*PLAN)
+
+
+def pad(K):
+    """Top of the concrete pad in the frame that is being drawn in: some start on the pad, others below it."""
+    return round(PAD - float(K.T[2, 3]), 3)
 
 
 def cabinet_stand(K, x, y):
@@ -554,51 +443,27 @@ def cabinet_stand(K, x, y):
     K.mat("grey").box((c - 0.3, y - 0.02, 1.95), (c + 0.3, y + 0.07, 2.65))
 
 
-def saddle(K, c, r, wide=0.3):
-    """Black steel saddle under a round shell along y with its axis at c, down to the pad."""
-    x, y, z = c
-    angles = np.radians(np.linspace(-150, -30, 9))
-    arc = [(x + r * math.cos(a), z + r * math.sin(a)) for a in angles]
-    K.mat("black")
-    for (u0, w0), (u1, w1) in zip(arc, arc[1:]):
-        for y0, y1 in ((y - wide / 2, y - wide / 2 + 0.03), (y + wide / 2 - 0.03, y + wide / 2)):
-            foot = [(u0, y0, PAD), (u1, y0, PAD), (u1, y1, PAD), (u0, y1, PAD)]
-            K.hexa([*foot, (u0, y0, w0), (u1, y0, w1), (u1, y1, w1), (u0, y1, w0)])
-        n = V((u0 + u1) / 2 - x, 0, (w0 + w1) / 2 - z)
-        a, b = V(u0, y, w0) + unit(n) * 0.015, V(u1, y, w1) + unit(n) * 0.015
-        K.beam(a, b, wide + 0.1, 0.03, up=n)
-    for u in (arc[0][0], x, arc[-1][0]):
-        K.box((u - 0.02, y - wide / 2, PAD), (u + 0.02, y + wide / 2, z - r - 0.02 if u == x else arc[0][1]))
-    K.box((arc[0][0] - 0.15, y - wide / 2 - 0.08, PAD), (arc[-1][0] + 0.15, y + wide / 2 + 0.08, PAD + 0.05))
+def saddle(K, c, r, m="shelltan"):
+    """Saddle on its braced frame under a round shell along y with its axis at c, down to the pad."""
+    pumpparts.saddle(K, c, r=r, h=round(c[2] - pad(K), 2), m=m)
 
 
 def clad_vessel(K, x, y0, y1, z, r, seams, nozzles, top, mat="cladding"):
     """Insulated pressure vessel along y between the tips y0 and y1, in sheet-metal courses with dark bands.
 
     nozzles: places along y of the flanged necks that carry the header at height top."""
-    K.mat(mat).tank((x, y0, z), (x, y1, z), r, 0.62, 36)
-    a, b = y0 + 0.66 * r, y1 - 0.66 * r
-    m = round((b - a) / 0.42)
-    for i in range(0, m, 2):  # every other course laps over its neighbours
-        t = (b - a) / m
-        lap = [(0, r), (0.03, r + 0.012), (0.97, r + 0.012), (1, r)]
-        K.lathe((x, a + i * t, z), (x, a + (i + 1) * t, z), lap, 36, False)
-    K.mat("dark")
-    for y in seams:
-        K.lathe((x, y - 0.03, z), (x, y + 0.03, z), [(0, r + 0.02), (1, r + 0.02)], 36, False)
-    for y in (y0 + 2.1, y1 - 2.1):
-        saddle(K, (x, y, z), r + 0.02)
-    for y in nozzles:
-        K.mat(mat).lathe((x, y, z + r - 0.08), (x, y, z + r + 0.09), [(0, 0.36), (0.6, 0.34), (1, 0.27)], 20)
-        K.mat("weathered").lathe((x, y, z + r), (x, y, top), [(0, 0.22), (0.5, 0.22), (1, 0.27)], 18)
-        K.mat("flangegrey")
-        flange(K, (x, y, z + r + 0.13), (x, y, z + r + 0.31), 0.22, 18)
+    seams, necks = (tuple(round(y - y0, 2) for y in q) for q in (seams, nozzles))
+    look = {"length": round(y1 - y0, 2), "r": r, "seams": seams, "necks": necks}
+    pumpparts.clad_vessel(K, (x, y0, z), **look, neck=round(top - z, 2), m=mat, stand=round(z - pad(K), 2))
 
 
 def weld(K, c, d, r):
-    """Girth weld of a bare pipe: a thin darker ring at c round the direction d."""
-    c, d = V(*c), unit(V(*d))
-    K.mat("steelD").lathe(c - d * 0.012, c + d * 0.012, [(0, r * 1.012), (1, r * 1.012)], 20, False)
+    """Girth weld of a bare pipe at c round the direction d: the bead in a band browned by the heat."""
+    m = look_of(K)
+    K.mat("taupeB")
+    pumpparts.band(K, c, d, r, 0.03, 0.0012, 22)
+    K.mat(m)
+    pumpparts.bead(K, c, d, r + 0.001, 22)
 
 
 def big_header(K, pts, r, bend, welds=()):
@@ -620,83 +485,61 @@ def open_stack(K, c, r, z0, z1):
     K.mat("dark").tube((*c, z0 + 0.02), (*c, z0 + 0.05), r - 0.01, 20)
 
 
-def lattice_tower(K, x, y, top, half=0.42):
-    """Slim laced tower under a header, on four angle legs, with a cradle on top."""
-    K.mat("black")
-    feet = [(x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half)]
-    for f in feet:
-        K.beam((*f, PAD), (*f, top - 0.12), 0.11)
-        K.cbox((*f, PAD + 0.02), (0.26, 0.26, 0.04))
-    levels = np.linspace(PAD + 0.15, top - 0.2, 8)
-    for p, q in zip(feet, feet[1:] + feet[:1]):
-        for lo, hi in zip(levels, levels[1:]):
-            cross(K, p, q, lo, hi, 0.05)
-        for z in (levels[0], levels[-1]):
-            K.beam((*p, z), (*q, z), 0.09)
-    for e in (-half, half):
-        K.beam((x - half - 0.1, y + e, top - 0.06), (x + half + 0.1, y + e, top - 0.06), 0.12)
+def lattice_tower(K, x, y, top):
+    """Slim laced tower under a header, with a cradle on top."""
+    pumpparts.lattice_tower(K, (x, y, pad(K)), h=round(top - pad(K), 2))
 
 
 def t_post(K, x, y, under, wide=0.5, along="x"):
-    """Post with a foot plate, a cross head and two U-bolts' worth of guide plates under a pipe."""
-    K.mat("black").ibeam((x, y, PAD + 0.03), (x, y, under - 0.1), 0.15, 0.15)
-    K.cbox((x, y, PAD + 0.02), (0.32, 0.32, 0.04))
-    e = V(wide / 2, 0, 0) if along == "x" else V(0, wide / 2, 0)
-    c = V(x, y, under - 0.05)
-    K.beam(c - e, c + e, 0.14, 0.1)
-    for s in (-1, 1):
-        K.beam(c + e * s * 0.92, c + e * s * 0.92 + V(0, 0, 0.16), 0.1, 0.02)
+    """Post with a foot plate and a cross head with guide plates under a pipe whose underside is at
+    `under`."""
+    way = (1, 0, 0) if along == "x" else (0, 1, 0)
+    pumpparts.pipe_post(K, (x, y, pad(K)), way, h=round(under - pad(K), 2), wide=wide)
 
 
 def black_run(K, pts, r, bend=0.0, pitch=5.6, first=1.0):
-    """Cold pipe in a black jacket; narrow tan collars where the jacket sections meet."""
-    K.mat("black")
-    swept(K, pts, r, bend or 3 * r, 18, 8)
-    K.mat("tan")
-    for a, b in zip(pts, pts[1:]):
-        a, b = V(*a), V(*b)
-        length = np.linalg.norm(b - a)
-        d = (b - a) / length
-        for t in np.arange(first, length - 0.3, pitch):
-            K.lathe(a + d * (t - 0.06), a + d * (t + 0.06), [(0, r * 1.05), (1, r * 1.05)], 18, False)
+    """Insulated pipe: black jackets on the straight pieces, pale sleeves made of segments over the bends,
+    bare joints between two jackets; pictures show all three."""
+    bend = bend or 3 * r
+    K.mat("weathered")
+    pumpparts.piped(K, pts, r * 0.8, bend, 20, 8)
+    corner = {i + 1: q for i, q in enumerate(pumpparts.elbows(pts, bend))}
+    for b, u, w, cut in corner.values():
+        pumpparts.sleeve(K, b, u, w, cut, r * 1.02)
+    straight(K, pts, {i: q[3] for i, q in corner.items()}, r, pitch, first)
 
 
 def clad_run(K, pts, r, bend=0.0):
-    """Insulated pipe in bright sheet metal; the elbows are made of segments with visible seams."""
-    K.mat("alu")
-    swept(K, pts, r, bend or 2.6 * r, 18, 7)
-    P = [V(*p) for p in pts]
-    for a, b in zip(P, P[1:]):
+    """Insulated pipe in bright sheet metal: courses that lap over each other, bends made of segments."""
+    bend = bend or 2.6 * r
+    corner = {i + 1: q for i, q in enumerate(pumpparts.elbows(pts, bend))}
+    for b, u, w, cut in corner.values():
+        pumpparts.sleeve(K, b, u, w, cut, r, "alu")
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        a, b = V(*a), V(*b)
         length = np.linalg.norm(b - a)
-        if length > 1.2:
-            d = (b - a) / length
-            for t in np.arange(0.6, length - 0.5, 0.9):
-                K.lathe(a + d * t, a + d * (t + 0.05), [(0, r * 1.025), (1, r * 1.025)], 18, False)
+        d = (b - a) / length
+        lo = corner[i][3] if i in corner else 0.0
+        hi = length - (corner[i + 1][3] if i + 1 in corner else 0.0)
+        n = max(1, round((hi - lo) / 0.9))
+        prof = [(lo, r * 0.8), (lo, r)]
+        for j in range(1, n):
+            t = lo + (hi - lo) * j / n
+            prof += [(t - 0.012, r), (t - 0.01, r * 1.025), (t + 0.035, r * 1.025), (t + 0.037, r)]
+        parts.turn(K.mat("alu"), [*prof, (hi, r), (hi, r * 0.8)], a, d, 22)
 
 
 def tube_bank(K, first, y0, y1, nozzles, ends):
     """Four parallel exchanger shells along y; each has its own header pipe on four flanged necks.
 
     first: x of the west-most shell; y0, y1: tips of the shells; ends: blind and open end of the headers."""
-    z, r, zh = 4.6, 0.92, 6.17
-    for x in (first + 2.1 * i for i in range(4)):
-        K.mat("shelltan").tank((x, y0, z), (x, y1, z), r, 0.55, 32)
-        for y in (y0 + 0.75, (y0 + y1) / 2, y1 - 0.75):  # girth seams
-            K.lathe((x, y - 0.02, z), (x, y + 0.02, z), [(0, r + 0.012), (1, r + 0.012)], 32, False)
-        for y in (y0 + 1.7, y1 - 1.7):
-            saddle(K, (x, y, z), r + 0.01)
-        for y in nozzles:
-            K.mat("weathered").lathe(
-                (x, y, z + r - 0.05), (x, y, zh - 0.1), [(0, 0.13), (0.4, 0.13), (1, 0.17)], 14
-            )
-            K.mat("flangegrey")
-            flange(K, (x, y, z + r + 0.1), (x, y, z + r + 0.24), 0.14, 16)
-        blind_y, open_y = ends
-        s = 1 if blind_y > open_y else -1
-        K.mat("weathered").tube((x, blind_y, zh), (x, open_y, zh), 0.23, 20)
-        blind(K, (x, blind_y + s * 0.08, zh), (0, s, 0), 0.23)
-        K.mat("flangegrey")
-        flange(K, (x, open_y - s * 0.09, zh), (x, open_y + s * 0.09, zh), 0.23, 20)
+    necks = tuple(round(y - y0, 2) for y in nozzles)
+    blind_y, open_y = (round(y - y0, 2) for y in ends)
+    for i in range(4):
+        at = (first + 2.1 * i, y0, 4.6)
+        pumpparts.exchanger_shell(
+            K, at, length=round(y1 - y0, 2), necks=necks, blind_y=blind_y, open_y=open_y
+        )
 
 
 def exchanger_banks(K):
@@ -834,28 +677,29 @@ def north_vessels(K):
         K.mat("rust").ibeam((38.2, y, z - 0.47), (42.6, y, z - 0.47), 0.2, 0.24)
         for x in (38.4, 42.4):
             K.mat("black").ibeam((x, y, PAD), (x, y, z - 0.6), 0.22, 0.22)
-            K.cbox((x, y, PAD + 0.02), (0.4, 0.4, 0.04))
+            steelwork.column_foot(K, (x, y, PAD), k=0.85)
     # small bare line beside it, with a flanged spool at the heater tower
     small = [
         (40.95, 17.7, PAD),
         (40.95, 17.7, 7.3),
         (40.95, 21.35, 7.3),
-        (40.95, 21.35, 8.32),
-        (40.95, 31.95, 8.32),
-        (40.95, 31.95, 9.0),
-        (40.95, 32.65, 9.0),
-        (40.95, 32.65, 8.32),
-        (40.95, 33.35, 8.32),
-        (42.0, 33.35, 8.32),
+        (40.95, 21.35, 8.45),
+        (40.95, 31.95, 8.45),
+        (40.95, 31.95, 9.05),
+        (40.95, 32.65, 9.05),
+        (40.95, 32.65, 8.45),
+        (40.95, 33.35, 8.45),
+        (42.0, 33.35, 8.45),
         (42.0, 33.35, PAD),
     ]
     K.mat("weathered")
     swept(K, small, 0.09, 0.25, 12, 6)
-    swept(K, [(40.95, 31.6, 8.32), (41.9, 31.6, 8.32), (41.9, 31.6, PAD)], 0.08, 0.22, 12, 6)
+    swept(K, [(40.95, 28.6, 8.45), (40.95, 28.6, PAD)], 0.08, 0.22, 12, 6)
+    pumpparts.floor_ring(K, (40.95, 28.6, PAD), k=0.8)
     K.mat("flangegrey")
     for y in (18.7, 19.3, 20.3, 20.9):
         flange(K, (40.95, y - 0.05, 7.3), (40.95, y + 0.05, 7.3), 0.09, 12)
-    flange(K, (40.95, 26.7, 8.32), (40.95, 26.8, 8.32), 0.09, 12)
+    flange(K, (40.95, 26.7, 8.45), (40.95, 26.8, 8.45), 0.09, 12)
     K.tube((40.95, 19.8, 7.3), (39.9, 19.8, 7.3), 0.12, 14)
     flange(K, (40.45, 19.8, 7.3), (40.35, 19.8, 7.3), 0.12, 12)
     # black insulated line on slim posts along the south side of the long header; its east end climbs over
@@ -898,7 +742,18 @@ def heater_tower(K):
     for x in (x0, x1):
         for y in (y0, y1):
             K.ibeam((x, y, foot), (x, y, top), 0.24, 0.24)
+    for x in (x0, x1):
+        for y in (y0, y1):
+            parts.rbox(K, (x, y, foot + 0.015), (0.42, 0.42, 0.03), 0.004)
+            for u in (-0.16, 0.16):
+                for v in (-0.16, 0.16):
+                    steelwork.plain_nut(K.mat("zinc"), (x + u, y + v, foot + 0.03), (0, 0, 1), 0.04)
+            K.mat("black")
     for z in bars:
+        for x in (x0, x1):  # bolted seats where the bars meet the posts
+            for y, t in ((y0 + 0.12, 1), (y1 - 0.12, -1)):
+                pumpparts.seat(K, (x, y, z), (0, t, 0), 0.16, 0.16)
+        K.mat("black")
         for x in (x0 - 0.02, x1 + 0.02):
             K.beam((x, y0, z), (x, y1, z), 0.16, 0.16)
         for y in (y0 - 0.02, y1 + 0.02):
@@ -913,9 +768,15 @@ def heater_tower(K):
                 w = (y1 - y0 - 0.24) / 4
                 y = y0 + 0.12 + w * k
                 K.box((x - 0.03, y + 0.01, a), (x + 0.03, y + w - 0.01, b))
+                e = -0.036 if x < 38 else 0.036
+                for q in (0.3, 0.7):
+                    K.beam((x + e, y + w * q, a), (x + e, y + w * q, b), 0.05, 0.02, up=(1, 0, 0))
         for y in (y0 + 0.05, y1 - 0.05):
             if y < 20 or hi < 8.2 or hi > 9.4:  # the bank's header passes through the north side
                 K.box((x0 + 0.12, y - 0.03, a), (x1 - 0.12, y + 0.03, b))
+                e = -0.036 if y < 20 else 0.036
+                for x in np.arange(x0 + 0.3, x1 - 0.2, 0.28):
+                    K.beam((x, y + e, a), (x, y + e, b), 0.05, 0.02, up=(0, 1, 0))
     K.mat("dark").box((x0 + 0.1, y0 + 0.1, 6.6), (x1 - 0.1, y1 - 0.1, 6.7))
     # round lamp or gauge on the west side
     K.mat("white").lathe((36.7, 20.0, 7.12), (36.9, 20.0, 7.12), [(0, 0.15), (0.25, 0.2), (1, 0.2)], 20)
@@ -936,13 +797,40 @@ def heater_tower(K):
         K.mat("blue").lathe((xc, b, zc), (xc, c, zc), [(0, 1.2), (0.12, 1.24), (1, 1.24)], 36)
         for t in (0.08, 0.3, 0.52, 0.74, 0.97):
             y = b + (c - b) * t
-            K.lathe((xc, y - 0.03, zc), (xc, y + 0.03, zc), [(0, 1.32), (1, 1.32)], 36)
+            ring = [
+                (-0.03, 1.24),
+                (-0.03, 1.32),
+                (-0.004, 1.32),
+                (-0.004, 1.31),
+                (0.004, 1.31),
+                (0.004, 1.32),
+            ]
+            parts.turn(K.mat("blue"), [*ring, (0.03, 1.32), (0.03, 1.24)], (xc, y, zc), (0, 1, 0), 48)
+            for q in np.arange(0, 2 * math.pi, math.pi / 14):
+                c1 = (xc + 1.282 * math.cos(q), y + s * 0.03, zc + 1.282 * math.sin(q))
+                steelwork.plain_nut(K.mat("zinc"), c1, (0, s, 0), 0.026)
+        for q in range(12):  # stiffeners along the casing
+            u = V(math.cos(math.pi * (q + 0.5) / 6), 0, math.sin(math.pi * (q + 0.5) / 6))
+            m = V(xc, 0, zc) + u * 1.27
+            K.mat("blue").beam((m[0], b, m[2]), (m[0], c, m[2]), 0.012, 0.06, up=u)
         for x in (xc - 0.95, xc + 0.95):
             K.beam((x, b, 1.45 if s < 0 else foot + 0.1), (x, c, 1.45 if s < 0 else foot + 0.1), 0.2, 0.26)
             for y in (b + s * 0.35, c - s * 0.25):
-                K.beam((x, y, PAD), (x, y, zc - 0.75), 0.16)
+                K.mat("blue").ibeam((x, y, PAD), (x, y, zc - 0.75), 0.16, 0.16)
+                parts.rbox(
+                    K, (x, y, (PAD if abs(y - 20) > 2.8 else foot) + 0.012), (0.32, 0.32, 0.024), 0.003
+                )
         K.mat("white").box(
             (xc - 1.27, min(b + s * 0.7, b + s * 1.1), 2.9), (xc - 1.24, max(b + s * 0.7, b + s * 1.1), 3.3)
+        )
+        # conduit from the box on the casing down to the slab, with clips
+        q = b + s * 0.9
+        K.mat("conduit")
+        parts.line(
+            K,
+            [(xc - 1.255, q, 2.92), (xc - 1.255, q, 2.5), (xc - 1.42, q, 2.4), (xc - 1.42, q, PAD)],
+            0.022,
+            0.08,
         )
         K.mat("concL").lathe(
             (xc, c, zc),
@@ -970,13 +858,9 @@ def exchanger_lines(K):
                 flange(K, (run, y - e * 1.4, z), (run, y - e * 1.56, z), 0.25, 18)
             black_run(K, [(run, south + 1.6, z), (run, north - 1.6, z)], 0.29, pitch=9)
         for y in (17.0, 20.0, 25.2):  # two-storey frames under both runs
-            K.mat("black")
-            for e in (-0.5, 0.5):
-                K.ibeam((run + e, y, PAD), (run + e, y, 5.0), 0.16, 0.16)
-                K.cbox((run + e, y, PAD + 0.02), (0.32, 0.32, 0.04))
+            pumpparts.run_frame(K, (run, y, PAD), tops=(2.53, 3.53), h=3.7)
             for z in (4.12, 5.12):
-                K.beam((run - 0.6, y, z - 0.37), (run + 0.6, y, z - 0.37), 0.14, 0.14)
-            cross(K, (run - 0.5, y), (run + 0.5, y), PAD + 0.3, 3.6, 0.08)
+                pumpparts.strap(K, (run, y, z), (0, 1, 0), k=1.16)
         # side nozzle: flange, elbow, then black along the vessel and down
         a = x + s * 2.9
         clad_run(K, [(x + s * 1.3, 21.2, 4.95), (a, 21.2, 4.95), (a, 19.9, 4.95)], 0.25, 0.75)
@@ -1109,10 +993,11 @@ def booster_exchanger(K, o, yaw):
         actuated_valve(K, (u, ym, zm), (0, 1, 0), 0.08, 0.7, 0.1, 0, 0.36)
         K.mat("steel").pipe(
             [
-                (u, ym + 0.2, zm + 0.45),
+                (u, ym + 0.2, zm + 0.07),
+                (u, ym + 0.2, zm + 0.6),
                 (u, yn - 0.45, zm + 0.75),
                 (u - 0.5, yn - 0.45, zm + 0.75),
-                (u - 0.5, yn, zm + 0.28),
+                (u - 0.5, yn, zm + 0.27),
             ],
             0.03,
             8,
@@ -1132,12 +1017,9 @@ def booster_exchanger(K, o, yaw):
     K.mat("flangegrey")
     flange(K, (run, 4.45, 5.25), (run, 4.6, 5.25), 0.25, 20)
     for y in (-2.3, 1.6, 4.9):
-        K.mat("black")
-        for e in (-0.45, 0.45):
-            K.ibeam((run + e, y, PAD), (run + e, y, 5.0), 0.15, 0.15)
-            K.cbox((run + e, y, PAD + 0.02), (0.3, 0.3, 0.04))
+        pumpparts.run_frame(K, (run, y, PAD), tops=(2.7, 3.7), h=3.9)
         for zl in (4.25, 5.25):
-            K.beam((run - 0.55, y, zl - 0.33), (run + 0.55, y, zl - 0.33), 0.14, 0.14)
+            pumpparts.strap(K, (run, y, zl), (0, 1, 0))
     # the upper run's tee: a gooseneck that arches over to the west and goes down
     clad_run(
         K,
@@ -1167,74 +1049,86 @@ def booster_exchanger(K, o, yaw):
     K.frame(*PLAN)
 
 
+def ball_valve(K, c, d, r, colour="orange", up=(0, 0, 1)):
+    """Flanged ball valve at c on a pipe of radius r along d, with a compact rack-and-pinion drive on top."""
+    c, d, up = V(*c), unit(V(*d)), V(*up)
+    k = r / 0.1
+    j = min(1.0, max(0.55, 0.45 * k))
+    parts.ball_body(K, c, d, up, k)
+    parts.rack_drive(K, c + (up * 0.2 - d * 0.045) * k + up * 0.27 * j, d, up, j, m=colour)
+
+
 def valve_pair(K, o):
+    """Small skid with two arches of pipe, a red-driven valve in each."""
     x, y = o
-    K.mat("black").box((x - 2.2, y - 1.3, PAD + 0.1), (x + 2.2, y + 1.3, PAD + 0.35))
+    skid_base(K, x - 2.2, x + 2.2, y - 1.3, y + 1.3)
+    foot = PAD + 0.34
     for k in (-0.55, 0.55):
-        K.mat("weathered").pipe(
-            [
-                (x - 1.8, y + k, PAD + 0.4),
-                (x - 1.8, y + k, 2.9),
-                (x + 1.8, y + k, 2.9),
-                (x + 1.8, y + k, PAD + 0.4),
-            ],
-            0.2,
-            10,
-        )
+        K.mat("weathered")
+        ends = [(x + e * 1.8, y + k, z) for e, z in ((-1, foot), (-1, 2.9), (1, 2.9), (1, foot))]
+        swept(K, ends, 0.2, 0.45, 20, 8)
         actuated_valve(K, (x - 0.2, y + k, 2.9), (1, 0, 0), 0.2, 1.7, 0.17, 0.05, 0.6)
+        K.mat("flangegrey")
+        for e in (-1.05, 1.05):
+            flange(K, (x + e - 0.08, y + k, 2.9), (x + e + 0.08, y + k, 2.9), 0.2)
+        for e in (-1.8, 1.8):
+            flange(K, (x + e, y + k, foot + 0.12), (x + e, y + k, foot + 0.24), 0.2)
+        parts.gauge(K, (x + 0.75, y + k, 3.09), (0, 1, 0))
+    for e in (-0.75, 0.75):  # goal posts under both arches
+        pumpparts.portal(K, (x + e, y, foot), (0, 1, 0), wide=1.7, h=round(2.7 - foot, 2))
+    instrument_stand(K, (x + 1.3, y, foot), [(x + 0.5, y + 0.55, 3.1), (x + 0.5, y - 0.55, 3.1)])
 
 
 def hand_valve(K, c, d, r):
-    """Gate valve with bolted bonnet, yoke and handwheel at c on a pipe along d."""
-    c, d = V(*c), unit(V(*d))
-    up = V(0, 0, 1)
-    K.mat("flangegrey").tube(c - d * r * 1.1, c + d * r * 1.1, r * 1.25, 12)
-    for s in (-1, 1):
-        K.tube(c + d * s * r * 1.1, c + d * s * (r * 1.1 + 0.1), r * 1.7, 12)
-    K.tube(c, c + up * r * 2.4, r * 0.8, 10)
-    K.tube(c + up * r * 2.4, c + up * (r * 2.4 + 0.1), r * 1.25, 10)
-    K.mat("steelD").tube(c + up * r * 2.4, c + up * (r * 2.4 + 0.55), 0.05, 6)
-    w = r * 1.5
-    a = c + up * (r * 2.4 + 0.5)
-    K.lathe(a, a + up * 0.05, [(0, w * 0.82), (0, w), (1, w), (1, w * 0.82), (0, w * 0.82)], 12, False)
-    K.beam(a - d * w, a + d * w, 0.04)
+    """Flanged gate valve with a hand wheel on a pipe of radius r along d."""
+    c, d = V(*c), V(*d)
+    parts.gate_valve(K, c, d, upright(d), r / 0.1)
+
+
+def jacketed(K, pts, r, pitch=1.35):
+    """Cold pipe in a black jacket whose elbows and joints are bare, with the foam showing at every end."""
+    bend = 2.6 * r
+    K.mat("weathered")
+    pumpparts.piped(K, pts, r * 0.84, bend, 22, 8)
+    cuts = {i + 1: q[3] for i, q in enumerate(pumpparts.elbows(pts, bend))}
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        a, b = V(*a), V(*b)
+        length = np.linalg.norm(b - a)
+        d = (b - a) / length
+        lo = cuts[i] + 0.12 if i in cuts else 0.14
+        hi = length - (cuts[i + 1] + 0.12 if i + 1 in cuts else 0.14)
+        n = max(1, round((hi - lo) / 5.6))  # a pale collar where two lengths of the jacket meet
+        for j in range(n):
+            p, q = lo + (hi - lo) * j / n, lo + (hi - lo) * (j + 1) / n
+            if q - p > 0.3:
+                lagged(K, a + d * (p + (0.1 if j else 0)), a + d * (q - (0.1 if j < n - 1 else 0)), r)
 
 
 def instrument_stand(K, p, tubes):
-    """Post with a transmitter box; thin steel tubing runs from it to each point in tubes."""
+    """Post with a transmitter on its manifold; thin tubing runs along the deck to each point in tubes."""
     x, y, z = p
-    K.mat("black").beam((x, y, z), (x, y, z + 1.3), 0.07)
-    K.mat("steelD").cbox((x, y, z + 1.35), (0.34, 0.2, 0.42))
-    K.mat("steel")
+    pumpparts.instrument_post(K, p)
+    K.mat("tubing")
     for k, q in enumerate(tubes):
-        o = 0.08 * (k - (len(tubes) - 1) / 2)
-        a = (x + o, y, z + 1.55)
-        K.pipe([a, (x + o, y, max(z + 1.8, q[2] + 0.25)), (*q[:2], max(z + 1.8, q[2] + 0.25)), q], 0.025, 5)
+        o = 0.05 * (k - (len(tubes) - 1) / 2)
+        low, side = z + 0.07 + 0.03 * k, q[0] + math.copysign(0.42 + 0.05 * k, x - q[0])
+        path = [(x + 0.05, y + o, z + 1.05), (x + 0.05, y + o, low), (side, y + o, low), (side, q[1], low)]
+        path += [(side, q[1], q[2] + 0.12), (q[0], q[1], q[2] + 0.12), q]
+        parts.line(K, path, 0.0095, 0.05, 7)
 
 
 def skid_base(K, x0, x1, y0, y1):
-    """Black steel skid frame on the pad."""
-    K.mat("black")
-    for y in (y0, y1):
-        K.beam((x0, y, PAD + 0.17), (x1, y, PAD + 0.17), 0.24, 0.34)
-    for x in np.linspace(x0 + 0.12, x1 - 0.12, max(3, round((x1 - x0) / 2.2) + 1)):
-        K.beam((x, y0, PAD + 0.17), (x, y1, PAD + 0.17), 0.2, 0.3)
+    """Steel skid frame on the pad."""
+    pumpparts.skid(K, (x0, y0, PAD), length=round(x1 - x0, 1), wide=round(y1 - y0, 1))
 
 
-def basket_strainer(K, x, y, z0, z1):
-    """Upright strainer with a wide bolted lid, on three legs."""
-    K.mat("flangegrey").lathe(
-        (x, y, z0), (x, y, z1), [(0, 0.2), (0.12, 0.5), (0.86, 0.5), (0.86, 0.72), (1, 0.72)], 20
-    )
-    K.tube((x, y, z1), (x, y, z1 + 0.22), 0.14, 10)
-    for k in range(12):
-        a = k * math.pi / 6
-        K.cbox((x + 0.63 * math.cos(a), y + 0.63 * math.sin(a), z1 + 0.04), (0.08, 0.08, 0.1))
-    K.mat("black")
-    for k in range(3):
-        a = k * 2 * math.pi / 3 + 0.5
-        u, v = x + 0.42 * math.cos(a), y + 0.42 * math.sin(a)
-        K.beam((u, v, PAD), (u, v, z0 + 0.6), 0.1)
+def basket_strainer(K, x, y, z):
+    """Upright strainer on a pipe along y with its axis at height z; it stands on its own three legs."""
+    pumpparts.strainer(K, (x, y, z), k=1.18)
+    for a in (30, 150, 270):  # stools between its short legs and the pad
+        q = pumpparts.around(a, 0.47 * 1.18, 0)
+        K.mat("black").beam((x + q[0], y + q[1], PAD), (x + q[0], y + q[1], z - 0.92 * 1.18), 0.12, 0.12)
+        parts.rbox(K, (x + q[0], y + q[1], PAD + 0.01), (0.28, 0.28, 0.02), 0.003)
 
 
 def valve_train(K, x0, west, y_supply):
@@ -1243,130 +1137,145 @@ def valve_train(K, x0, west, y_supply):
     There are two of the same build, 13.4 m apart. x0 = strainer. The parts were measured in the 1230 s still:
     strainer, five red actuators, orange valve, outer line, the bare supply pipe and the black one.
     west = x where the outer line turns south; y_supply = place of the supply pipe on the wall rack."""
-    zl, zm = 2.5, 3.0  # small lines, outer line
+    zl, zm, zs = 2.5, 3.0, 3.4  # small lines, outer line, supply
+    floor = PAD + 0.34
     skid_base(K, x0 - 9.6, x0 + 1.4, -18.7, -12.2)
-    basket_strainer(K, x0, -15.1, 1.9, 4.1)
-    K.mat("black").box((x0 + 0.1, -13.9, 2.7), (x0 + 1.3, -12.9, 2.78))
-    K.rail([(x0 + 0.1, -12.95, 2.78), (x0 + 1.25, -12.95, 2.78), (x0 + 1.25, -13.9, 2.78)], 1.0, 0.025, 1)
-    for u in (0.15, 1.25):
-        K.beam((x0 + u, -12.95, PAD), (x0 + u, -12.95, 2.7), 0.08)
+    basket_strainer(K, x0, -15.1, zs)
+    # platform beside the strainer
+    pumpparts.landing(K, (x0 + 0.1, -13.9, floor), wide=1.2, deep=1.0, h=round(2.78 - floor, 2))
     # supply: big bare pipe from the wall rack, down, reducer, valve A, strainer
     xr = x0 + 1.3
     K.mat("taupe")
     z = Z_WALL
-    swept(
-        K, [(xr + 1.4, y_supply, z), (xr, y_supply, z), (xr, -17.9, z), (xr, -17.9, 5.2)], 0.33, 0.95, 18, 8
-    )
+    way = [(xr + 1.4, y_supply, z), (xr, y_supply, z), (xr, -17.9, z), (xr, -17.9, 5.2)]
+    swept(K, way, 0.33, 0.95, 24, 9)
     K.mat("weathered")
-    K.lathe((xr, -17.9, 5.2), (xr, -17.9, 4.6), [(0, 0.33), (1, 0.27)], 16, False)
-    K.pipe([(xr, -17.9, 4.6), (xr, -17.9, 3.4), (x0, -17.9, 3.4), (x0, -15.5, 3.4)], 0.27, 12, 1.6)
-    flange(K, (xr, -17.9, 4.3), (xr, -17.9, 4.08), 0.27)
-    flange(K, (x0, -15.86, 3.4), (x0, -15.64, 3.4), 0.27)
-    actuated_valve(K, (x0, -16.75, 3.4), (0, -1, 0), 0.27, 2.0, 0.2, 0.45, 0.6, True)
+    parts.turn(K, [(0, 0.33), (0.08, 0.33), (0.45, 0.27), (0.6, 0.27)], (xr, -17.9, 5.2), (0, 0, -1), 26)
+    swept(K, [(xr, -17.9, 4.62), (xr, -17.9, zs), (x0, -17.9, zs), (x0, -15.9, zs)], 0.27, 0.55, 24, 9)
+    K.mat("flangegrey")
+    flange(K, (xr, -17.9, 4.42), (xr, -17.9, 4.24), 0.27)
+    flange(K, (x0, -15.96, zs), (x0, -15.8, zs), 0.27)
+    actuated_valve(K, (x0, -16.75, zs), (0, -1, 0), 0.27, 2.0, 0.2, 0.45, 0.6, True)
+    blind(K, (x0, -14.24, zs), (0, 1, 0), 0.27)
+    t_post(K, xr, -17.9, zs - 0.27, 0.6)
     # valve B, then the outer line round the north side
-    xb = x0 - 0.55
-    turn = [(west, -12.4, zm), (west, -13.6, zm), (west, -13.6, PAD)]
-    K.mat("weathered").pipe([(x0 - 0.3, -16.0, zm), (xb, -16.0, zm), (xb, -12.4, zm), *turn], 0.27, 12, 1.8)
-    for y in (-15.7, -13.3):
-        flange(K, (xb, y, zm), (xb, y + 0.22, zm), 0.27)
-    actuated_valve(K, (xb, -14.5, zm), (0, -1, 0), 0.27, 2.1, 0.2, 0.4, 0.6)
+    xb = x0 - 0.95
+    K.mat("weathered")
+    parts.turn(K, [(0.4, 0.42), (0.512, 0.41), (0.525, 0.29), (0.56, 0.272)], (x0, -15.1, zm), (-1, 0, 0), 24)
+    swept(K, [(x0 - 0.5, -15.1, zm), (xb, -15.1, zm), (xb, -12.4, zm), (west, -12.4, zm)], 0.27, 0.42, 24, 9)
+    swept(
+        K,
+        [(west + 0.7, -12.4, zm), (west, -12.4, zm), (west, -13.6, zm), (west, -13.6, PAD)],
+        0.27,
+        0.6,
+        24,
+        9,
+    )
+    K.mat("flangegrey")
+    flange(K, (xb, -13.4, zm), (xb, -13.24, zm), 0.27)
+    flange(K, (west, -13.6, PAD + 0.12), (west, -13.6, PAD + 0.28), 0.27)
+    actuated_valve(K, (xb, -14.15, zm), (0, -1, 0), 0.27, 2.1, 0.2, 0, 0.6)
     for x in np.arange(x0 - 3.2, west + 0.8, -3.1):
-        K.mat("weathered")
-        flange(K, (x - 0.8, -12.4, zm), (x - 1.02, -12.4, zm), 0.27)
-        K.mat("black").beam((x, -12.4, PAD), (x, -12.4, zm - 0.27), 0.14)
-        K.cbox((x, -12.4, PAD + 0.05), (0.42, 0.42, 0.1))
-    # orange ball valve on the outer line, with its tubing
-    K.mat("weathered").tube((x0 - 5.7, -12.4, zm), (x0 - 6.3, -12.4, zm), 0.36, 14)
-    K.mat("steelD").tube((x0 - 6.0, -12.4, zm + 0.3), (x0 - 6.0, -12.4, zm + 0.6), 0.1, 8)
-    K.mat("orange").tube((x0 - 6.28, -12.5, zm + 0.75), (x0 - 5.72, -12.5, zm + 0.75), 0.24, 12)
-    K.lathe((x0 - 6.0, -12.5, zm + 0.85), (x0 - 6.0, -12.5, zm + 1.2), [(0, 0.22), (0.6, 0.2), (1, 0.05)], 12)
+        K.mat("flangegrey")
+        flange(K, (x - 0.8, -12.4, zm), (x - 1.0, -12.4, zm), 0.27)
+        t_post(K, x, -12.4, zm - 0.27, 0.7, "y")
+        pumpparts.strap(K, (x, -12.4, zm), (1, 0, 0), k=1.08)
+    ball_valve(K, (x0 - 6.0, -12.4, zm), (1, 0, 0), 0.27)
     # black supply line: drop, low header with two hand valves
     x1 = x0 - 2.05
-    jacketed(K, [(x0 + 0.5, -21.0, 6.22), (x0 + 0.5, -18.5, 6.22), (x0 + 0.5, -18.5, zl + 0.3)], 0.27, 1.6)
-    K.mat("weathered").pipe(
-        [(x0 + 0.5, -18.5, zl + 0.3), (x0 + 0.5, -18.5, zl), (x1, -18.5, zl), (x1, -14.4, zl)], 0.24, 12
-    )
-    for y in (-17.4, -15.9):
-        hand_valve(K, (x1, y, zl), (0, 1, 0), 0.24)
+    jacketed(K, [(x0 + 0.5, -21.0, 6.22), (x0 + 0.5, -18.5, 6.22), (x0 + 0.5, -18.5, zl + 0.75)], 0.27)
+    K.mat("weathered")
+    low = [(x0 + 0.5, -18.5, zl + 0.9), (x0 + 0.5, -18.5, zl), (x1, -18.5, zl), (x1, -14.2, zl)]
+    swept(K, low, 0.227, 0.6, 24, 9)
+    blind(K, (x1, -14.1, zl), (0, 1, 0), 0.227)
+    for y in (-17.75, -15.35):
+        hand_valve(K, (x1, y, zl), (0, 1, 0), 0.227)
+    for y in (-16.6, -14.17):
+        t_post(K, x1, y, zl - 0.227, 0.6)
     # three branches to the west, each with a red actuator
     for y, xa, length, ra, xe in (
         (-17.1, -4.3, 2.45, 0.2, -8.2),
         (-16.1, -5.6, 2.45, 0.2, -11.0),
         (-14.6, -5.2, 1.4, 0.18, -10.4),
     ):
-        K.mat("weathered").pipe([(x1, y, zl), (x0 + xe, y, zl), (x0 + xe, y, PAD)], 0.2, 12)
+        K.mat("weathered")
+        parts.turn(K, [(0.2, 0.3), (0.235, 0.29), (0.26, 0.2)], (x1, y, zl), (-1, 0, 0), 22)
+        swept(K, [(x1, y, zl), (x0 + xe, y, zl), (x0 + xe, y, PAD)], 0.2, 0.5, 22, 8)
+        K.mat("flangegrey")
         for x in (x0 - 2.9, x0 + xa - 0.75, x0 + xe + 0.7):
-            flange(K, (x, y, zl), (x - 0.2, y, zl), 0.2, 12)
+            flange(K, (x, y, zl), (x - 0.2, y, zl), 0.2)
+        flange(K, (x0 + xe, y, PAD + 0.52), (x0 + xe, y, PAD + 0.36), 0.2)
         actuated_valve(K, (x0 + xa + 0.2, y, zl), (-1, 0, 0), 0.2, length, ra, 0.05, 0.55, True)
-        K.mat("black").beam((x0 + xa - 1.3, y, PAD), (x0 + xa - 1.3, y, zl - 0.2), 0.12)
-    instrument_stand(
-        K, (x0 - 3.2, -13.4, PAD), [(x0 - 0.2, -13.9, 3.6), (x0 - 4.5, -14.6, 3.1), (x0 - 5.9, -12.6, 3.7)]
-    )
-    instrument_stand(K, (x0 - 8.8, -18.2, PAD), [(x0 - 4.6, -17.1, 3.1), (x0 - 5.8, -16.1, 3.1)])
+        for x in (x0 + xa - 1.3, x0 - 3.25):
+            t_post(K, x, y, zl - 0.2, 0.5, "y")
+            pumpparts.strap(K, (x, y, zl), (1, 0, 0), k=0.8)
+        K.mat("tubing")  # vent with a small valve and a gauge behind every actuator
+        u = x0 + xa - 1.75
+        parts.turn(K, [(0.19, 0.03), (0.24, 0.028), (0.28, 0.02)], (u, y, zl), (0, 0, 1), 12)
+        parts.lever_valve(K, (u, y, zl + 0.32), (0, 0, 1), (1, 0, 0))
+        parts.gauge(K, (u, y, zl + 0.37), (0, -1, 0))
+    ends = [(x0, -14.42, 3.66), (x0 - 4.5, -14.6, 2.72), (x0 - 5.7, -12.4, 3.3)]
+    instrument_stand(K, (x0 - 3.2, -13.4, floor), ends)
+    instrument_stand(K, (x0 - 8.8, -18.2, floor), [(x0 - 4.9, -17.1, 2.72), (x0 - 6.1, -16.1, 2.72)])
+    # conduit from a cabinet on the skid to the drives
+    pumpparts.cabinet(K, (x0 - 7.2, -13.15, floor))
+    for k, (x, y, z) in enumerate(
+        ((x0 - 4.0, -17.1, 3.35), (x0 - 5.3, -16.1, 3.35), (x0 - 4.9, -14.6, 3.35))
+    ):
+        a = (x0 - 7.05 + 0.12 * k, -13.12, floor + 0.62)
+        u, low = a[0] + 0.9, floor + 0.1
+        path = [a, (*a[:2], low), (u, -13.67, low), (u, y - 0.32, low), (x + 0.3, y - 0.32, low)]
+        K.mat("conduit")
+        swept(K, [*path, (x + 0.3, y - 0.32, z), (x + 0.2, y - 0.14, z + 0.18)], 0.022, 0.14, 10, 5)
 
 
 def tank_skid(K):
     """Skid between the west tall tank and the strainer of the east valve skid: two orange actuators, a loop
     of bare pipe, a small platform with steps, and a manifold of hand valves behind it (1230 s still)."""
     skid_base(K, 32.0, 37.0, -15.7, -13.0)
-    z = 2.7
+    z, r = 2.7, 0.24
     K.mat("weathered")
-    K.pipe([(36.4, -15.1, z), (36.4, -13.4, z), (32.2, -13.4, z), (32.2, -14.4, z)], 0.27, 12, 1.6)
-    K.pipe([(36.4, -15.1, z), (32.2, -15.1, z), (31.9, -15.1, 3.4), (28.5, -15.1, 3.4)], 0.27, 12, 1.6)
-    K.pipe([(36.4, -14.2, z), (32.2, -14.2, z), (32.2, -15.1, z)], 0.24, 12)
-    for x in (31.6, 29.4):
-        flange(K, (x, -15.1, 3.4), (x - 0.22, -15.1, 3.4), 0.27)
+    swept(K, [(36.4, -14.4, z), (36.4, -13.4, z), (32.5, -13.4, z), (32.5, -14.2, z)], r, 0.5, 24, 9)
+    out = [(36.4, -14.4, z), (36.4, -15.1, z), (31.9, -15.1, z), (31.3, -15.1, 3.4), (28.5, -15.1, 3.4)]
+    swept(K, out, r, 0.5, 24, 9)
+    swept(K, [(36.4, -14.2, z), (32.5, -14.2, z), (32.5, -15.1, z)], r * 0.9, 0.4, 24, 9)
+    K.mat("flangegrey")
+    for x in (30.9, 29.3):
+        flange(K, (x, -15.1, 3.4), (x - 0.2, -15.1, 3.4), r)
     for y in (-15.1, -14.2):
-        for x in (35.9, 32.9):
-            flange(K, (x, y, z), (x - 0.2, y, z), 0.25)
-        c = V(34.6, y, z)
-        K.mat("weathered").tube(c - V(0.2, 0, 0), c + V(0.2, 0, 0), 0.36, 14)
-        K.mat("steelD").beam(c + V(0, 0, 0.25), c + V(0, 0, 0.55), 0.14)
-        K.mat("orange").tube((35.45, y, z + 0.72), (33.75, y, z + 0.72), 0.23, 12)
-        K.tube((33.75, y, z + 0.72), (33.6, y, z + 0.72), 0.27, 12)
-        K.cbox((34.6, y, z + 0.72), (0.5, 0.5, 0.55))
+        K.mat("flangegrey")
+        for x in (35.8, 33.4):
+            flange(K, (x, y, z), (x - 0.2, y, z), r)
+        ball_valve(K, (34.6, y, z), (1, 0, 0), r)
+        for x in (35.45, 33.75):
+            t_post(K, x, y, z - r, 0.6, "y")
+    t_post(K, 30.0, -15.1, 3.4 - r, 0.6, "y")
     # black line from the tank, over the skid and down
-    jacketed(K, [(41.0, -15.7, 6.5), (33.4, -15.7, 6.5), (33.4, -15.7, z + 0.3)], 0.27, 1.6)
-    K.mat("black")
+    jacketed(K, [(41.0, -15.7, 6.5), (33.4, -15.7, 6.5), (33.4, -15.7, z + 0.5)], 0.27)
+    K.mat("weathered")
+    swept(K, [(33.4, -15.7, z + 0.6), (33.4, -15.7, z), (33.4, -15.2, z)], 0.227, 0.3, 24, 9)
     for x in (38.4, 35.2):
-        K.beam((x, -15.7, PAD), (x, -15.7, 6.2), 0.18)
-        K.beam((x, -16.2, 6.15), (x, -15.2, 6.15), 0.16)
-    K.box((37.2, -14.9, 2.7), (38.6, -13.3, 2.78))
-    K.rail([(38.6, -13.3, 2.78), (38.6, -14.9, 2.78), (37.2, -14.9, 2.78)], 1.1, 0.025, 1)
-    for x in (37.25, 38.55):
-        for y in (-14.85, -13.35):
-            K.beam((x, y, PAD), (x, y, 2.7), 0.08)
-    K.mat("white").stair((37.9, -12.2, PAD), (37.9, -13.3, 2.75), 0.7)
+        pumpparts.portal(K, (x, -15.7, PAD), (0, 1, 0), wide=1.0, h=round(6.23 - PAD, 2))
+        pumpparts.strap(K, (x, -15.7, 6.5), (1, 0, 0), k=1.08)
+    pumpparts.landing(K, (37.2, -14.9, PAD), wide=1.4, deep=1.6, h=1.48)
+    steps(K, (37.9, -11.9, PAD), (37.9, -13.3, 2.75), 0.7)
     # manifold with hand valves, in the shade south of the skid
     z = 2.3
     for y, xs in ((-17.3, (33.3, 35.2)), (-19.4, (34.6, 36.2, 37.4))):
-        K.mat("weathered").pipe([(31.8, y, PAD), (31.8, y, z), (38.6, y, z), (38.6, y, PAD)], 0.17, 10)
+        K.mat("weathered")
+        swept(K, [(31.8, y, PAD), (31.8, y, z), (38.6, y, z), (38.6, y, PAD)], 0.17, 0.4, 22, 8)
         for x in xs:
             hand_valve(K, (x, y, z), (1, 0, 0), 0.17)
-        K.mat("black")
-        for x in (32.5, 38.0):
-            K.beam((x, y, PAD), (x, y, z - 0.17), 0.1)
-    for x in (32.4, 38.1):
-        K.mat("weathered").pipe([(x, -17.3, z), (x, -19.4, z)], 0.14, 10)
-
-
-def tall_tank(K, x, y, r, base, top, colour="white", dome=0.45):
-    """Plain upright tank; top = shoulder, dome = rise of the head as a share of the radius."""
-    rise = r * dome
-    K.mat(colour).lathe(
-        (x, y, base),
-        (x, y, top + rise),
-        [(0, r)]
-        + [
-            ((top - base + rise * math.sin(a)) / (top - base + rise), max(r * math.cos(a), 0.02))
-            for a in np.linspace(0, math.pi / 2, 9)
-        ],
-        44,
-    )
-    K.mat("tankseam")
-    for z in np.arange(top - 0.2, base + 1, -3.0):
-        K.lathe((x, y, z - 0.012), (x, y, z + 0.012), [(0, r + 0.006), (1, r + 0.006)], 44, False)
-    K.mat("concL").box((x - r - 0.5, y - r - 0.5, 0), (x + r + 0.5, y + r + 0.5, base))
+        for x in (32.55, 38.0):
+            t_post(K, x, y, z - 0.17, 0.5, "y")
+        K.mat("flangegrey")
+        for x in (31.8, 38.6):
+            flange(K, (x, y, PAD + 0.12), (x, y, PAD + 0.26), 0.17)
+    for x in (32.95, 37.75):
+        K.mat("weathered")
+        swept(K, [(x, -17.3, z), (x, -19.4, z)], 0.14, 0.4, 20)
+        K.mat("flangegrey")
+        flange(K, (x, -18.4, z), (x, -18.26, z), 0.14)
 
 
 def twin_tank(K, x, y):
@@ -1376,43 +1285,12 @@ def twin_tank(K, x, y):
     late 2026 aerial photos from the north and the east, to about 0.3 m. Guessed: everything on the
     shell below 4 m except the opening in the skirt, and which nozzle is a vent."""
     r = 2.2
-    K.mat("white").lathe(
-        (x, y, PAD),
-        (x, y, 23.2),
-        [(0, r)]
-        + [((z - PAD) / (23.2 - PAD), q) for z, q in ((22.4, r), (22.7, 2.16), (22.9, 2.08), (23.03, 1.96))]
-        + [((23.1 - PAD) / (23.2 - PAD), 1.7), (1, 0.02)],
-        48,
-    )
-    K.mat("tankseam")
-    for z in np.arange(4.4, 22, 3.0):
-        K.lathe((x, y, z - 0.012), (x, y, z + 0.012), [(0, r + 0.006), (1, r + 0.006)], 48, False)
+    tankparts.twin_tank(K, x, y, PAD)
 
     def at(a, d, z):
         return V(x + d * math.cos(math.radians(a)), y + d * math.sin(math.radians(a)), z)
 
-    # light rail round the roof with a gap on the south side
-    turn = np.linspace(284, 624, 25)
-    K.mat("white")
-    for z in (23.55, 24.05):
-        K.pipe([at(a, 1.93, z) for a in turn], 0.022, 8)
-    for a in turn[::3]:
-        K.tube(at(a, 1.93, 23.0), at(a, 1.93, 24.05), 0.02, 8)
-    # bare nozzles: the feed, the big capped one, two small ones, and a white lamp housing
-    K.mat("taupe")
-    n1, n2 = V(x - 0.2, y - 1.1, 0), V(x - 0.5, y + 0.1, 0)
-    for c, w, h, cap in (
-        (n1, 0.33, 23.95, 0.2),
-        (n2, 0.4, 23.85, 0.36),
-        (V(x - 0.2, y + 0.8, 0), 0.24, 23.6, 0.2),
-    ):
-        up = V(0, 0, 1)
-        K.lathe(c + up * 23.05, c + up * h, [(0, w * 1.1), (0.55, w), (0.8, cap * 1.1), (1, cap)], 22)
-    flange(K, n1 + V(0, 0, 23.95), n1 + V(0, 0, 24.1), 0.18, 18)
-    K.lathe(n2 + V(0, 0, 23.83), n2 + V(0, 0, 24.15), [(0, 0.36), (0.1, 0.4), (0.9, 0.4), (1, 0.37)], 22)
-    K.bolts(n2 + V(0, 0, 24.1), (0, 0, 1), 0.32, 12, 0.08)
-    K.mat("steelD").tube(V(x - 1.05, y - 0.1, 23.1), V(x - 1.05, y - 0.1, 23.65), 0.09, 12)
-    K.mat("white").tube(V(x - 1.2, y + 1.05, 23.35), V(x - 0.75, y + 1.2, 23.35), 0.17, 14)
+    n1 = V(x - 0.2, y - 1.1, 0)
     # the pipe: up from the feed nozzle, round over the roof, down the east side, a flat loop at the foot
     e, s, n = x + 2.55, y - 1.05, y + 3.0
     K.mat("taupe")
@@ -1471,26 +1349,10 @@ def twin_tank(K, x, y):
     )
     for z in np.arange(4.0, 22, 1.5):
         K.cbox(at(4, r + 0.03, z), (0.08, 0.14, 0.05))
-    # welded lugs: pairs on the east side, two dark columns on the south side
-    for z in (21.6, 20.95, 17.5, 13.4):
-        for a in (16.5, 36.5):
-            c = V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0)
-            w = V(-c[1], c[0], 0)
-            o = V(x, y, z)
-            K.mat("white").hexa(
-                [
-                    o + c * d + w * q + V(0, 0, h)
-                    for h in (-0.16, 0.16)
-                    for d, q in ((r - 0.03, -0.16), (r + 0.24, -0.16), (r + 0.24, 0.16), (r - 0.03, 0.16))
-                ]
-            )
-    K.mat("steelD")
-    for z in np.arange(8.0, 21.5, 1.45):
-        for a in (243, 258):
-            K.tube(at(a, r - 0.02, z), at(a, r + 0.07, z), 0.05, 10)
-    # flanged stub on the south side, the small pipe loop on the north side
-    K.mat("white").tube(at(270, r - 0.1, 21.3), at(270, r + 0.35, 21.3), 0.17, 18)
-    blind(K, at(270, r + 0.4, 21.3), (0, -1, 0), 0.17)
+    o = at(4, 1, 0) - at(4, 0, 0)
+    parts.junction_box(K, at(4, r + 0.005, 2.85), o, k=0.6, m="grey", glands=0)
+    parts.junction_box(K, at(17, 1.86, 23.72), at(17, 1, 0) - at(17, 0, 0), k=0.5, m="grey", glands=0)
+    # the small pipe loop on the north side, the outlet elbow on the north-west
     K.mat("taupe")
     swept(
         K,
@@ -1505,10 +1367,6 @@ def twin_tank(K, x, y):
         20,
         8,
     )
-    # skirt: opening on the north-east side, outlet elbow on the north-west, manhole towards the lay-by
-    K.mat("dark").tube(at(42, r - 0.12, 1.95), at(42, r + 0.03, 1.95), 0.3, 24)
-    K.mat("flangegrey").tube(at(151, r - 0.1, PAD + 1.3), at(151, r + 0.05, PAD + 1.3), 0.62, 24)
-    K.mat("dark").tube(at(151, r - 0.1, PAD + 1.3), at(151, r + 0.07, PAD + 1.3), 0.5, 24)
     K.mat("taupe")
     swept(K, [at(115, r - 0.2, 2.9), at(115, r + 0.75, 2.9), at(115, r + 0.75, PAD)], 0.24, 0.6, 20, 8)
 
@@ -1524,8 +1382,10 @@ def twin_tanks(K):
     black_run(K, [(*c, 10.3), (*c, PAD)], 0.22)
     K.mat("black")
     for z in (4.0, 9.0):
-        K.beam((c[0] - 0.3, c[1], z), (c[0] - 0.3, c[1] - 1.6, z), 0.1)
-        K.beam((c[0] - 0.3, c[1], z), (c[0] + 0.3, c[1], z), 0.1)
+        for e in (-0.28, 0.28):
+            K.beam((c[0] + e, c[1] + 0.3, z), (c[0] + e, c[1] - 1.6, z), 0.1)
+        K.beam((c[0] - 0.33, c[1] + 0.29, z), (c[0] + 0.33, c[1] + 0.29, z), 0.08)
+        K.beam((c[0] - 0.33, c[1] - 0.29, z), (c[0] + 0.33, c[1] - 0.29, z), 0.08)
 
 
 def tank_lines(K):
@@ -1656,18 +1516,9 @@ def tank_lines(K):
         K.cbox((51.75, y1, PAD + 0.02), (0.3, 0.3, 0.04))
     K.beam((51.75, -14.65, 4.32), (51.75, -12.8, 4.32), 0.15, 0.15)
     for _, y1, z, r in ends:
-        a = r + 0.02
-        K.pipe(
-            [
-                (51.75, y1 - a, 4.3),
-                (51.75, y1 - a, z),
-                (51.75, y1, z - a),
-                (51.75, y1 + a, z),
-                (51.75, y1 + a, 4.3),
-            ],
-            0.018,
-            6,
-        )
+        a = r + 0.018
+        arc = [(51.75, y1 - a * math.cos(w), z - a * math.sin(w)) for w in np.linspace(0, math.pi, 13)]
+        parts.bent(K, [(51.75, y1 - a, 4.26), *arc, (51.75, y1 + a, 4.26)], 0.018, 0.02, 6, 1)
 
 
 def head_rack_arches(K):
@@ -1691,73 +1542,20 @@ def head_rack_arches(K):
     black_run(K, [(x, -4.15, 7.56), (x, -4.15, PAD)], 0.26)
 
 
-def vaporiser(K, u, v, wide, deep, top, braced=4, tubes=11, foot=2.0, rails=()):
-    """Ambient vaporiser: a bundle of upright finned tubes in a light braced frame, top at height top.
-
-    wide and deep are the frame's sides along x and y; braced = number of frame panels with crossed braces,
-    counted from the foot (0 for the plain single units); foot = lower end of the fins; rails = heights of the
-    cross rails where they are not evenly spaced. Legs, comb rails, panels and the low bent tubes on
-    top: ground pictures of 5 November 2026."""
-    base = 0.35
-    K.mat("concL").box(
-        (u - wide / 2 - 0.3, v - deep / 2 - 0.3, 0), (u + wide / 2 + 0.3, v + deep / 2 + 0.3, base)
-    )
-    K.mat("fins")
-    a, b = wide / 2 - 0.12, deep / 2 - 0.12
-    m = max(4, round(2 * b / 0.27))
-    for i in range(tubes):
-        for j in range(m):
-            if 0 < i < tubes - 1 and 0 < j < m - 1 and (i + j) % 2:
-                continue  # hidden inside the bundle
-            x, y = u - a + 2 * a * (i + 0.5) / tubes, v - b + 2 * b * (j + 0.5) / m
-            K.beam((x, y, foot), (x, y, top - 0.35), 0.21, 0.025)
-            K.beam((x, y, foot), (x, y, top - 0.35), 0.025, 0.21)
-    K.mat("alu")
-    for i in range(tubes):  # each row of tubes is joined over the top by a bent pipe, and below the fins
-        x = u - a + 2 * a * (i + 0.5) / tubes
-        for z, k in ((top - 0.4, 0.32), (foot, -0.3)):
-            K.pipe(
-                [(x, v - b, z), (x, v - b + 0.25, z + k), (x, v + b - 0.25, z + k), (x, v + b, z)], 0.05, 8
-            )
-    legs = [(u + sx * wide / 2, v + sy * deep / 2) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    for q in legs:
-        K.beam((*q, base), (*q, top - 0.3), 0.15)
-        K.cbox((*q, base + 0.02), (0.34, 0.34, 0.04))
-    levels = [foot, *rails, top - 0.3] if rails else np.linspace(foot, top - 0.3, 5)
-    for i, z in enumerate(levels):
-        if not braced and i in (1, 3):
-            continue
-        for k in range(4):
-            p, q = legs[k], legs[(k + 1) % 4]
-            K.beam((*p, z), (*q, z), 0.1, 0.22 if i in (0, 2) else 0.12)
-            if i < min(braced, 4):
-                cross(K, p, q, z, levels[i + 1], 0.09)
-            if i in (0, 2):  # comb of short plates that holds the fins
-                n = 9
-                for j in range(n):
-                    c = V(*p, z - 0.19) + (V(*q, 0) - V(*p, 0)) * (j + 0.5) / n
-                    K.cbox(c, (0.09, 0.09, 0.2))
-    for k in range(4):  # raking struts between the legs
-        p, q = V(*legs[k], 0), V(*legs[(k + 1) % 4], 0)
-        for a0, b0 in ((p, q), (q, p)):
-            c = a0 + (b0 - a0) * 0.42
-            K.beam((*a0[:2], base + 0.15), (*c[:2], foot - 0.1), 0.1)
-
-
 def vent_silencer(K, u, v):
-    """Upright vent with a plate collar inside a black guard frame."""
-    K.mat("concD").lathe(
-        (u, v, 0.2), (u, v, 4.9), [(0, 0.24), (0.5, 0.24), (0.5, 0.33), (0.97, 0.33), (1, 0.27)], 20
+    """Upright vent inside a black guard frame: pipe, wider insulated head, plate collar, drain. The joints
+    and the frame's bracing are a guess."""
+    parts.turn(
+        K.mat("concD"), [(0.0, 0.42), (0.04, 0.42), (0.045, 0.24), (2.4, 0.24)], (u, v, 0), (0, 0, 1), 28
     )
-    K.mat("concL").cbox((u, v, 4.0), (1.65, 1.2, 0.06))
-    K.mat("black")
-    for x in (u - 0.7, u + 0.7):
-        for y in (v - 0.5, v + 0.5):
-            K.beam((x, y, 0), (x, y, 3.97), 0.11)
-        for z in (1.2, 3.92):
-            K.beam((x, v - 0.5, z), (x, v + 0.5, z), 0.09)
-    for y in (v - 0.5, v + 0.5):
-        K.beam((u - 0.7, y, 3.92), (u + 0.7, y, 3.92), 0.09)
+    head = [(2.4, 0.24), (2.55, 0.33), (4.7, 0.33), (4.85, 0.29), (4.9, 0.29), (4.9, 0.25), (4.7, 0.24)]
+    parts.turn(K.mat("cladding"), head, (u, v, 0), (0, 0, 1), 28)
+    for z in (2.75, 3.4, 4.5):
+        pumpparts.band(K.mat("tubing"), (u, v, z), (0, 0, 1), 0.33, 0.04, 0.006, 28)
+    flange(K, (u, v, 1.5), (u, v, 1.68), 0.24)
+    parts.rbox(K.mat("concL"), (u, v, 4.0), (1.65, 1.2, 0.06), 0.01)
+    pumpparts.pod_frame(K, (u - 0.7, v - 0.5, 0), a=1.4, b=1.0, h=3.96, w=0.11, mid=1.2)
+    parts.lever_valve(K, (u, v - 0.23, 0.5), (0, -1, 0))
 
 
 def vaporisers(K):
@@ -1769,45 +1567,62 @@ def vaporisers(K):
     right to about 1 m. Where the pipes go at their south ends is a guess."""
     K.frame((*SOUTH, FLOOR), YAW)
     west, east = (54.65, 58.55, 62.45), (94.6, 98.5, 102.4, 106.3)
-    for u in west:  # the outer row has two tall crossed panels and plain fins above them
-        vaporiser(K, u, 37.65, 2.5, 2.25, 14.7, tubes=10, foot=2.6)
-        vaporiser(K, u, 41.5, 2.5, 2.25, 14.7, 2, tubes=10, foot=2.7, rails=(6.2, 10.9))
+    # the outer row is turned round, so that its cold headers lie beside the manifold; two of its tall panels
+    # are crossed and the third is plain
+    for u in west:
+        steelwork.vaporiser(K, (u, 37.65, 0))
+        steelwork.vaporiser(K, (u, 41.5, 0), (-1, 0, 0), braced=2)
     for u in east:
-        for v in (36.95, 40.75):
-            vaporiser(K, u, v, 2.5, 2.25, 13.7, tubes=10, foot=2.5)
-    vaporiser(K, 78.1, 39.2, 2.4, 2.2, 9.55, 0, tubes=6)
-    K.mat("alu").tube((76.6, 39.4, 9.75), (79.45, 39.4, 9.75), 0.08, 12)
-    vaporiser(K, 78.2, 36.4, 2.3, 2.2, 7.5, 0, tubes=8)
+        steelwork.vaporiser(K, (u, 36.95, 0), h=13.7, foot=2.5)
+        steelwork.vaporiser(K, (u, 40.75, 0), (-1, 0, 0), h=13.7, foot=2.5)
+    steelwork.vaporiser(K, (78.1, 39.2, 0), w=2.4, d=2.2, h=9.55, foot=2.0, nx=8, ny=8, braced=0)
+    steelwork.vaporiser(K, (78.2, 36.4, 0), w=2.3, d=2.2, h=7.5, foot=2.0, nx=8, ny=8, braced=0)
     for u, v in ((75.4, 40.0), (81.1, 40.2)):
         vent_silencer(K, u, v)
     # bare manifold along the outer feet of each group, round an elbow at the east end and back to the rack
     # on a black frame; from it an elbow into every unit
     z = 2.75
-    for units, v, turn in ((west, 43.1, 64.45), (east, 42.95, 108.65)):
-        a = units[0] - 2.2
-        K.mat("taupe")
-        swept(K, [(a, v, z), (turn, v, z), (turn, 33.9, z), (turn, 33.9, 0)], 0.21, 0.55, 20, 8)
+    for units, rows, low, high, v, turn in (
+        (west, (37.65, 41.5), 2.2, 14.5, 43.1, 64.45),
+        (east, (36.95, 40.75), 2.1, 13.5, 42.95, 108.65),
+    ):
+        a = units[0] - 2.8
+        K.mat("weathered")
+        swept(K, [(a, v, z), (turn, v, z), (turn, 33.9, z), (turn, 33.9, 0)], 0.21, 0.55, 28, 9)
         blind(K, (a - 0.05, v, z), (-1, 0, 0), 0.2)
-        swept(
-            K,
-            [
-                (a + 0.55, v, z),
-                (a + 0.55, v, z + 0.65),
-                (a + 1.35, v, z + 0.65),
-                (a + 1.35, v - 0.6, z + 0.65),
-            ],
-            0.08,
-            0.25,
-            14,
-        )
-        K.mat("flangegrey")
+        # small line from the closed end down to the ground, with a hand valve
+        K.mat("weathered")
+        end = [
+            (a + 0.35, v, z),
+            (a + 0.35, v, z + 0.95),
+            (a + 0.35, v - 0.6, z + 0.95),
+            (a + 0.35, v - 0.6, 0),
+        ]
+        swept(K, end, 0.06, 0.2, 16, 7)
+        hand_valve(K, (a + 0.35, v, z + 0.52), (0, 0, 1), 0.06)
         for y in (35.0, 41.3):
-            flange(K, (turn, y - 0.08, z), (turn, y + 0.08, z), 0.21, 18)
+            flange(K, (turn, y - 0.09, z), (turn, y + 0.09, z), 0.21)
+        r, reach = 0.084, 1.245
         for u in units:
-            K.mat("flangegrey")
-            flange(K, (u - 1.0, v, z), (u - 0.8, v, z), 0.21, 18)
-            K.mat("taupe")
-            swept(K, [(u + 0.7, v, z), (u + 0.7, v, 1.75), (u + 0.7, v - 0.75, 1.75)], 0.12, 0.3, 14)
+            flange(K, (u - 1.0, v, z), (u - 0.82, v, z), 0.21)
+            # elbow into the cold header of the outer unit
+            y, x = rows[1] + reach, u - 2.3
+            path = [(x, v, z), (x, v, low), (x, y + 0.35, low), (x + 0.4, y, low), (u - 1.5, y, low)]
+            if v - y < 0.6:
+                path.pop(2)
+            K.mat("weathered")
+            swept(K, path, r, 0.13, 18, 6)
+            # and a longer pipe between the towers to the one of the inner unit
+            y, x, top = rows[0] - reach, u + 1.95, v
+            if u == units[-1]:
+                x, top = turn, 37.4
+            path = [(u + 1.5, y, low), (x, y, low), (x, y, 1.65), (x, top, 1.65), (x, top, z)]
+            swept(K, path, r, 0.13, 18, 6)
+            flange(K, (x, y + 0.5, 1.65), (x, y + 0.6, 1.65), r)
+            for q in (y + 0.3, (y + top) / 2, top - 0.3):
+                pumpparts.pipe_post(K, (x, q, 0), (1, 0, 0), h=round(1.65 - r, 2), wide=0.35)
+            blind(K, (u + 1.56, rows[0] + reach, high), (1, 0, 0), r)
+            blind(K, (u - 1.56, rows[1] - reach, high), (-1, 0, 0), r)
         for x in (*(u - 1.7 for u in units), units[-1] + 1.5):
             t_post(K, x, v, z - 0.21, 0.7, "y")
         for y in (35.6, 38.6):
@@ -1819,27 +1634,18 @@ def vaporisers(K):
             K.beam((*p, z - 0.28), (*q, z - 0.28), 0.12, 0.14)
         K.beam((*corners[0], 0.5), (*corners[1], z - 0.4), 0.09)
         K.beam((*corners[2], 0.5), (*corners[1], z - 0.4), 0.09)
-    tall_tank(K, 70.61, 37.54, 1.67, 0.35, 18.55, dome=0.12)
-    tall_tank(K, 85.5, 36.98, 1.76, 0.35, 15.9)
-    # level marks and a thin line down the road side of the white tank, a conduit box at its east edge
-    x, y, r = 70.61, 37.54, 1.67
-
-    def at(a, d, z):
-        return (x + d * math.cos(math.radians(a)), y + d * math.sin(math.radians(a)), z)
-
-    K.mat("dark")
-    for h in np.arange(3.5, 17.5, 1.42):
-        K.beam(at(62, r + 0.02, h), at(73, r + 0.02, h), 0.04, 0.06)
-    K.mat("steelD").tube(at(66, r + 0.05, 2.2), at(66, r + 0.05, 9.0), 0.04, 10)
-    K.mat("white").beam(at(48, r + 0.05, 2.6), at(48, r + 0.05, 18.3), 0.16, 0.1)
-    for h in (5.5, 9.5, 13.5):
-        K.cbox(at(48, r + 0.07, h), (0.2, 0.2, 0.3))
+    for x, y, w, kind in ((70.61, 37.54, 2.17, "west"), (85.5, 36.98, 2.26, "tan")):
+        K.mat("concL").box((x - w, y - w, 0), (x + w, y + w, 0.35))
+        tankparts.tall_tank(K, x, y, 0.35, kind)
+        pumpparts.foot_set(K, (x, y + tankparts.TALL[kind][0], 0.35))
     K.frame((*SOUTH, 0), YAW)  # heights of the shed are absolute, the eastern group stands down on the lane
     shed(K)
     for k in range(6):
-        vaporiser(K, 171.5 - 3.95 * k, 39.6, 2.9, 2.5, 13.6)
-    vaporiser(K, 174.9, 36.4, 2.6, 2.4, 9.6, 0, tubes=10)
-    tall_tank(K, 180.6, 39.9, 1.95, 0.35, 16.2, "ivory")
+        steelwork.vaporiser(K, (171.5 - 3.95 * k, 39.6, 0), w=2.9, d=2.5, h=13.6, foot=2.0, nx=10, braced=4)
+    steelwork.vaporiser(K, (174.9, 36.4, 0), w=2.6, d=2.4, h=9.6, foot=2.0, nx=10, braced=0)
+    K.mat("concL").box((178.15, 37.45, 0), (183.05, 42.35, 0.35))
+    tankparts.tall_tank(K, 180.6, 39.9, 0.35, "east")
+    pumpparts.foot_set(K, (180.6 + tankparts.TALL["east"][0], 39.4, 0.35), (0, -1, 0), drop=0.055)
 
 
 def wall_unit(K, x, y, d):
@@ -2023,8 +1829,8 @@ def road_wall(K):
         d = unit(b - a)
         out = V(-d[1], d[0], 0)  # towards the road
         up = V(0, 0, 1)
-        K.mat("concL").beam(a + up * (h / 2 - 0.15), b + up * (h / 2 - 0.15), 0.4, h + 0.3)
-        K.mat("dark").beam(a + out * 0.22 + up * h / 2, b + out * 0.22 + up * h / 2, 0.04, h - 0.07)
+        K.mat("wallP").beam(a + up * (h / 2 - 0.15), b + up * (h / 2 - 0.15), 0.4, h + 0.3)
+        K.mat("wallK").beam(a + out * 0.22 + up * h / 2, b + out * 0.22 + up * h / 2, 0.04, h - 0.07)
         for i in range(1, n + 1):
             c = a + (b - a) * i / n
             K.mat("black").beam(
@@ -2033,55 +1839,43 @@ def road_wall(K):
             K.mat("concD").beam(c - out * 0.2, c - out * 0.2 + up * h, 0.04, 0.03, up=out)
 
 
-def cold_line(K, pts, r, bare=(), pitch=5.7, first=2.8, n=18):
-    """Cold pipe through the racks: black jacket on the straight parts, bare elbows, pale collars in pairs.
+def cold_line(K, pts, r, bare=(), pitch=5.7, first=2.8, open_at=(), joints=()):
+    """Cold pipe through the racks: black jackets on the straight pieces, bare elbows, bare joints in between.
 
-    bare: numbers of the legs that have no jacket."""
-    P = [V(*p) for p in pts]
-    way = [unit(b - a) for a, b in zip(P, P[1:])]
-    long = [np.linalg.norm(b - a) for a, b in zip(P, P[1:])]
-    cuts = [0.0]
-    for i in range(1, len(P) - 1):
-        turn = math.acos(max(-1.0, min(1.0, float(way[i - 1] @ way[i]))))
-        cuts.append(min(2.8 * r * math.tan(turn / 2), 0.46 * long[i - 1], 0.46 * long[i]))
-        K.mat("taupe")
-        half = math.tan(max(turn, 0.02) / 2)
-        reach = [min(cuts[i] + 0.7 * r, 0.49 * long[j]) for j in (i - 1, i)]
-        if turn > 0.02:
-            ends = P[i] - way[i - 1] * reach[0], P[i] + way[i] * reach[1]
-            swept(K, [ends[0], P[i], ends[1]], r * 0.98, cuts[i] / half, n, 8)
-    cuts.append(0.0)
-
-    def collar(p, d):
-        K.mat("tan")
-        for t in (-0.09, 0.09):
-            K.lathe(p + d * (t - 0.05), p + d * (t + 0.05), [(0, r * 1.05), (1, r * 1.05)], n, False)
-
-    for i, d in enumerate(way):
-        t0 = cuts[i] + (0.7 * r if i else 0)
-        t1 = long[i] - cuts[i + 1] - (0.7 * r if i + 1 < len(way) else 0)
-        if t1 - t0 < 0.05:
-            continue
-        K.mat("taupe" if i in bare else "black").tube(P[i] + d * t0, P[i] + d * t1, r, n)
+    bare: numbers of the legs without a jacket; open_at: places of tees, joints: places of flange pairs, where
+    the pipe is bare too."""
+    rb, bend = 0.84 * r, 2.8 * r
+    K.mat("taupe")
+    pumpparts.piped(K, pts, rb, bend, 22, 8)
+    cuts = {i + 1: q[3] + 0.5 * r for i, q in enumerate(pumpparts.elbows(pts, bend))}
+    places = [(c, 1.9 * r) for c in open_at] + [(c, 0.36) for c in joints]
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
         if i in bare:
-            continue
-        if t1 - t0 > 0.6:
-            if i:
-                collar(P[i] + d * (t0 + 0.05), d)
-            if i + 1 < len(way):
-                collar(P[i] + d * (t1 - 0.05), d)
-        for t in np.arange(t0 + first, t1 - 1.0, pitch):
-            collar(P[i] + d * t, d)
+            a, b = V(*a), V(*b)
+            length = np.linalg.norm(b - a)
+            for t in np.arange(1.5, length - 1.0, 3.0):
+                K.mat("taupe")
+                pumpparts.bead(K, a + (b - a) * t / length, b - a, rb, 22)
+        else:
+            straight(K, [a, b], {j: cuts[i + j] for j in (0, 1) if i + j in cuts}, r, pitch, first, places)
+    rest(K, pts, r)
+    for c in joints:
+        for a, b in zip(pts, pts[1:]):
+            a, b = V(*a), V(*b)
+            d = unit(b - a)
+            t = float((V(*c) - a) @ d)
+            if 0 < t < np.linalg.norm(b - a) and np.linalg.norm(V(*c) - a - d * t) < 0.3:
+                K.mat("flangegrey")
+                flange(K, a + d * (t - 0.1), a + d * (t + 0.1), rb)
 
 
 def tee(K, c, d, r):
-    """Bare piece of a jacketed pipe where a branch goes off; c = middle, d = direction of the pipe."""
+    """Weld seams of the bare piece of an insulated pipe where a branch goes off; d = direction of the
+    pipe."""
     c, d = V(*c), unit(V(*d))
-    K.mat("taupe").tube(c - d * 1.7 * r, c + d * 1.7 * r, r * 1.02, 18)
-    K.mat("tan")
+    K.mat("taupe")
     for s in (-1, 1):
-        q = c + d * s * 1.75 * r
-        K.lathe(q - d * 0.05, q + d * 0.05, [(0, r * 1.06), (1, r * 1.06)], 18, False)
+        pumpparts.bead(K, c + d * s * 1.5 * r, d, r * 0.84, 22)
 
 
 def pipe_rack(K, p, q, w, posts, levels, trays=(), cap=None, rust=(), base=PAD):
@@ -2093,52 +1887,26 @@ def pipe_rack(K, p, q, w, posts, levels, trays=(), cap=None, rust=(), base=PAD):
     d = unit(q - p)
     s = V(-d[1], d[0], 0)
     up = V(0, 0, 1)
-    head = cap or levels[-1] + 0.6
+    head = round((cap or levels[-1] + 0.6) - base, 2)
+    tops = tuple(round(z - base, 2) for z in levels)
     for i, t in enumerate(posts):
         c = p + d * t
-        for e in (-w / 2, w / 2):
-            foot = c + s * e
-            K.mat("black").ibeam(foot + up * base, foot + up * head, 0.28, 0.28)
-            K.cbox(foot + up * (base + 0.02), (0.55, 0.55, 0.04))
-            K.mat("steel")
-            for a in (-0.2, 0.2):
-                for b in (-0.2, 0.2):
-                    K.tube(foot + V(a, b, base + 0.04), foot + V(a, b, base + 0.09), 0.03, 6)
-            if head > 8.5:  # bolted joints half way up the tall posts
-                for z in (6.54, 7.74):
-                    for h in (-0.03, 0.03):
-                        K.mat("black").cbox(foot + up * (z + h), (0.4, 0.4, 0.04))
-                    K.mat("steel")
-                    for a in (-0.16, 0.16):
-                        for b in (-0.16, 0.16):
-                            K.tube(foot + V(a, b, z - 0.08), foot + V(a, b, z + 0.08), 0.026, 6)
-        K.mat("black")
-        for z in levels:
-            K.ibeam(c - s * w / 2 + up * (z - 0.15), c + s * w / 2 + up * (z - 0.15), 0.22, 0.3)
+        pumpparts.rack_bent(K, c + up * base, d, w=w, levels=tops, head=head, spliced=head > 7.2)
+        BENTS.append((c, d, w / 2, levels))
         if i + 1 < len(posts) and posts[i + 1] - t < 3.4:  # the short bays are the braced ones
-            g = p + d * posts[i + 1]
+            span = round(posts[i + 1] - t, 2)
             for e in (-w / 2, w / 2):
-                a, b = c + s * e, g + s * e
-                K.beam(a + up * (base + 0.3), b + up * (levels[0] - 0.4), 0.12)
-                K.beam(b + up * (base + 0.3), a + up * (levels[0] - 0.4), 0.12)
-        K.mat("concL")  # pale cap plates
-        for e in (-w / 2, w / 2):
-            K.cbox(c + s * e + up * (head + 0.02), (0.46, 0.46, 0.04))
+                pumpparts.rack_brace(
+                    K, c + s * e + up * (base + 0.35), d, span=span, rise=round(tops[0] - 0.75, 2)
+                )
     for i, z in enumerate(levels):
         K.mat("rust" if i in rust else "black")
-        for e in (-w / 2, w / 2):
-            K.ibeam(
-                p + d * posts[0] + s * e + up * (z - 0.15),
-                p + d * posts[-1] + s * e + up * (z - 0.15),
-                0.16,
-                0.28,
-            )
-    for off, z, r in trays:
-        a, b = p + d * posts[0] + s * off + up * z, p + d * posts[-1] + s * off + up * z
-        K.mat("steelD").beam(a, b, 2 * r, 0.03)
-        for e in (-r, r):
-            K.beam(a + s * e + up * 0.06, b + s * e + up * 0.06, 0.03, 0.14)
-        K.mat("black").beam(a + up * 0.05, b + up * 0.05, 1.5 * r, 0.07)
+        for a, b in zip(posts, posts[1:]):
+            for e in (-w / 2, w / 2):
+                u, v = (p + d * t + s * e + up * (z - 0.15) for t in (a + 0.158, b - 0.158))
+                K.ibeam(u, v, 0.16, 0.28)
+    for off, z, half in trays:
+        tray_run(K, p + d * posts[0] + s * off + up * z, p + d * posts[-1] + s * off + up * z, half)
 
 
 def bays(a, b, avoid=()):
@@ -2174,15 +1942,15 @@ def racks(K):
     lv = (4.4, 5.95, 7.45)
     tall = (4.4, 5.95, 7.45, 8.66)
     # along the blast wall
-    x = (14.4, 17.6, 23.0, 28.3, 31.5, 39.5, 42.7, 46.0, 52.1, 55.3, 58.5)
-    pipe_rack(K, (0, -22.02), (60, -22.02), 3.15, x, lv, [(1.3, 4.45, 0.22)], 8.05)
+    x = (14.4, 17.6, 23.0, 28.9, 31.5, 39.5, 42.7, 46.0, 52.1, 55.3, 58.5)
+    pipe_rack(K, (0, -22.02), (60, -22.02), 3.15, x, lv, [(1.15, 4.45, 0.22)], 8.05)
     # the spine starts as low as the wall rack and goes on 1.1 m higher from the head rack
     pipe_rack(K, (61.92, 0), (61.92, 1), 3.15, (-19.8, -16.7, -13.6), lv, [(1.2, 4.45, 0.22)], 8.05)
     y = (-8.95, -5.1, -1.9, 3.2, 9.6, 14.45, 20.8, 23.05, 29.25)
     pipe_rack(K, (61.7, 0), (61.35, 30), 3.15, y, tall, [(1.2, 4.45, 0.22)], 9.15, (1, 3))
     # head rack over the end of the south row, with a bay to the north for the suction pipes
-    x = (31.55, 33.75, 36.0, 40.0, 43.0, 48.3, 51.5, 54.6)
-    pipe_rack(K, (0, -7.0), (60, -7.0), 3.2, x, tall, (), 9.15)
+    x = (5.4, 8.5, 11.7, 17.0, 20.0, 24.0, 26.25, 28.45)  # from the east, so that its conduits are south
+    pipe_rack(K, (60, -7.0), (0, -7.0), 3.2, x, tall, (), 9.15)
     K.mat("black")
     for z in (7.3, 8.5):
         for x in (31.55, 33.75):
@@ -2192,7 +1960,7 @@ def racks(K):
             K.beam((54.6, y, z), (60.2, y, z), 0.2, 0.28)
     for x in (31.55, 33.75):
         K.mat("black").ibeam((x, -2.25, PAD), (x, -2.25, 9.15), 0.28, 0.28)
-        K.cbox((x, -2.25, PAD + 0.02), (0.55, 0.55, 0.04))
+        steelwork.column_foot(K, (x, -2.25, PAD), w=0.5)
         K.mat("concL").cbox((x, -2.25, 9.17), (0.46, 0.46, 0.04))
     # feed rack from the north row to the spine
     x = (44.3, 47.3, 50.35, 53.9, 58.7)
@@ -2201,7 +1969,7 @@ def racks(K):
     arms = [x + e for x in STORAGE for e in (0, 0.8)]
     x = bays(65.6, 82.5, arms)
     pipe_rack(K, (0, 32.4), (1, 32.4), 3.2, x, tall, [(0.7, 4.45, 0.3)], 9.15, (1, 3))
-    x = bays(85.4, 147.0, arms)
+    x = [t - 0.6 if abs(t - 116.88) < 0.1 else t for t in bays(85.4, 147.0, arms)]
     pipe_rack(K, (0, 31.95), (1, 31.95), 3.2, x, tall, [(0.7, 4.45, 0.3)], 9.15, (1, 3))
     rack_pipes(K)
 
@@ -2229,6 +1997,8 @@ def rack_pipes(K):
         ],
         r,
         (0, 4, 5, 6, 10),
+        open_at=((50.3, -6.1, top),),
+        joints=((33.15, -0.68, top), (55.9, -6.1, top)),
     )
     # its second suction pipe branches off the thick pipe of the spine
     cold_line(
@@ -2257,6 +2027,7 @@ def rack_pipes(K):
         ],
         r,
         (0, 1),
+        open_at=((38.7, -7.35, z),),
     )
     # two overhead bends south of the row's end: one from the outer header, one from the discharge pipe
     cold_line(
@@ -2273,22 +2044,16 @@ def rack_pipes(K):
         ],
         0.29,
         (0, 1, 3),
+        joints=((36.8, -9.4, 5.35),),
     )
     cold_line(
         K,
         [(38.7, -7.35, z), (38.7, -9.4, z), (38.7, -9.4, 1.95), (35.6, -9.4, 1.95), (35.6, -9.4, PAD)],
         0.29,
         (0,),
+        joints=((38.7, -9.4, 6.0),),
     )
     tee(K, (38.7, -7.35, z), (1, 0, 0), r)
-    K.mat("flangegrey")
-    for p, q in (
-        ((33.15, -0.8, top), (33.15, -0.55, top)),
-        ((55.7, -6.1, top), (55.95, -6.1, top)),
-        ((36.8, -9.4, 5.45), (36.8, -9.4, 5.25)),
-        ((38.7, -9.4, 6.1), (38.7, -9.4, 5.9)),
-    ):
-        flange(K, p, q, r, 20)
     # wall to spine to tanks: the outer pipe in the upper layer and one in the layer below it
     cold_line(
         K,
@@ -2296,11 +2061,13 @@ def rack_pipes(K):
             (17.4, -22.6, z),
             (62.75, -22.6, z),
             (62.4, 32.0, z),
-            *north_lane(32.0, z, 144.6),
+            *north_lane(32.0, z, 146.1),
         ],
         r,
         (3,),
+        open_at=((62.6, -6.35, z), (143.7, 31.55, z), (145.6, 31.55, z)),
     )
+    blind(K, (146.12, 31.55, z), (1, 0, 0), r * 0.84)
     low = 6.28
     cold_line(
         K,
@@ -2314,6 +2081,7 @@ def rack_pipes(K):
         ],
         r,
         (4,),
+        open_at=((145.6, 31.85, low), (61.95, 30.93, low)),
     )
     # supply of the valve skids, on to the tanks
     cold_line(
@@ -2327,6 +2095,7 @@ def rack_pipes(K):
         ],
         0.27,
         (3,),
+        open_at=((60.7, 31.9, low - 0.06),),
     )
     tee(K, (145.6, 31.85, low), (1, 0, 0), r)
     # two thinner pipes come up beside the first tank and run on the top of the spine
@@ -2382,6 +2151,8 @@ def feed_pipes(K):
         ],
         r,
         (0, 4),
+        open_at=((41.85, 30.93, z),),
+        joints=((48.6, 29.1, 6.2),),
     )
     y0 = 25.06
     cold_line(
@@ -2412,16 +2183,9 @@ def feed_pipes(K):
         ],
         r,
         (0, 2, 3),
+        joints=((49.75, 28.95, 6.7), (49.75, 28.95, 3.6)),
     )
     tee(K, (61.95, 30.93, low), (0, 1, 0), 0.33)
-    K.mat("flangegrey")
-    for p, q in (
-        ((41.1, 30.93, z), (41.3, 30.93, z)),
-        ((48.6, 29.1, 6.3), (48.6, 29.1, 6.1)),
-        ((49.75, 28.95, 6.95), (49.75, 28.95, 6.75)),
-        ((49.75, 28.95, 3.7), (49.75, 28.95, 3.5)),
-    ):
-        flange(K, p, q, r, 20)
     for x, y in ((40.25, 28.4), (41.2, 26.8)):
         t_post(K, x, y, z - r, 0.6)
 
@@ -2435,8 +2199,8 @@ def small_lines(K):
                 (16.6, -21.75, PAD),
                 (16.6, -21.75, z),
                 (61.3, -21.75, z),
-                (60.95, 33.2, z),
-                *north_lane(33.2, z, 146.4),
+                (60.95, 33.7, z),
+                *north_lane(33.7, z, 146.4),
                 (146.4, 32.75, FLOOR),
             ],
             0.2,
@@ -2453,7 +2217,7 @@ def small_lines(K):
             0.15,
             "white",
         ),
-        ([(34.7, -7.0, PAD), (34.7, -7.0, z), (61.2, -7.0, z)], 0.2, "steel"),
+        ([(34.7, -7.0, PAD), (34.7, -7.0, z), (58.9, -7.0, z), (59.55, -7.0, 5.25)], 0.2, "steel"),
         ([(43.4, 31.3, PAD), (43.4, 31.3, z), (60.97, 31.3, z)], 0.2, "steel"),
     ):
         K.mat(colour)
@@ -2467,6 +2231,11 @@ def small_lines(K):
             d = (b - a) / length
             for t in np.arange(3.0, length - 2.0, 12.6):
                 flange(K, a + d * (t - 0.1), a + d * (t + 0.1), r, 12)
+    # end of the third one: over the cable tray of the spine and down on the first
+    K.mat("steel")
+    swept(
+        K, [(59.5, -7.0, 5.2), (59.55, -7.0, 5.25), (61.21, -7.0, 5.25), (61.21, -7.0, z)], 0.2, 0.32, 14, 7
+    )
 
 
 def rack_east(K):
@@ -2479,152 +2248,98 @@ def rack_east(K):
     d = unit(q - p)
     s, up = V(-d[1], d[0], 0), V(0, 0, 1)
     length = np.linalg.norm(q - p)
+    w = 1.55
+    feet = np.arange(1.0, length - 2, 12.0)
+    for x in feet:
+        c = p + d * x
+        pumpparts.road_trestle(K, c, d, w=w)
+        for k in (0, 2.0):  # the lane falls away under the first ones: blocks of concrete there
+            for leg in (c + d * k + s * w, c + d * k - s * w):
+                if (low := lane_top(*leg[:2])) < 0.27:
+                    K.mat("concL").cbox((*leg[:2], (low + 0.2) / 2), (0.72, 0.72, 0.4 - low))
+        for k in (0, 2.0):
+            BENTS.append((c + d * k, d, w, (4.07, 4.8, 5.40, 6.25, 7.62)))
     for off, z, r, kind in (
-        (0.4, 8.0, 0.37, "black"),
-        (-0.4, 8.0, 0.37, "black"),
-        (0, 5.9, 0.48, "black"),
-        (-1.15, 6.4, 0.13, "black"),
-        (1.0, 5.15, 0.09, "taupe"),
-        (0.72, 4.9, 0.07, "taupe"),
-        (0.4, 4.9, 0.09, "taupe"),
+        (0.4, 7.99, 0.37, "black"),
+        (-0.4, 7.99, 0.37, "black"),
+        (0, 5.88, 0.48, "black"),
+        (-1.15, 6.38, 0.13, "black"),
+        (1.0, 5.07, 0.09, "taupe"),
+        (0.72, 4.87, 0.07, "taupe"),
+        (0.4, 4.89, 0.09, "taupe"),
         (0.95, 4.25, 0.18, "black"),
-        (0.2, 4.25, 0.12, "taupe"),
+        (0.2, 4.19, 0.12, "taupe"),
     ):
         a, b = p + s * off + up * z, q + s * off + up * z
-        if r == 0.48:
-            b = b - d * 7.1  # farm1.py goes on from here
-        K.mat(kind).tube(a, b, r, 20 if r > 0.3 else 12)
+        thick = r == 0.48
+        if thick:
+            b = b - d * 9.35  # farm1.py goes on from here
+        bare = r * 0.84 if kind == "black" else r
+        K.mat("weathered").tube(a, b, bare, 26 if r > 0.3 else 16)
+        if kind == "black":
+            # a flange pair between the posts of every second trestle on the thick pipe
+            joints = [a + d * (x + 1.0) for x in feet[1::2]] if thick else []
+            straight(K, [a, b], {}, r, 6.1, 2.6 + r, [(c, 0.42) for c in joints])
+            for c in joints:
+                pumpparts.pair(K, c, d, k=bare / 0.25, bolts=20)
+        else:
+            for x in np.arange(5.0 + 10 * r, length - 3, 12.2):
+                pumpparts.bead(K.mat("weathered"), a + d * x, d, r, 16)
+            for x in np.arange(9.0 + 20 * r, length - 3, 36.6):
+                flange(K, a + d * (x - 0.07), a + d * (x + 0.07), r)
         if r == 0.37:
-            K.mat("taupe").lathe(b, b + d * 0.3, [(0, r), (0.5, r * 0.85), (1, 0.05)], 20)
-        for x in np.arange(
-            2.6 + r, length - (7.5 if r == 0.48 else 0.5), 6.1
-        ):  # bare weld collars on the jackets
-            if kind == "black":
-                K.mat("taupe").lathe(
-                    a + d * (x - 0.2), a + d * (x + 0.2), [(0, r + 0.012), (1, r + 0.012)], 20, False
-                )
-                if r == 0.48 and int(x) % 2:
-                    flange(K, a + d * (x + 0.3), a + d * (x + 0.55), r * 0.86, 24)
-    a = p - s * 0.75 + up * 4.22
-    K.mat("steelD").beam(a, a + d * length, 0.5, 0.04)
-    for e in (-0.25, 0.25):
-        K.beam(a + s * e + up * 0.06, a + s * e + up * 0.06 + d * length, 0.03, 0.14)
-    w = 1.55
-    for x in np.arange(1.0, length - 2, 12.0):
-        c = p + d * x
-        K.mat("black")
-        for e in (-w, w):
-            top = 8.7 if e > 0 else 7.8
-            for k in (0, 2.0):
-                f = c + d * k + s * e
-                K.beam(f, f + up * top, 0.2)
-                K.cbox(f + up * 0.05, (0.5, 0.5, 0.06))
-                K.beam(
-                    f + up * 0.35, c + d * 1.0 + s * e + up * 3.8, 0.14
-                )  # the two braces meet in the middle
-            for z in (3.9, 4.7, 6.15, 7.45):
-                K.beam(c + s * e + up * z, c + s * e + up * z + d * 2.0, 0.14, 0.2)
-        for k in (0, 2.0):
-            for z, h in ((3.92, 0.3), (4.7, 0.2), (5.28, 0.24), (7.48, 0.28)):
-                K.ibeam(c + d * k - s * w + up * z, c + d * k + s * w + up * z, 0.2, h)
-            K.beam(c + d * k - s * w + up * 6.18, c + d * k - s * 0.7 + up * 6.18, 0.14)
+            K.mat("weathered")
+            parts.turn(K, [(0, bare), (0.05, bare), (0.22, bare * 0.66), (0.24, bare * 0.6)], b, d, 26)
+            blind(K, b + d * 0.3, d, bare * 0.6)
+        elif thick:  # reducer to the pipe of the expansion loop
+            K.mat("weathered")
+            parts.turn(K, [(0, bare), (0.05, bare), (0.24, 0.3), (0.3, 0.3)], b, d, 26)
+        elif r < 0.15:  # farm1.py takes the other ends down to the loading yard
+            blind(K, a, -d, bare)
+        rest(K, [a, b], r)
+        if r == 0.09 and off == 1.0:  # this one hangs under the beams
+            for x in feet:
+                for k in (0, 2.0):
+                    parts.u_bolt(K, a + d * (x + k), d, -up, 0.9)
+    a = p - s * 0.75 + up * 4.16
+    b = a + d * (length - 1.6)
+    tray_run(K, a, b, 0.25)
+    for c, e, low in ((a, -d, FLOOR), (b, d, 0.36)):  # its ends come down to the ground
+        tray_run(K, c + e * 0.1, c + e * 0.1 - up * (c[2] - low), 0.25, e)
     # the step north from the rack in front of the west tanks; its pipes are in rack_pipes()
-    K.mat("black").tube((147.0, 42.8, 5.9), (150.0, 42.8, 5.9), 0.48, 20)
+    K.mat("weathered").tube((147.0, 42.8, 5.88), (150.0, 42.8, 5.88), 0.4, 26)
+    lagged(K, (147.0, 42.8, 5.88), (149.9, 42.8, 5.88), 0.48)
     for y, top in ((38.0, 8.1), (41.0, 7.83)):
-        for x in (146.2, 149.4):
-            K.ibeam((x, y, FLOOR), (x, y, 9.1), 0.22, 0.22)
-        for z in (5.45, top):
-            K.ibeam((146.2, y, z - 0.15), (149.4, y, z - 0.15), 0.2, 0.3)
+        pumpparts.rack_bent(
+            K,
+            (147.8, y, FLOOR),
+            (0, 1, 0),
+            w=3.2,
+            levels=(round(5.45 - FLOOR, 2), round(top - FLOOR, 2)),
+            head=round(9.1 - FLOOR, 2),
+            spliced=False,
+        )
     # bundle of cable trays that comes down on the road side: ground picture and 13 December aerial
     for i in range(5):
         x = 136.9 + 0.62 * i
         path = [V(x, 33.7, 5.5), V(x, 38.1, 5.5), V(x, 38.8, 4.8), V(x, 38.8, FLOOR)]
         for a, b in zip(path, path[1:]):
-            n = unit(V(0, a[2] - b[2], b[1] - a[1]))
-            K.mat("steelD")
-            for e in (-0.22, 0.22):
-                K.beam(a + V(e, 0, 0), b + V(e, 0, 0), 0.03, 0.12, up=n)
-            K.mat("black").beam(a - n * 0.02, b - n * 0.02, 0.36, 0.06, up=n)
+            tray_run(K, a, b, 0.22, unit(V(0, a[2] - b[2], b[1] - a[1])))
 
 
-# middle of each big storage tank, metres east of the south row's west-most motor along the row direction
 STORAGE = [68.55, 75.38, 82.08, 91.25, 97.78, 104.33, 111.03, 117.73, 125.48, 132.03, 138.73, 145.43]
 STORAGE += [151.74, 157.91]
 STACKS = [188.86, 195.0, 201.15, 207.3]  # white tanks with a vent stack at the north end
 BANDED = [213.5, 219.7]  # beige, with stiffening rings; not connected to anything
 ARMS = [225.79, 231.98, 238.15, 244.26]  # white tanks fed from the rack by an arm
+WIDE = ((264.1, -1), (272.6, 1))  # wide tanks: middle, side on which the vent pipe comes down
 AXIS = 6.7  # height of every long tank's middle line
 FLOOR = 1.3  # the tanks stand on a raised slab, level with the pump pad
 
 
-def long_tank(K, x, n, colour="white", rings=False, south=None):
-    """Storage tank 6.1 m wide and 48.9 m long, north tip at y = n, on two pairs of pedestals.
-
-    Length, supports and height: aerial of 7 December 2026 (its camera was solved from ten tanks, about 1 px
-    left over). Lifting brackets and round covers: aerial of 13 December 2026. The frame's origin has to lie
-    on the slab the tank stands on."""
-    r, z, s = 3.05, AXIS - FLOOR, n - 48.9 if south is None else south  # the frame lies on the slab
-    K.mat(colour).tank((x, n, z), (x, s, z), r, 0.45, 40)
-    for i in range(6):  # round caps in an arc on the north head: ground pictures of 5 November 2026
-        a = math.radians(-34 + 13.6 * i)
-        q = V(x + 2.05 * math.sin(a), n - 1.37 * (1 - math.sqrt(1 - (2.05 / r) ** 2)), z + 2.05 * math.cos(a))
-        K.tube(q - V(0, 0.15, 0), q + V(0, 0.12, 0), 0.18, 16)
-    for y in (n - 10.9, n - 37.5):
-        K.mat(colour).lathe((x, y - 0.04, z), (x, y + 0.04, z), [(0, r + 0.012), (1, r + 0.012)], 40, False)
-        for e in (-1, 1):
-            K.mat(colour).beam(
-                (x + e * 1.75, y, z - 3.5), (x + e * 2.32, y, z - 1.75), 0.2, 0.95, up=(e, 0, 0)
-            )
-            K.cbox((x + e * 1.75, y, z - 3.5), (0.8, 1.05, 0.06))
-            K.mat("dark").tube((x + e * 1.75, y, 0.1), (x + e * 1.75, y, z - 3.52), 0.36, 18)
-            K.cbox((x + e * 1.75, y, 0.05), (1.05, 1.05, 0.1))
-            K.bolts((x + e * 1.75, y, 0.08), (0, 0, 1), 0.44, 8, 0.05, 0.06)
-            out, up = V(e * 0.76, 0, 0.65), V(-e * 0.65, 0, 0.76)  # bracket on the shoulder, 40 deg up
-            c = V(x, y, z) + out * r
-            K.mat("steelD").beam(c - up * 0.3, c + up * 0.12, 0.05, 0.5, up=out)
-            K.beam(c - out * 0.02, c + out * 0.34, 0.34, 0.06, up=up)
-            K.beam(c + out * 0.3 - V(0, 0.25, 0), c + out * 0.3 + V(0, 0.25, 0), 0.12, 0.05, up=out)
-            c = V(x, y - 0.35, z) + V(e * 0.5, 0, 0.866) * r
-            K.mat(colour).tube(c, c + V(e * 0.5, 0, 0.866) * 0.05, 0.24, 16)
-    if rings:
-        for i in range(16):
-            y = s + 4.2 + 2.68 * i
-            K.mat("dark").lathe((x, y - 0.05, z), (x, y + 0.05, z), [(0, r + 0.05), (1, r + 0.05)], 40, False)
-        for v in (-9.57, -3.46, 1.81, 9.86, 16.75, 22.09, 28.07):
-            K.mat("rust").box((x - 0.24, v - 0.22, z + r - 0.03), (x + 0.24, v + 0.22, z + r + 0.32))
-        for u, h in ((-1.6, 3.2), (-0.9, 3.8), (0, 3.1), (0.5, 4.4), (1.2, 3.5), (1.8, 3.9)):  # capped stubs
-            K.mat("steel").tube((x + u, n - 0.5, h), (x + u, n + 0.45, h), 0.07, 10)
-            K.tube((x + u, n + 0.45, h), (x + u, n + 0.52, h), 0.13, 10)
-
-
 def head_pipes(K, x, n):
     """Thin pipes out of the lower half of a north head, down into a low black rack of valves and pipes."""
-    end = n + 1.1
-    K.mat("steel")
-    for i in range(8):
-        u = -1.75 + 0.5 * i
-        h = AXIS - FLOOR - math.sqrt(max(2.75**2 - u * u, 0.5)) + 0.35
-        swept(
-            K, [(x + u, n - 0.6, h), (x + u, end + 0.06 * (i % 3), h), (x + u, end, 1.3)], 0.06, 0.45, 10, 4
-        )
-        K.tube((x + u, n - 0.02, h), (x + u, n + 0.06, h), 0.12, 10)
-    K.mat("black")
-    for u in (-2.2, 0, 2.2):
-        for y in (end - 0.35, end + 1.5):
-            K.beam((x + u, y, 0), (x + u, y, 1.9), 0.12)
-        for z in (0.4, 1.9):
-            K.beam((x + u, end - 0.35, z), (x + u, end + 1.5, z), 0.1)
-    for y, z, r in (
-        (end, 1.25, 0.13),
-        (end + 0.55, 1.0, 0.18),
-        (end + 1.1, 1.3, 0.13),
-        (end + 0.5, 0.55, 0.15),
-    ):
-        K.tube((x - 2.3, y, z), (x + 2.3, y, z), r, 14)
-    for i in range(7):  # hand valves and actuators, too dense to tell apart in the pictures
-        u = -1.8 + 0.6 * i
-        K.tube((x + u, end + 0.1, 1.05), (x + u, end + 1.25, 1.2), 0.06, 10)
-        K.cbox((x + u, end + 0.75 + 0.2 * (i % 2), 1.55), (0.2, 0.24, 0.34))
+    pumpparts.head_set(K, (x, n, 0), axis=round(AXIS - FLOOR, 2))
 
 
 def container(K, x, y, length, top):
@@ -2652,32 +2367,43 @@ def storage(K):
     K.frame((*SOUTH, FLOOR), YAW)  # everything here is measured from the slab
     for i, x in enumerate(STORAGE):
         n = 27.3
-        paint = "ivory" if i < 3 else "beige" if i < 8 else "linen" if i < 12 else "white"
-        long_tank(K, x, n, paint)
+        paint = "tkIvory" if i < 3 else "tkBeige" if i < 8 else "tkLinen" if i < 12 else "tkWhite"
+        tankparts.long_tank(K, x, n, AXIS - FLOOR, paint)
         # arm from the rack: jacketed pipe, bare elbow and riser down to the pipes under the head
         y, z = 32.0 if x < 83 else 31.55, Z_WALL - FLOOR
-        jacketed(K, [(x, y, z), (x, 29.6, z)], 0.24, 1.0)
-        tee(K, (x, y, z), (1, 0, 0), 0.33)
+        if i < 12:
+            jacketed(K, [(x, y, z), (x, 29.6, z)], 0.24, 1.0)
+            tee(K, (x, y, z), (1, 0, 0), 0.33)
+        else:  # these two lie past the end of that rack: from below the thick pipe that goes on east
+            # between two of the tall vaporisers
+            z, u, low = 5.1 - FLOOR, 153.84 if x < 155 else 157.76, 0.02 - FLOOR
+            y = 42.8 + 0.0144 * (u - 151.7)
+            K.mat("weathered")
+            way = [(u, y, 5.45 - FLOOR), (u, y, z), (u, 34.6, z), (x, 32.4, z), (x, 29.5, z)]
+            swept(K, way, 0.2, 0.32, 20, 8)
+            lagged(K, (u, 41.2, z), (u, 36.6, z), 0.24)
+            ball_valve(K, (u, 35.9, z), (0, 1, 0), 0.2)
+            for q, v, h in ((u, 38.2, low), (u, 35.1, 0), (x, 30.9, 0)):
+                pumpparts.pipe_post(K, (q, v, h), (0, 1, 0), h=round(z - 0.2 - h, 2), wide=0.7)
+                pumpparts.strap(K, (q, v, z), (0, 1, 0), k=0.8)
         K.mat("steel")
-        swept(K, [(x, 29.6, z), (x, 28.95, z), (x, 28.95, 1.0)], 0.24, 0.6, 16)
+        swept(K, [(x, 29.6, z), (x, 28.95, z), (x, 28.95, 1.85)], 0.24, 0.6, 16)
+        down = [(0, 0.24), (0.06, 0.24), (0.32, 0.15), (0.6, 0.15), (0.67, 0.17), (0.7, 0.2)]
+        parts.turn(K, down, (x, 28.95, 1.85), (0, 0, -1), 22)
         flange(K, (x, 28.95, 2.7), (x, 28.95, 2.48), 0.22, 14)
         z = 6.28 - FLOOR
-        swept(K, [(x + 0.8, y + 0.3, z), (x + 0.8, 29.3, z), (x + 0.8, 29.3, 1.2)], 0.1, 0.3, 12)
+        if i < 12:
+            swept(K, [(x + 0.8, y + 0.3, z), (x + 0.8, 29.5, z), (x + 0.8, 29.5, 1.35)], 0.1, 0.3, 12)
+            flange(K, (x + 0.8, 29.5, 3.3), (x + 0.8, 29.5, 3.44), 0.1)
+            hand_valve(K, (x + 0.8, 29.5, 2.55), (0, 0, 1), 0.1)
         head_pipes(K, x, n)
-        hand_valve(K, (x + 1.25, 29.6, 0.7), (1, 0, 0), 0.14)
-        K.mat("black").tube((x - 2.6, 28.5, 0), (x - 2.6, 28.5, 7.4), 0.09, 12)  # vent post beside the head
-        K.tube((x - 2.6, 28.5, 7.4), (x - 2.6, 28.5, 7.5), 0.15, 12)
+        hand_valve(K, (x + 1.55, 28.9, 0.55), (1, 0, 0), 0.15)
+        if not 5 <= i < 12:  # vent post beside the head; farm1.py draws the other seven
+            pumpparts.vent_post(K, (x - 2.6, 28.5, 0), h=7.5)
     # in the gap: a 20 foot container, two upright vessels, a 40 foot unit with three fans and a long cabinet
     container(K, 84.9, -1.85, 5.9, 2.7)
     for x, y in ((86.0, 5.7), (87.0, 7.5)):
-        K.mat("ivory").lathe(
-            (x, y, 0.7), (x, y, 5.1), [(0, 0.05), (0.07, 0.6), (0.9, 0.6), (0.97, 0.4), (1, 0.02)], 24
-        )
-        K.mat("steelD")
-        for i in range(3):
-            q = (x + 0.45 * math.cos(2.1 * i + 0.4), y + 0.45 * math.sin(2.1 * i + 0.4))
-            K.beam((*q, 0), (*q, 1.2), 0.1)
-        K.mat("steel").pipe([(x, y, 5.05), (x, y, 5.35), (x + 0.85, y, 5.35), (x + 0.85, y, 0.6)], 0.05, 10)
+        tankparts.tk_vessel(K, (x, y, 0))
     container(K, 85.1, 11.2, 12.1, 2.9)
     for y in (12.5, 13.9, 15.25):
         K.mat("alu").box((85.65, y - 0.6, 2.9), (86.8, y + 0.6, 3.35))
@@ -2692,17 +2418,18 @@ def storage(K):
     K.frame((*SOUTH, 0), YAW)
 
 
+def lane_top(u, v):
+    """Height of the concrete of the road lane at a place in the frame of the rows."""
+    c, s = math.cos(math.radians(YAW)), math.sin(math.radians(YAW))
+    return max(0.02, 0.06 + ground(SOUTH[0] + u * c - v * s, SOUTH[1] + u * s + v * c))
+
+
 def lane(K, us, vs):
     """Concrete at the level of the road lane; it lies on the sloping ground sheet of pad1.py."""
-    c, s = math.cos(math.radians(YAW)), math.sin(math.radians(YAW))
-    points = [
-        (u, v, max(0.02, 0.06 + ground(SOUTH[0] + u * c - v * s, SOUTH[1] + u * s + v * c)))
-        for v in vs
-        for u in us
-    ]
+    points = [(u, v, lane_top(u, v)) for v in vs for u in us]
     n = len(us)
     quads = [(i, i + 1, i + n + 1, i + n) for i in range(len(points) - n) if i % n < n - 1]
-    K.mat("pad").add(points, quads)
+    K.mat("padF").add(points, quads)
 
 
 def precast_wall(K, p, q, h):
@@ -2716,7 +2443,7 @@ def precast_wall(K, p, q, h):
     for i in range(n):
         a, b = p + (q - p) * i / n + d * 0.02, p + (q - p) * (i + 1) / n - d * 0.02
         ends = [[c - s * 0.45, c + s * 0.45, c + s * 0.15 + up * h, c - s * 0.15 + up * h] for c in (a, b)]
-        K.mat("concL").add(
+        K.mat("wallP").add(
             ends[0] + ends[1],
             [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)],
         )
@@ -2735,12 +2462,15 @@ def east_yard(K):
     rack_east(K)
     K.frame((*SOUTH, FLOOR), YAW)  # tanks and everything between them stand on the raised slab
     for x in STACKS + ARMS + BANDED:
-        long_tank(K, x, 34.1, "beige" if x in BANDED else "white", x in BANDED)
+        tankparts.long_tank(K, x, 34.1, AXIS - FLOOR, "tkBeige" if x in BANDED else "tkWhite", x in BANDED)
     for x in STACKS:  # vent stack on a black frame, sloping pipe to the rack
         head_pipes(K, x, 34.1)
-        K.mat("steel").lathe((x, 39.9, 5.7), (x, 39.9, 9.4), [(0, 0.2), (0.93, 0.2), (1, 0.07)], 14)
+        K.mat("steel")
+        parts.turn(K, [(0, 0.16), (0.1, 0.2), (3.1, 0.2)], (x, 39.9, 5.7), (0, 0, 1), 18)
+        hood = [(3.06, 0.2), (3.14, 0.27), (3.5, 0.27), (3.62, 0.2), (3.68, 0.07), (3.68, 0.002)]
+        parts.turn(K, hood, (x, 39.9, 5.7), (0, 0, 1), 18)
         swept(
-            K, [(x, 39.9, 5.75), (x - 0.1, 40.6, 5.5), (x - 0.5, 42.0, 4.6), (x - 0.5, 42.7, 4.6)], 0.17, 0.6
+            K, [(x, 39.9, 5.75), (x - 0.1, 40.6, 5.5), (x - 0.7, 41.9, 4.6), (x - 0.7, 43.1, 4.6)], 0.17, 0.6
         )
         flange(K, (x, 39.9, 6.0), (x, 39.9, 6.16), 0.2, 14)
         K.mat("black")
@@ -2749,50 +2479,92 @@ def east_yard(K):
             K.beam((*q, 0), (*q, 5.6), 0.1)
             for z in (0.5, 2.2, 3.9, 5.55):
                 K.beam((*q, z), (*legs[(i + 1) % 4], z), 0.08)
+        # three valves side by side between two upright pipes: one comes out of the ground, the other goes on
+        # to the thin header beside the frame (what they are for is a guess)
+        a, b, r, y = x - 0.78, x + 0.78, 0.085, 39.9
+        K.mat("weathered")
+        swept(K, [(a, y, 0), (a, y, 4.6), (b, y, 4.6)], r, 0.2, 18, 7)
+        swept(K, [(a, y, 1.3), (b, y, 1.3), (b, y, 5.1), (b, 39.3, 5.1)], r, 0.2, 18, 7)
+        K.tube((a, y, 2.9), (b, y, 2.9), r, 18)
+        pumpparts.floor_ring(K, (a, y, 0), k=0.85)
         for z in (1.3, 2.9, 4.6):
-            K.tube((x - 0.75, 39.9, z), (x + 0.75, 39.9, z), 0.13, 12)
-            hand_valve(K, (x + 0.55, 39.9, z), (1, 0, 0), 0.1)
+            for e in (-0.52, 0.52):
+                flange(K, (x + e - 0.05, y, z), (x + e + 0.05, y, z), r)
+            if z == 2.9:
+                ball_valve(K, (x, y, z), (1, 0, 0), r)
+            else:
+                hand_valve(K, (x, y, z), (1, 0, 0), r)
+        for z in (2.1, 3.8):  # clamps on arms from the frame
+            for u, e in ((a, 1), (b, -1)):
+                K.mat("black").beam((u + e * (r + 0.02), y, z), (x - e * 0.4, y, z), 0.06, 0.06)
+                parts.u_bolt(K, (u, y, z), (0, 0, 1), (-e, 0, 0), k=r / 0.1)
+                K.mat("black").beam((x - e * 0.4, y - 0.4, z), (x - e * 0.4, y + 0.4, z), 0.06, 0.06)
         for u in (-1.6, 2.1):  # low valve skids between the stacks, thin pipes over them
-            K.mat("black").box((x + u - 0.7, 37.3, 0.15), (x + u + 0.7, 38.7, 0.35))
-            K.tube((x + u - 0.6, 38, 0.95), (x + u + 0.6, 38, 0.95), 0.26, 14)
-            K.beam((x + u, 38, 0.3), (x + u, 38, 0.8), 0.2)
-            K.mat("steel").pipe([(x + u, 38.7, 5.1), (x + u, 41.4, 5.1), (x + u, 41.4, 1.2)], 0.055, 10)
+            c = x + u
+            pumpparts.skid(K, (c - 0.7, 37.3, 0), length=1.4, wide=1.4)
+            K.mat("shelltan").tank((c - 0.62, 38, 0.95), (c + 0.62, 38, 0.95), 0.26, 0.5, 26)
+            for e in (-0.35, 0.35):
+                pumpparts.saddle(K, (c + e, 38, 0.95), (0, 1, 0), r=0.26, h=0.69)
+            parts.nozzle(K, (c, 38, 1.2), (0, 0, 1), (1, 0, 0), 0.7, m="flangegrey")
+            K.mat("tubing")
+            swept(K, [(c, 38.0, 1.4), (c, 38.0, 4.82), (c, 41.4, 4.82), (c, 41.4, 0)], 0.055, 0.2, 14, 6)
+            hand_valve(K, (c, 41.4, 1.1), (0, 0, 1), 0.055)
+            pumpparts.floor_ring(K, (c, 41.4, 0), k=0.55)
+            K.mat("weathered").tube((c, 38.7, 4.82), (c, 38.7, 5.1), 0.04, 10)  # joined to the header above
+            parts.gauge(K, (c + 0.3, 38, 1.19), (0, -1, 0))
     for x in ARMS:
         head_pipes(K, x, 34.1)
-        K.mat("steel")
-        swept(K, [(x, 43.0, 6.7), (x, 39.1, 6.7), (x, 39.1, 3.2)], 0.2, 0.65, 14)
-        flange(K, (x, 42.2, 6.7), (x, 42.04, 6.7), 0.2, 14)
-        K.mat("black").tube((x, 39.1, 0.9), (x, 39.1, 3.25), 0.24, 14)
-        K.tube((x, 39.1, 0.9), (x, 36.2, 0.9), 0.2, 14)
-        K.beam((x + 0.45, 41.2, 0), (x + 0.45, 41.2, 6.4), 0.14)
-        K.beam((x - 0.4, 41.2, 6.4), (x + 0.6, 41.2, 6.4), 0.14)
-    for u0, u1 in (
-        (STACKS[0] - 3, STACKS[-1] + 3),
-        (ARMS[0] - 3, ARMS[-1] + 3),
-    ):  # two thin headers over the ends
-        for y in (38.7, 39.3):
-            K.mat("black").tube((u0, y, 5.1), (u1, y, 5.1), 0.08, 12)
-        for x in np.arange(u0 + 1.2, u1, 3.1):
-            K.beam((x, 38.5, 0), (x, 38.5, 5.0), 0.1)
-            K.beam((x, 38.4, 4.95), (x, 39.6, 4.95), 0.1)
-    # two wide tanks and a small one at the east end; the feet are a guess
-    z = AXIS + 1.8 - FLOOR
-    for x in (264.1, 272.6):
-        K.mat("ivory").tank((x, 37.0, z), (x, 4.9, z), 3.9, 0.55, 44)
-        for y in (11, 20.3, 29.6):
-            K.lathe((x, y - 0.12, z), (x, y + 0.12, z), [(0, 3.95), (1, 3.95)], 44, False)
-            K.mat("dark").box((x - 2.6, y - 0.4, 0), (x + 2.6, y + 0.4, z - 2.85))
-            K.mat("ivory")
-    K.mat("white").tank((281.9, 25.1, 2.0), (281.9, 13.4, 2.0), 1.6, 0.5, 32)
-    for y in (15.8, 22.7):
-        K.mat("dark").box((280.7, y - 0.2, 0), (283.1, y + 0.2, 1.1))
+        # arm from the thick rack pipe, down into a jacketed riser and on to the tank's low nozzle
+        K.mat("weathered")
+        swept(
+            K,
+            [
+                (x, 43.6, 6.69),
+                (x, 39.1, 6.69),
+                (x, 39.1, 0.78),
+                (x, 37.1, 0.78),
+                (x, 36.75, 1.0),
+                (x, 35.75, 1.0),
+            ],
+            0.2,
+            0.6,
+            24,
+            9,
+        )
+        flange(K, (x, 42.2, 6.69), (x, 42.0, 6.69), 0.2)
+        lagged(K, (x, 41.7, 6.69), (x, 40.0, 6.69), 0.25)
+        lagged(K, (x, 39.1, 5.8), (x, 39.1, 1.7), 0.25)
+        flange(K, (x, 37.6, 0.78), (x, 37.4, 0.78), 0.2)
+        pumpparts.pipe_post(K, (x, 41.2, 0), (0, 1, 0), h=6.49, wide=0.6)
+        pumpparts.strap(K, (x, 41.2, 6.69), (0, 1, 0), k=0.8)
+    beside = [x + e for x in STACKS for e in (-2.35, 1.35)]
+    for u0, u1, ys, posts in (
+        (STACKS[0] - 3, STACKS[-1] + 3, (38.7, 39.3), beside),
+        # either side of the risers
+        (ARMS[0] - 3, ARMS[-1] + 3, (38.65, 39.55), np.arange(ARMS[0] - 1.8, ARMS[-1] + 3, 3.1)),
+    ):  # two thin headers over the ends; they come out of the ground at the east end
+        for k, y in enumerate(ys):
+            e = u1 + 0.35 + 0.3 * k
+            K.mat("weathered")
+            swept(K, [(u0, y, 5.1), (e, y, 5.1), (e, y, 0)], 0.065, 0.16, 16, 6)
+            pumpparts.floor_ring(K, (e, y, 0), k=0.65)
+            hand_valve(K, (e, y, 1.15), (0, 0, 1), 0.065)
+            straight(K, [(u0, y, 5.1), (u1, y, 5.1)], {}, 0.08, 6.2, 1.1)
+            blind(K, (u0, y, 5.1), (-1, 0, 0), 0.065)
+        for x in posts:
+            pumpparts.pipe_post(K, (x, sum(ys) / 2, 0), (0, 1, 0), h=5.02, wide=round(ys[1] - ys[0] + 0.4, 2))
+            for y in ys:
+                parts.u_bolt(K, (x, y, 5.1), (1, 0, 0), k=0.8)
+    for x, side in WIDE:
+        tankparts.wide_tank(K, x, 37.0, AXIS + 1.8 - FLOOR, side, pipe=side < 0)
+    tankparts.small_tank(K, 281.9, 25.1, 2.0)
     for y in np.arange(-3, 21.6, 1.45):
         if not 7.9 < y < 10.8:
-            K.mat("white").tube((247, y, 0), (247, y, 1.35), 0.07, 12)
+            pumpparts.bollard(K, (247, y, 0), h=1.35, m="white")
     K.mat("steelD").rail([(161.2, 18.15, 0), (185.1, 18.15, 0)], 1.1, 0.025, 2.4)
     K.frame((*SOUTH, 0), YAW)
     # raised slab; farm1.py builds the walls along its edge from (185.2, 18.4) north and east
-    K.mat("pad").prism(
+    K.mat("padF").prism(
         [(151.5, -23), (161.2, -23), (161.2, -5.5), (249.5, -5.5), (249.5, 2), (289, 2)]
         + [(289, 43.1), (185.2, 42.2), (185.2, 18.4), (161, 18.4), (161, 36.6), (151.5, 36.6)],
         -1.5,
@@ -2803,8 +2575,8 @@ def east_yard(K):
     K.mat("concL").box((160.8, 18.3, -0.2), (185.4, 18.6, FLOOR + 0.08))  # holds the slab back in the gap
     K.box((160.8, 18.3, -0.2), (161.1, 36.6, FLOOR + 0.08))
     precast_wall(K, (174.9, 46.3), (212.5, 47.1), 2.9)
-    for x, y in ((213.3, 46.6), (213.3, 47.6), (213.3, 48.6)):
-        K.mat("yellow").tube((x, y, 0), (x, y, 1.1), 0.1, 14)
+    for y in (46.6, 47.6, 48.6):
+        pumpparts.bollard(K, (213.3, y, lane_top(213.3, y)))
 
 
 def tube_skid(K, x0, x1, y):
@@ -2839,11 +2611,10 @@ def tube_skid(K, x0, x1, y):
 def build():
     K = Kit("GRP_rackfield")
     np.random.default_rng(11)
-    up = V(0, 0, 1)
     g = [(101.5, 107.5), (166, 121), (158, 180), (94, 167)]
     o = [(96, 101), (171, 115), (163, 186), (88, 173)]
     K.frame(*PLAN)
-    K.mat("pad").add(
+    K.mat("padF").add(
         [(*p, 1.3) for p in g] + [(*p, -0.03) for p in o],
         [(0, 1, 2, 3)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)],
     )
@@ -2865,38 +2636,20 @@ def build():
     east_yard(K)
     # the raised slab goes on from the pumps under the storage tanks and out to the road wall in the west;
     # farm1.py builds the walls that hold it back along the lay-by
-    K.mat("pad").box((50, -24.5, -1.5), (151.5, 36.6, FLOOR - 0.005))
+    K.mat("padF").box((50, -24.5, -1.5), (151.5, 36.6, FLOOR - 0.005))
     K.box((50, 36.5, -1.5), (150, 45.1, FLOOR - 0.005))
     K.box((98.8, 45, -1.5), (112, 46.2, FLOOR - 0.005))
     K.box((10.7, 45, -1.5), (98.9, 61.8, FLOOR - 0.005))
     K.prism([(4.7, 45), (10.7, 45), (10.7, 61.8), (4.7, 61.8)], -1.5, [-0.03, 1.29, 1.29, -0.03])
-    K.box((3, -24.6, 0), (62, -9, PAD - 0.01))  # the pad runs on flat to the blast wall (1230 s still)
+    # the pad runs on flat to the blast wall and ends inside it (1230 s still)
+    K.prism([(3, -23.95), (20, -24.6), (62, -24.6), (62, -9), (3, -9)], 0, PAD - 0.01)
     K.frame(*PLAN)
     # blast wall, west return leg
     # straight on along the storage tanks: NOAA aerial and the 907 s overview
     W = [(110, 101.8), (111.6, 98.2), (114.2, 97.8), (142, 103.55), (262.5, 133.3)]
-    K.mat("conc")
+    K.mat("wallF")
     for a, b in zip(W, W[1:]):
-        a, b = V(*a, 0), V(*b, 0)
-        L = np.linalg.norm(b - a)
-        d = unit(b - a)
-        o = V(d[1], -d[0], 0)
-        K.beam(a + up * 4.15, b + up * 4.15, 0.7, 8.3)
-        K.mat("concL").panels(
-            [
-                a + o * 0.36 + up * 0.1,
-                b + o * 0.36 + up * 0.1,
-                b + o * 0.36 + up * 8.32,
-                a + o * 0.36 + up * 8.32,
-            ],
-            1,
-            max(1, round(L / 3)),
-            0.1,
-            0.035,
-            0.03,
-            3,
-        )
-        K.mat("conc")
+        K.wall((*a, 8.3), (*b, 8.3), 0.74, 8.3)
     K.frame((*SOUTH, 0), YAW)
     twin_tanks(K)
     tank_lines(K)
