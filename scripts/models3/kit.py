@@ -5,8 +5,10 @@ K = Kit("GRP_name"); K.mat("steel"); K.box(...); ...; K.done() -> one object per
 
 import math
 
+import bmesh
 import bpy
 import numpy as np
+from mathutils import Matrix
 
 import materials
 import textures
@@ -38,6 +40,17 @@ COL = {
     "grey": (0.60, 0.61, 0.62),
     "roof": (0.34, 0.37, 0.40),
     "pad": (0.78, 0.75, 0.71),
+    "padF": (
+        0.78,
+        0.75,
+        0.71,
+    ),  # the same slab at the pump farm and at Pad 1, where the joints run another way
+    "padN": (0.78, 0.75, 0.71),
+    "wallF": (0.70, 0.69, 0.66),  # cast walls: the pump farm's blast wall, the storm basin, the kerb of Pad 2
+    "wallB": (0.74, 0.72, 0.68),
+    "kerbC": (0.76, 0.74, 0.70),
+    "wallP": (0.77, 0.75, 0.70),  # precast wall panels
+    "wallK": (0.20, 0.20, 0.205),  # the same under a thin, worn coat of dark paint
     "soil": (0.54, 0.41, 0.31),
     "grass": (0.30, 0.33, 0.19),
     "sea": (0.055, 0.23, 0.40),
@@ -67,12 +80,16 @@ def unit(v):
     return v / (np.linalg.norm(v) or 1)
 
 
+LIBRARY = {}  # meshes of the parts used so far, by part and look: see Kit.place
+
+
 class Kit:
     def __init__(s, name):
         s.name = name
         s.d = {}
         s.T = np.eye(4)
         s.rng = np.random.default_rng(len(name))  # part tones only: models use their own generators
+        s.copies = []
         s.mat("steel")
 
     def mat(s, m):
@@ -131,6 +148,22 @@ class Kit:
         a = a * w / 2
         b = b * h / 2
         s.hexa([p - a - b, p + a - b, p + a + b, p - a + b, q - a - b, q + a - b, q + a + b, q - a + b])
+
+    def wall(s, p, q, w, h, edge=0.025):
+        """Cast wall with bevelled top edges. p, q: middle of its top at both ends; w, h: thickness, height"""
+        p, q = V(*p), V(*q)
+        d = unit(q - p)
+        a, up = unit(V(-d[1], d[0], 0)) * w / 2, V(0, 0, 1)
+        k = 1 - 2 * edge / w
+        ends = [
+            [c - a - up * h, c + a - up * h, c + a - up * edge, c + a * k, c - a * k, c - a - up * edge]
+            for c in (p, q)
+        ]
+        s.add(
+            ends[0] + ends[1],
+            [(5, 4, 3, 2, 1, 0), (6, 7, 8, 9, 10, 11)]
+            + [(i, (i + 1) % 6, (i + 1) % 6 + 6, i + 6) for i in range(6)],
+        )
 
     def ibeam(s, p, q, w=0.4, h=0.6):
         p, q = V(*p), V(*q)
@@ -364,18 +397,28 @@ class Kit:
                 s.cur = m0
         s.cur = m0
 
-    def done(s):
-        root = bpy.data.objects.new(s.name, None)
-        bpy.context.scene.collection.objects.link(root)
-        nf = 0
+    def place(s, build, look, at, x=(1, 0, 0), z=(0, 0, 1), k=1.0):
+        """One more copy of a part from parts.py. All copies share their meshes, so a part may be rich in
+        detail however often it is used. at = its origin, x and z = where its own axes point, k = scale."""
+        x = unit(V(*x))
+        z = V(*z) - x * (V(*z) @ x)
+        if np.linalg.norm(z) < 0.02:
+            z = s._fr(V(0, 0, 0), x)[2]
+        z = unit(z)
+        M = np.eye(4)
+        M[:3, :3] = np.array([x, np.cross(z, x), z]).T * k
+        M[:3, 3] = at
+        s.copies.append((build, look, s.T @ M))
+
+    def meshes(s, prefix):
+        """[(material, mesh)] of what has been drawn so far"""
+        out = []
         for m, (v, f, tone) in s.d.items():
             if not v:
                 continue
-            me = bpy.data.meshes.new(s.name[4:] + "_" + m)
+            me = bpy.data.meshes.new(prefix + m)
             me.from_pydata(v, [], f)
             me.validate()
-            import bmesh
-
             bm = bmesh.new()
             bm.from_mesh(me)
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -386,10 +429,37 @@ class Kit:
             textures.apply(me, me.materials[0], COL[m])
             me.shade_smooth()
             me.set_sharp_from_angle(angle=math.radians(35))
-            o = bpy.data.objects.new(me.name, me)
+            out.append((m, me))
+        return out
+
+    def done(s):
+        root = bpy.data.objects.new(s.name, None)
+        bpy.context.scene.collection.objects.link(root)
+
+        def show(name, m, me):
+            o = bpy.data.objects.new(name, me)
             o.color = (*COL[m], 1)
             o.parent = root
             bpy.context.scene.collection.objects.link(o)
-            nf += len(f)
-        print(f"BUILT {s.name} faces {nf}")
+            return o
+
+        own = s.meshes(s.name[4:] + "_")
+        for m, me in own:
+            show(me.name, m, me)
+        nc = 0
+        for build, look, M in s.copies:
+            # two files may have parts of the same name, and two looks the same value under different names
+            looks = [f"{k}={v}" for k, v in sorted(look.items())]
+            key = "_".join([build.__module__, build.__name__, *looks])
+            maker, meshes = LIBRARY.get(key, (None, None))
+            if maker is None:
+                K = Kit("PART_" + key)
+                build(K, **look)
+                maker, meshes = LIBRARY[key] = build, K.meshes(key + "_")
+            assert maker is build, f"two different parts share the name {key}"
+            for m, me in meshes:
+                show(f"{s.name[4:]}_{me.name}", m, me).matrix_local = Matrix(M.tolist())
+                nc += len(me.polygons)
+        nf = sum(len(me.polygons) for _, me in own)
+        print(f"BUILT {s.name} faces {nf}" + (f", {len(s.copies)} copies of parts with {nc}" if nc else ""))
         return root

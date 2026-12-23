@@ -41,11 +41,15 @@ built scene only when the hash of the whole commit matches. It proves what chang
 - Models: `scripts/models3/{tower,mount,booster,farm,rackfield,farm1,leftside,buildings,tower1,apron,ground,pad1,works1,asu,production,buildyard,buildlot,starfactory,gigabay,megabays,highway,village,frontage,shore,hopper}.py`. Each has `build()` and makes one `GRP_*` empty
   (`ground.py` makes `GRP_site`). `raptor.py` is one engine; `booster.py` places 33 copies that share its meshes. `tower_inside.py` is the inside of the Pad 2 tower, drawn by `tower.py`: you can climb it
   from the doors in the west side of its base to the top platform, so keep the stairs clear. They use the helpers in `kit.py` (`box`, `beam`, `tube`, `lathe`, `tank`, `pipe`, `truss`, `rack`, `rail`, `stair`...).
+- Detailed parts: `parts.py` (valves, flanges, instruments, tank fittings, vaporisers) and `steelwork.py` (columns, trusses, pipe supports) are for
+  every model. `tankparts.py`, `farmparts.py`, `pumpparts.py`, `qdparts.py`, `boosterparts.py` and `armparts.py` hold what one area needs. A part drawn with
+  `@part` is stored once and placed many times, so use these before drawing a new valve.
 - Village plan: `village.py` draws `work/sat/village.json`, which `make_village.py` makes from OpenStreetMap, lidar and imagery.
 - Build lot: `buildlot.py` holds the streets, plots, paint and equipment in the lot's own grid (`site(e, n)` in `production_plan.py`);
   `props.py` draws the vehicles and stands; `buildyard.py` has the fixed buildings and tanks; `shore.py` the verge, lagoon and mudflats.
 - Surfaces: `kit.py` has the base colours (`COL`), `materials.py` has everything else (metal, roughness, weathering,
-  daylight). Blender and the viewer both read it, so tune looks there. The only images are the ones
+  daylight). Blender and the viewer both read it, so tune looks there. `concrete.py` has the joints, tie holes,
+  stains and pores of slabs and walls: one formula that becomes Blender nodes and GLSL. The only images are the ones
   `textures.py` draws by code for the production site (panes, seams, slab joints).
 - Sky: `sky.py` has the clouds; `viewer/index.html` repeats its formula in GLSL, so change both together.
 - Walking: `viewer/walk.js` stands on and collides with the drawn meshes, so models need no extra data. Plant materials you walk through are in its `SOFT` list.
