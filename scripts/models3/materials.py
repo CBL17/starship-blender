@@ -13,12 +13,16 @@ Both evaluate the same formula with different noise functions: the same statisti
                 (1 + part[1] u (1, 0, -1)) (1 + ring_vary ring)
     roughness = rough + rough_vary (n + ring)
 Cast concrete has more to it: concrete.py replaces n and stain by its own formula, which both programs share.
+Ground also gets detail for someone standing on it (GROUND); it averages out to nothing from far away.
 The surface numbers are guesses, compared by eye with the video."""
 
 import bpy
 
 import concrete
 from concrete import LOOSE, SLAB, WALL, cast, loose, plain
+
+EDGE = "_edge"  # vertex attribute: 1 where two kinds of ground meet, so that their patterns match there
+LAND = "_land"  # vertex attribute: shift of the linear base colour where one kind of ground runs into another
 
 
 def surf(
@@ -95,12 +99,13 @@ SURF = {
     "pipeL": surf(0.70, 2, (0.14, 0.15, 0.16), 0.08, streak=0.10, part=(0.12, 0.04)),
     "dusty": surf(0.88, 3, (0.12, 0.13, 0.14), 0.05, streak=0.12, part=(0.10, 0.03), cast=plain(0.14)),
     # ground and water
-    "soil": surf(0.95, 35, (0.28, 0.25, 0.20), 0.03, part=(0, 0), cast=loose(0.03, 0.003, 0.012)),
-    "sand": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0), cast=loose(0.012, 0.0007, 0.010)),
-    "beach": surf(0.93, 25, (0.10, 0.10, 0.10), 0.05, part=(0, 0), cast=loose(0.012, 0.0006, 0.010)),
+    "soil": surf(0.95, 35, (0.28, 0.25, 0.20), 0.03, part=(0, 0)),
+    "sand": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0)),
+    "beach": surf(0.93, 25, (0.10, 0.10, 0.10), 0.05, part=(0, 0)),
     "grass": surf(0.95, 12, (0.30, 0.20, 0.12), 0.03, part=(0, 0)),
     "water": surf(0.10, 20, (0.10, 0.10, 0.10), 0.05, part=(0, 0)),
     "sea": surf(0.25, 150, (0.12, 0.12, 0.10), 0.08, part=(0, 0)),
+    "surf": surf(0.25, 150, (0.12, 0.12, 0.10), 0.08, part=(0, 0)),  # as the sea, which it runs into
     "foam": surf(0.80, 5, part=(0, 0)),
     "mud": surf(0.60, 45, (0.25, 0.25, 0.25), 0.28, part=(0, 0)),
     "pond": surf(0.24, 20, (0.10, 0.10, 0.10), 0.05, part=(0, 0)),
@@ -111,7 +116,7 @@ SURF = {
     "lagoon": surf(0.24, 60, (0.10, 0.10, 0.10), 0.06, part=(0, 0)),
     "flat": surf(0.90, 45, (0.20, 0.20, 0.20), 0.10, part=(0, 0)),
     "flatWet": surf(0.45, 30, (0.15, 0.15, 0.15), 0.15, part=(0, 0)),
-    "fill": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0), cast=loose(0.02, 0.0018, 0.008)),
+    "fill": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0)),
     # planting and paving in front of the Starfactory
     "frAsphalt": surf(0.90, 12, (0.12, 0.12, 0.11), 0.06, part=(0, 0)),
     "frBed": surf(0.95, 2, (0.25, 0.22, 0.18), 0.03, part=(0, 0)),
@@ -120,9 +125,55 @@ SURF = {
     "frFrond": surf(0.70, 0.8, (0.18, 0.16, 0.14), 0.08, part=(0.20, 0.05)),
     # polished aluminium of the village's travel trailers
     "vAlu": surf(0.36, 2, (0.03, 0.03, 0.03), 0.06, metal=0.55, part=(0.04, 0.0)),
+    # beach plants: the part's tone is darkest at the root
+    "duneGrass": surf(0.85, 6, (0.20, 0.14, 0.10), 0.03, part=(0.45, 0.05)),
+    "duneStraw": surf(0.85, 6, (0.16, 0.14, 0.12), 0.03, part=(0.45, 0.05)),
+    "duneLeaf": surf(0.75, 6, (0.18, 0.14, 0.10), 0.03, part=(0.45, 0.05)),
     "glass": surf(0.06, 5, (0, 0, 0), 0.02),
 }
-SURF.update({f"flat{i}": SURF["flat"] for i in range(1, 6)})  # shades between the mudflat and the soil
+
+
+def ground(detail, bump, lump, ripple=0.0, kind=1):
+    """Close-range look. detail: colour change of patches from 2 m down to 5 cm; bump: height of the lumps and
+    lump: distance between them, m; ripple: height of wind ripples, m; kind: 1 plain, 2 beach (dark and smooth
+    where it is wet, by height above the sea), 3 breaking waves, 4 leaves (lit as part of a clump)"""
+    return dict(locals())
+
+
+# Not for materials with a `cast`: the viewer keeps both in the same place
+GROUND = {
+    "beach": ground((0.09, 0.10, 0.12), 0.018, 0.50, 0.0035, kind=2),
+    "sand": ground((0.15, 0.17, 0.20), 0.022, 0.50, 0.003),
+    "fill": ground((0.10, 0.11, 0.13), 0.022, 0.50),
+    "soil": ground((0.24, 0.25, 0.25), 0.030, 0.50),
+    "scrub": ground((0.38, 0.32, 0.30), 0.045, 0.50),
+    "grass": ground((0.40, 0.30, 0.34), 0.050, 0.50),
+    "mud": ground((0.18, 0.18, 0.18), 0.008, 0.60),
+    "pond": ground((0, 0, 0), 0.003, 0.60),
+    "sea": ground((0, 0, 0), 0.16, 5.0),
+    "surf": ground((0, 0, 0), 0.07, 2.4, kind=3),
+    "shoreGrass": ground((0.38, 0.30, 0.34), 0.045, 0.60),
+    "shoreSand": ground((0.15, 0.17, 0.20), 0.022, 0.50, 0.003),
+    "flat": ground((0.15, 0.15, 0.15), 0.010, 0.60),
+    # graded ground of pad1.py
+    "yardS": ground((0.15, 0.17, 0.19), 0.020, 0.45),
+    "track": ground((0.10, 0.11, 0.13), 0.012, 0.40),
+    "clay": ground((0.15, 0.16, 0.17), 0.018, 0.45),
+    "damp": ground((0.15, 0.16, 0.17), 0.012, 0.45),
+    "caliche": ground((0.10, 0.11, 0.12), 0.018, 0.40),
+    # dunes.py
+    "duneGrass": ground((0, 0, 0), 0, 1, kind=4),
+    "duneStraw": ground((0, 0, 0), 0, 1, kind=4),
+    "duneLeaf": ground((0, 0, 0), 0, 1, kind=4),
+}
+SEA_LEVEL = -1.2  # at the origin; the sea curves down from there
+SURF_SCALE = {"width": 190.0, "wash": 14.0, "wave": 26.0}  # as SURF, WASH and WAVE in coast.py
+WET = 0.50  # colour of wet sand against dry
+SHALLOW = (0.15, 0.19, 0.155)  # linear: the sandy water of the surf; guess
+FOAM = (0.80, 0.84, 0.86)
+
+for i in range(1, 6):  # shades between the mudflat and the soil
+    SURF[f"flat{i}"], GROUND[f"flat{i}"] = SURF["flat"], GROUND["flat"]
 DEFAULT = surf(0.75)  # a colour added to kit.COL works before it is described here
 
 STREAK = (0.9, 0.9, 14.0)  # size of a run-off mark in x, y, z, metres
@@ -139,7 +190,7 @@ LIGHT = {
         (0.0, (0.29, 0.48, 0.66)),
         (0.148, (0.12, 0.43, 0.74)),
         (0.208, (0.06, 0.31, 0.67)),
-        (1.0, (0.03, 0.14, 0.42)),
+        (1.0, (0.03, 0.14, 0.62)),
     ),
     "ground": (0.16, 0.14, 0.12),  # what reflections see below the horizon
     "fill": 0.5,  # sky and ground as a light source and in reflections, against their visible brightness
@@ -160,6 +211,8 @@ def web(names):
         "streak": STREAK,
         "rings": RINGS,
         "concrete": concrete.glsl(),
+        "ground": {n: GROUND[n] for n in names if n in GROUND},
+        "sea": {"level": SEA_LEVEL, "wet": WET, "shallow": SHALLOW, "foam": FOAM, **SURF_SCALE},
     }
 
 
@@ -214,7 +267,11 @@ def build(name, col):
     loose_ground = s["cast"] and s["cast"][0] == LOOSE
     if not s["cast"] or loose_ground:
         n = rough_n = noise([s["size"]] * 3, 3.0)
-        colour = node("VectorMath", s["vary"], n, (1, 1, 1), operation="MULTIPLY_ADD")
+        blotch = n
+        if name in GROUND:  # none where two kinds of ground meet
+            edge = node("Attribute", attribute_name=EDGE).node.outputs[2]
+            blotch = math("MULTIPLY", n, math("SUBTRACT", 1.0, edge))
+        colour = node("VectorMath", s["vary"], blotch, (1, 1, 1), operation="MULTIPLY_ADD")
         rough = math("MULTIPLY_ADD", n, s["rough_vary"], s["rough"], clamp=True)
     if s["cast"]:
         *rgb, rough_n, height = concrete.nodes(node, math, pos, geo.outputs["Normal"], s["cast"])
@@ -245,11 +302,84 @@ def build(name, col):
         gains.append(node("VectorMath", (k1, 0, -k1), warm, (1, 1, 1), operation="MULTIPLY_ADD"))
     if s["ring_vary"]:
         rough = math("MULTIPLY_ADD", rough_n, s["rough_vary"], s["rough"], clamp=True)
+    if name in GROUND:  # `_land` is 0 on meshes that do not have it
+        base = node("VectorMath", base, node("Attribute", attribute_name=LAND).node.outputs["Vector"])
     for g in [base, *gains]:
         colour = node("VectorMath", colour, g, operation="MULTIPLY")
     nt.links.new(colour, bsdf.inputs["Base Color"])
+    if name in GROUND and GROUND[name]["kind"] < 4:
+        colour, rough = close_up(nt, bsdf, pos, noise, colour, rough, GROUND[name])
+        nt.links.new(colour, bsdf.inputs["Base Color"])  # takes the place of the first link
     nt.links.new(rough, bsdf.inputs["Roughness"])
     return ma
+
+
+def close_up(nt, bsdf, pos, noise, colour, rough, g):
+    """The detail of GROUND, as in CLOSE_UP of viewer/index.html. Returns the new colour and roughness."""
+    node, math = nodes(nt)
+
+    def blend(t, a, b):
+        """a where t is 0, b where it is 1, for numbers or colours"""
+        if isinstance(a, bpy.types.NodeSocket) and a.type == "VALUE" or isinstance(a, float):
+            return math("ADD", math("MULTIPLY", math("SUBTRACT", 1.0, t), a), math("MULTIPLY", t, b))
+        a = node("VectorMath", a, math("SUBTRACT", 1.0, t), operation="MULTIPLY")
+        return node("VectorMath", a, node("VectorMath", b, t, operation="MULTIPLY"))
+
+    def step(x, a, b):
+        return node("MapRange", x, a, b, 0.0, 1.0, interpolation_type="SMOOTHSTEP")
+
+    far = nt.nodes.new("ShaderNodeCameraData").outputs["View Distance"]
+    near = math("SUBTRACT", 1.0, step(far, 60.0, 500.0))  # bumps finer than a pixel would only flicker
+    dry = 1.0
+    x, y, z = node("SeparateXYZ", pos).node.outputs
+    if g["kind"] == 2:
+        drop = math("DIVIDE", math("ADD", math("MULTIPLY", x, x), math("MULTIPLY", y, y)), 12.742e6)
+        above = math("ADD", math("ADD", z, drop), -SEA_LEVEL)
+        dry = step(math("MULTIPLY_ADD", noise([14.0] * 3, 3.0), 0.10, above), 0.24, 0.52)
+        colour = node("VectorMath", colour, math("MULTIPLY_ADD", dry, 1 - WET, WET), operation="MULTIPLY")
+        rough = blend(dry, 0.24, rough)
+        line = math("ABSOLUTE", math("MULTIPLY_ADD", noise([9.0] * 3, 1.0), -0.10, math("ADD", above, -0.66)))
+        weed = math("MULTIPLY", step(line, 0.15, 0.0), step(noise([0.35] * 3, 6.0), 0.15, 0.7))
+        colour = blend(math("MULTIPLY", weed, 0.7), colour, (0.10, 0.065, 0.035))
+    patches = math("MULTIPLY", noise([2.1] * 3, 6.0), near)
+    colour = node(
+        "VectorMath",
+        colour,
+        node("VectorMath", g["detail"], patches, (1, 1, 1), operation="MULTIPLY_ADD"),
+        operation="MULTIPLY",
+    )
+    height = math("MULTIPLY", noise([g["lump"] * 1.6] * 3, 3.0), g["bump"])
+    if g["ripple"]:
+        phase = node("VectorMath", pos, (0.87, 0.49, 0), operation="DOT_PRODUCT").node.outputs["Value"]
+        phase = math("MULTIPLY_ADD", phase, 48.3, math("MULTIPLY", noise([1.2] * 3, 2.0), 6.0))
+        wave = math("MULTIPLY", math("SINE", phase), step(noise([7.0] * 3, 1.0), -0.35, 0.35))
+        height = math("MULTIPLY_ADD", wave, g["ripple"], height)
+    height = math("MULTIPLY", height, math("MULTIPLY", near, math("MULTIPLY_ADD", dry, 0.88, 0.12)))
+    if g["kind"] == 3:
+        width, wash = SURF_SCALE["width"], SURF_SCALE["wash"]
+        tone = node("Attribute", attribute_name=TONE).node.outputs[2]
+        at = math("MULTIPLY_ADD", tone, width, -wash)
+        back = math("FRACT", math("DIVIDE", at, SURF_SCALE["wave"]))
+        white = math("POWER", math("SUBTRACT", 1.0, back), 1.6)
+        white = math("MULTIPLY", white, step(back, 0.0, 0.03))
+        white = math("MULTIPLY", white, math("MULTIPLY_ADD", noise([45.0] * 3, 1.0), 0.55, 0.62))
+        white = math("MULTIPLY", white, step(at, width - wash, 70.0))
+        white = math("MULTIPLY", white, step(at, 3.0, 14.0))
+        white = math("MAXIMUM", white, math("MULTIPLY", step(at, 12.0, -5.0), 0.62))
+        lace = math("MULTIPLY_ADD", noise([3.0] * 3, 9.0), 0.30, 0.38)
+        foam = step(math("SUBTRACT", white, lace), 0.0, 0.16)
+        deep = step(at, 8.0, width - wash - 10)
+        colour = blend(foam, blend(deep, SHALLOW, colour), FOAM)
+        rough = blend(foam, blend(deep, 0.14, rough), 0.85)
+    bump = node("Bump")
+    links = {"Height": height, "Distance": 1.0, "Strength": 1.0}
+    for socket, value in links.items():
+        if isinstance(value, bpy.types.NodeSocket):
+            nt.links.new(value, bump.node.inputs[socket])
+        else:
+            bump.node.inputs[socket].default_value = value
+    nt.links.new(bump, bsdf.inputs["Normal"])
+    return colour, rough
 
 
 def flatten(ma):

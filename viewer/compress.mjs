@@ -124,6 +124,8 @@ function matrices(node) {
 }
 
 // The file has a packed block for each of thousands of lists. Join those of one kind: fewer descriptions, and it unpacks faster. Images stay.
+// Vertices are packed with version 1 of meshopt's codec, an eighth smaller and just as exact. The glTF extension only knows version 0, so other
+// programs may not open these files.
 function joinBlocks(glb) {
   const view = new DataView(glb.buffer, glb.byteOffset), length = view.getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + length))), data = glb.subarray(28 + length);
@@ -154,7 +156,7 @@ function joinBlocks(glb) {
     k.index = i;
     if (!k.mode) return { buffer: 0, ...add(k.source) };
     const size = k.count * k.stride;
-    const block = k.mode === "ATTRIBUTES" ? MeshoptEncoder.encodeGltfBuffer(Buffer.concat(k.raw), k.count, k.stride, k.mode) : k.source;
+    const block = k.mode === "ATTRIBUTES" ? MeshoptEncoder.encodeGltfBuffer(Buffer.concat(k.raw), k.count, k.stride, k.mode, 1) : k.source;
     const extension = { buffer: 0, ...add(block), mode: k.mode, filter: k.filter, byteStride: k.stride, count: k.count };
     const out = { buffer: 1, byteOffset: full, byteLength: size, target: k.target, byteStride: k.viewStride, extensions: { [EXT]: extension } };
     full += size + (-size & 3);

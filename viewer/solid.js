@@ -13,7 +13,7 @@ const CHUNK = 64, PACK = 32;        // triangles per bounding box, and boxes per
 const CELL = 0.5, SIDE = 4, BLOCK = CELL * SIDE;   // metres: triangles are kept in cubes of CELL, made SIDE x SIDE x SIDE at a time
 const MOST = 400_000;               // triangles kept, about 35 MB; then start again with what is near
 // Materials you pass through: plants, and what is too small or too soft to stop anyone
-const SOFT = /^(vLeaf|vPalm|frShrub|frFrond|frGrassy|rubber|tubing|label|dial|zinc)$/;
+const SOFT = /^(vLeaf|vPalm|frShrub|frFrond|frGrassy|duneGrass|duneStraw|duneLeaf|rubber|tubing|label|dial|zinc)$/;
 const PANE = 1;                     // metres: glass smaller than this is the front of a gauge, larger is a window
 
 const LOWEST = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];

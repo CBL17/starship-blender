@@ -35,6 +35,7 @@ GROUPS = [
     "village",
     "frontage",
     "shore",
+    "dunes",
 ]
 sys.argv = ["build3.py", "--", "work/scene_w3.blend"]
 runpy.run_path("scripts/build3.py", run_name="__main__")
@@ -58,8 +59,9 @@ T = "node_modules/three/"
 shutil.copytree("viewer/" + T + "build", "_site/" + T + "build")
 for d in ("controls", "loaders", "utils"):
     shutil.copytree(f"viewer/{T}examples/jsm/{d}", f"_site/{T}examples/jsm/{d}")
-os.makedirs(f"_site/{T}examples/jsm/libs")
-DECODER = T + "examples/jsm/libs/meshopt_decoder.module.js"
-shutil.copy("viewer/" + DECODER, "_site/" + DECODER)
+DECODER = "node_modules/meshoptimizer/"
+os.makedirs("_site/" + DECODER)
+for f in ("meshopt_decoder.mjs", "LICENSE.md"):
+    shutil.copy("viewer/" + DECODER + f, "_site/" + DECODER)
 shutil.copy("viewer/" + T + "LICENSE", "_site/" + T)
 print(f"SITE ok, model {mb:.1f} MB")
