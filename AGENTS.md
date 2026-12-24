@@ -49,6 +49,7 @@ built scene only when the hash of the whole commit matches. It proves what chang
   `textures.py` draws by code for the production site (panes, seams, slab joints).
 - Sky: `sky.py` has the clouds; `viewer/index.html` repeats its formula in GLSL, so change both together.
 - Walking: `viewer/walk.js` stands on and collides with the drawn meshes, so models need no extra data. Plant materials you walk through are in its `SOFT` list.
+  `viewer/run.js` moves the same body by the rules of a shooter (sliding, hopping); `node --test viewer/run.test.mjs` checks both in a second.
 - Effects: `effects.py` makes `GRP_effects` (vapour, spray, flame, smoke, steam) as procedural volumes. The `AMOUNT` and `WHERE` tables
   hold the key frames; those at 1, 150, 300, 500 and 700 were read off the video, the rest are guesses. EEVEE's volumes throw no shadow
   on surfaces, so invisible `fx_shadow_*` balls at the same places do. Off by default: only `look.py` adds it, for `frame=` views;

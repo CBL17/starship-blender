@@ -1,18 +1,19 @@
 // A person on foot: stands on the models, climbs stairs, falls off edges and is stopped by walls. fly.js handles the mouse and keys.
+// run.js moves faster and by other rules, but with the same body.
 import * as THREE from "three";
 
 // Metres. Measured on a person in a hard hat who stands on the pipes of Pad 2's flame deflector (SpaceX's episode of 10 July 2026,
 // 6:07), scaled by the pipes under their feet, 0.219 m apart: top of the hat 1.81 to 1.86, eyes 1.63 to 1.67.
-const HEIGHT = 1.83, EYES = 1.65, RADIUS = 0.25;
-const STEP = 0.45;           // the highest step taken without jumping: a stair, a kerb, a pipe on the ground
+export const HEIGHT = 1.83, EYES = 1.65, RADIUS = 0.25;
+export const STEP = 0.45;           // the highest step taken without jumping: a stair, a kerb, a pipe on the ground
 const WALK = 2.4, RUN = 9;   // m/s: brisk, because the site is kilometres long
 const GRAVITY = 9.81, FASTEST_FALL = 50;
 const JUMP = 1.2;             // metres: twice what most people manage, to get over kerbs, pipes and low walls
 const EARLY = 0.15;           // seconds: a jump asked for just before landing still counts
-const STRIDE = 0.12;         // longest move between two collision checks; shorter than RADIUS, so no wall is skipped
+export const STRIDE = 0.12;         // longest move between two collision checks; shorter than RADIUS, so no wall is skipped
 // How the head moves, walking and running: metres up and down, metres to each side, and radians of roll and nod
 const GAIT = { walk: [0.020, 0.015, 0.0028, 0.0021], run: [0.032, 0.025, 0.0070, 0.0049] };
-const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;   // some people get sick from this: then keep the head still
+export const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;   // some people get sick from this: then keep the head still
 const CHUNK = 64;            // triangles per bounding box
 const SOFT = /^(vLeaf|vPalm|frShrub|frFrond|frGrassy)$/;   // materials of plants, which you walk through
 
@@ -80,8 +81,30 @@ export function makeWalker(meshes) {
     phase = effort = pace = covered = dip = dipSpeed = 0;
   }
 
+  // run.js asks about the same few metres many times per frame. gather() copies the triangles there, and near() reads the copy
+  // until forget(). Nothing above top is copied.
+  let copy = null;
+  function gather(x, z, reach, top) {
+    const box = new THREE.Box3(new THREE.Vector3(x - reach, -1e4, z - reach), new THREE.Vector3(x + reach, top, z + reach)), list = [];
+    forget();
+    near(box, () => list.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z));
+    copy = { box, list };
+  }
+  function forget() { copy = null; }
+
+  const misses = box => Math.max(a.x, b.x, c.x) < box.min.x || Math.min(a.x, b.x, c.x) > box.max.x
+    || Math.max(a.z, b.z, c.z) < box.min.z || Math.min(a.z, b.z, c.z) > box.max.z
+    || Math.max(a.y, b.y, c.y) < box.min.y || Math.min(a.y, b.y, c.y) > box.max.y;
+
   // Calls use() for each triangle that reaches into the box, with its corners in a, b and c
   function near(box, use) {
+    if (copy?.box.containsBox(box)) {
+      for (let i = 0; i < copy.list.length; i += 9) {
+        corners.forEach((p, k) => p.fromArray(copy.list, i + 3 * k));
+        if (!misses(box)) use();
+      }
+      return;
+    }
     for (const mesh of meshes()) {
       if (SOFT.test(mesh.material.name)) continue;
       if (!solids.has(mesh)) solids.set(mesh, new Solid(mesh));
@@ -92,10 +115,7 @@ export function makeWalker(meshes) {
         if (!chunk.box.intersectsBox(box)) continue;
         for (let i = chunk.from; i < chunk.to; i += 3) {
           corners.forEach((p, k) => solid.corner(i + k, p).applyMatrix4(solid.matrix));
-          if (Math.max(a.x, b.x, c.x) < box.min.x || Math.min(a.x, b.x, c.x) > box.max.x) continue;
-          if (Math.max(a.z, b.z, c.z) < box.min.z || Math.min(a.z, b.z, c.z) > box.max.z) continue;
-          if (Math.max(a.y, b.y, c.y) < box.min.y || Math.min(a.y, b.y, c.y) > box.max.y) continue;
-          use();
+          if (!misses(box)) use();
         }
       }
     }
@@ -124,8 +144,8 @@ export function makeWalker(meshes) {
   }
 
   // How far the body, an upright cylinder above step height, is inside something, and the way out: x and z
-  function contact(x, y, z, radius = RADIUS) {
-    const low = y + STEP, high = y + HEIGHT, worst = { depth: 0, x: 0, z: 0 };
+  function contact(x, y, z, radius = RADIUS, height = HEIGHT) {
+    const low = y + STEP, high = y + height, worst = { depth: 0, x: 0, z: 0 };
     around.min.set(x - radius, low, z - radius);
     around.max.set(x + radius, high, z + radius);
     near(around, () => {
@@ -148,21 +168,24 @@ export function makeWalker(meshes) {
     return worst;
   }
   const TOUCH = 0.01;   // resting against a wall
-  const blocked = (x, y, z) => contact(x, y, z).depth > TOUCH;
+  const blocked = (x, y, z, height) => contact(x, y, z, RADIUS, height).depth > TOUCH;
 
-  // One short move: slide along walls, then follow the ground
-  function stride(dx, dz) {
+  // One short move: slide along walls, then follow the ground. onWall(x, z): the way out of each wall met.
+  // Returns false when there was no way to move.
+  function stride(dx, dz, height = HEIGHT, onWall = null) {
     let x = feet.x + dx, z = feet.z + dz;
     for (let i = 0; i < 4; i++) {
-      const hit = contact(x, feet.y, z);
+      const hit = contact(x, feet.y, z, RADIUS, height);
       if (hit.depth <= TOUCH / 2) break;
+      onWall?.(hit.x, hit.z);
       x += hit.x * hit.depth;
       z += hit.z * hit.depth;
     }
     const y = Math.max(feet.y, ground(x, z, feet.y + STEP).highest);
     // If you are inside something already, such as a model that was just switched on, let you walk out
-    if (blocked(x, y, z) && !blocked(feet.x, feet.y, feet.z)) return;
+    if (blocked(x, y, z, height) && !blocked(feet.x, feet.y, feet.z, height)) return false;
     feet.set(x, y, z);
+    return true;
   }
 
   // Stand at the free spot nearest to x, z. From above, that is open ground with some room around it, or else the next best thing.
@@ -183,6 +206,7 @@ export function makeWalker(meshes) {
   }
 
   return {
+    body: { feet, ground, blocked, stride, gather, forget },   // for run.js
     // Step out of the air. camera: where it is now. target: the point it looks at, or null for the sky.
     // Close to the ground you drop straight down. From higher up you land a short way in front of the target.
     // Returns false when there is no ground yet.

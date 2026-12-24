@@ -1,6 +1,7 @@
 {
   "name": "starship-blender-viewer",
   "private": true,
+  "type": "module",
   "license": "MIT",
   "version": "1.0.0",
   "dependencies": {
