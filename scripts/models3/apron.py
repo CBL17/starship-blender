@@ -105,7 +105,7 @@ def right_edge(K):
         else:
             ends = rows
         v = [along(RIGHT, a, *r) for r in rows] + [along(RIGHT, b, *r) for r in ends]
-        K.mat("beach").add(v, [(0, 1, 4, 3), (1, 2, 5, 4)])
+        K.mat("bank").add(v, [(0, 1, 4, 3), (1, 2, 5, 4)])
         if slot:
             K.mat("concL")
             for o, w in ((0.6, 0.6), (1.9, 0.2)):
