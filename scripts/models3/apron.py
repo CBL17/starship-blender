@@ -42,11 +42,11 @@ def along(line, s, off=0.0, z=0.0):
     return a + d * s + side * (off if side[1] < 0 else -off) + UP * z
 
 
-def joint(K, pts, w=0.07):
+def joint(K, pts, w=0.035):
     """Joint in the slab: a dark line just above the surface."""
     K.mat("concD")
     for a, b in zip(pts, pts[1:]):
-        K.beam((*a, 0), (*b, 0), w, 0.02)
+        K.beam((*a, -0.02), (*b, -0.02), w, 0.02)
 
 
 def basin(K):
@@ -58,12 +58,7 @@ def basin(K):
         d = unit(b - a)
         o = V(d[1], -d[0], 0)
         o = o if o[1] < 0 else -o
-        L = np.linalg.norm(b - a)
-        K.mat("concL").beam(a - d * 0.2 - UP * 0.95, b + d * 0.2 - UP * 0.95, 0.4, 1.9)
-        K.mat("concD")
-        for s in np.arange(1.2, L, 1.2):  # formwork joints
-            for t in (0.2, -0.2):
-                K.beam(a + d * s + o * t - UP * 1.9, a + d * s + o * t - UP * 0.01, 0.035)
+        K.mat("wallB").wall(a - d * 0.2, b + d * 0.2, 0.4, 1.9)
     # flood lights or cameras behind the west wall
     d = unit(front - west)
     o = V(d[1], -d[0], 0)
