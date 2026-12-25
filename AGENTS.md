@@ -60,7 +60,8 @@ built scene only when the hash of the whole commit matches. It proves what chang
   `viewer/walk.js` walks; `viewer/run.js` moves the same body by the rules of a shooter (sliding, hopping, vaulting), with all its numbers at the top.
   `node --test viewer/run.test.mjs` checks them in a few seconds.
 - Drawing speed: `simpler()` in `viewer/compress.mjs` stores simpler versions of each shape, and `viewer/batch.js` draws the simplest one that is
-  within half a pixel (`LOOSE`) of the real one. Walking and picking always use the real shape, so models need no low-detail versions of their own.
+  within half a pixel (`LOOSE`) of the real one. While the camera moves it allows a whole pixel, and up to 2 (`COARSEST`) if frames still
+  come late: on the one GPU measured (RX 580), triangles cost more than pixels. Time consecutive frames along a flight, not one view standing still. Walking and picking always use the real shape, so models need no low-detail versions of their own.
   When the camera stops, `refine()` in `viewer/index.html` averages 8 frames to smooth thin pipes and shadow edges.
 - Effects: `effects.py` makes `GRP_effects` (vapour, spray, flame, smoke, steam) as procedural volumes. The `AMOUNT` and `WHERE` tables
   hold the key frames; those at 1, 150, 300, 500 and 700 were read off the video, the rest are guesses. EEVEE's volumes throw no shadow

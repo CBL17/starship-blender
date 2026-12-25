@@ -163,7 +163,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "./node_modules/meshoptimizer/meshopt_decoder.mjs";   // three.js 0.170 brings an older one, which cannot read what compress.mjs writes
-import { makeBatches } from "./batch.js";
+import { LOOSE, detail, makeBatches } from "./batch.js";
 import { makeFly } from "./fly.js";
 
 const $ = id => document.getElementById(id);
@@ -713,6 +713,7 @@ function addPart(part) {
     if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();   // drawn by scripts/models3/textures.py, dirt included
     prepare(o.material);
   });
+  for (const map of new Set(solidMeshes.map(m => m.material.map))) if (map) renderer.initTexture(map);   // now, not in the middle of a move when it first comes into view
   root.add(part);
   part.updateMatrixWorld(true);
   part.traverse(g => {
@@ -934,9 +935,10 @@ function refine(pass) {   // pass 0 is the full frame that draw() has just made
   copyTo(average, still.texture, 1 / (pass + 1));
   if (pass) copyTo(null, average.texture, 1);
 }
+let coarse = 1;   // how many pixels a shape may be off in a moving frame
 function draw(scale = 1, soft = false, show = true) {   // scale: draw this fraction of the pixels each way and stretch them; soft: a moving frame
   const target = soft ? quickTarget : still;
-  quick.value = soft;
+  quick.value = soft; detail.loose = soft ? coarse : LOOSE;
   const { width, height } = renderer.domElement, w = Math.round(width * scale), h = Math.round(height * scale);
   if (soft) drawSoftSky(w, h);
   else sky.material = sharpSky;
@@ -954,10 +956,11 @@ function draw(scale = 1, soft = false, show = true) {   // scale: draw this frac
   gl.blitFramebuffer(0, 0, w, h, 0, 0, width, height, gl.COLOR_BUFFER_BIT, scale < 1 ? gl.LINEAR : gl.NEAREST);
   renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
 }
-// Moving frames get simpler clouds and shadows, on phones rougher edges and, on a slow GPU, fewer pixels until they keep up.
+// Moving frames get simpler shapes, clouds and shadows, and on phones rougher edges. If they still come late, the shapes get simpler yet and,
+// on a slow GPU, there are fewer pixels until they keep up.
 // Standing still always ends on a full frame, which refine() then smooths.
-const LATE = 28, STILL = 150, SLEEP = 1000;   // ms between frames, ms without movement, ms without anything
-let scale = 1, minScale = 0.4, moving = false, pass = PASSES, lastDraw = 0, late = 0;   // late: how many frames in a row
+const MISSED = 20, COARSEST = 2, LATE = 28, STILL = 150, SLEEP = 1000;   // ms between frames for 60 a second, pixels, ms between frames, ms without movement, ms without anything
+let scale = 1, minScale = 0.4, moving = false, pass = PASSES, lastDraw = 0, late = 0, missed = 0;   // late: how many frames in a row; missed: about how many of the last few
 const drawnView = new THREE.Matrix4(), drawnLens = new THREE.Matrix4();   // the camera of the last frame drawn
 
 // Pick the resolution of moving frames before the first move, instead of finding it by stuttering
@@ -1005,7 +1008,9 @@ function frame(now) {
   if (changed || !same(drawnView, camera.matrixWorld) || !same(drawnLens, camera.projectionMatrix)) {
     changed = false; drawnView.copy(camera.matrixWorld); drawnLens.copy(camera.projectionMatrix);
     late = moving && now - lastDraw > LATE ? late + 1 : 0;   // one alone is a hiccup, such as models being added
-    if (!moving) scale = Math.min(1, scale * 1.2);   // a new move: try a little sharper than the last one
+    missed = missed * 0.9 + (moving && now - lastDraw > MISSED);
+    if (missed > 2) { coarse = Math.min(COARSEST, coarse * 1.25); missed = 0; }
+    if (!moving) { scale = Math.min(1, scale * 1.2); coarse = Math.max(1, coarse / 1.25); }   // a new move: try a little sharper than the last one
     else if (REVERSED && late > 1) scale = Math.max(minScale, scale * 0.85);
     moving = true; lastDraw = now;
     draw(scale, true);
