@@ -59,6 +59,9 @@ built scene only when the hash of the whole commit matches. It proves what chang
   through (plants, dials, tubing) are in its `SOFT` list. A ladder can be climbed when it has 3 or more level rungs, at most 7 cm thick and 18 to 46 cm apart.
   `viewer/walk.js` walks; `viewer/run.js` moves the same body by the rules of a shooter (sliding, hopping, vaulting), with all its numbers at the top.
   `node --test viewer/run.test.mjs` checks them in a few seconds.
+- Drawing speed: `simpler()` in `viewer/compress.mjs` stores simpler versions of each shape, and `viewer/batch.js` draws the simplest one that is
+  within half a pixel (`LOOSE`) of the real one. Walking and picking always use the real shape, so models need no low-detail versions of their own.
+  When the camera stops, `refine()` in `viewer/index.html` averages 8 frames to smooth thin pipes and shadow edges.
 - Effects: `effects.py` makes `GRP_effects` (vapour, spray, flame, smoke, steam) as procedural volumes. The `AMOUNT` and `WHERE` tables
   hold the key frames; those at 1, 150, 300, 500 and 700 were read off the video, the rest are guesses. EEVEE's volumes throw no shadow
   on surfaces, so invisible `fx_shadow_*` balls at the same places do. Off by default: only `look.py` adds it, for `frame=` views;

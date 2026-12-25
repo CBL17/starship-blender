@@ -706,6 +706,8 @@ function addPart(part) {
   part.traverse(o => {
     if (!o.isMesh) return;
     solidMeshes.push(o);
+    const real = o.geometry.userData.details?.[0];   // the simpler shapes behind it are for batches only
+    if (real) o.geometry.setDrawRange(0, real);
     o.castShadow = !/site/.test(o.name); o.receiveShadow = true;
     if (M.surfaces[o.material.name] && !o.material.map) { plain.push(o); return; }
     if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();   // drawn by scripts/models3/textures.py, dirt included
@@ -902,9 +904,37 @@ function floatTarget(samples) {
   t.isXRRenderTarget = true;   // three.js then writes sRGB, as it does to a canvas, so edges are smoothed the same way
   return t;
 }
-const still = floatTarget(4), quickTarget = floatTarget(2);
+const still = floatTarget(4), quickTarget = floatTarget(PHONE ? 2 : 4);
 const nowhere = new THREE.PerspectiveCamera(); nowhere.position.y = 1e6; nowhere.rotation.x = Math.PI / 2;
-function draw(scale = 1, soft = false) {   // scale: draw this fraction of the pixels each way and stretch them; soft: a moving frame
+// Averages the frames drawn while nothing moves. Each is shifted by another part of a pixel, which smooths what 4 samples at the edges of
+// triangles cannot: pipes thinner than a pixel, shadow edges and the grain of surfaces.
+const PASSES = 8;
+const halton = (i, base) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / base)) { f /= base; r += f * (i % base); } return r; };
+const average = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+const copy = new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, transparent: true, uniforms: { picture: { value: null }, share: { value: 1 } },
+  vertexShader: "void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }",
+  fragmentShader: "uniform sampler2D picture; uniform float share; void main(){ gl_FragColor = vec4(texelFetch(picture, ivec2(gl_FragCoord.xy), 0).rgb, share); }",
+});
+const page = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copy), pageScene = new THREE.Scene();
+page.frustumCulled = false; pageScene.add(page);
+function copyTo(target, picture, share) {   // share: how much of it to mix with what is there
+  copy.uniforms.picture.value = picture; copy.uniforms.share.value = share;
+  renderer.autoClear = false;
+  renderer.setRenderTarget(target); renderer.render(pageScene, camera); renderer.setRenderTarget(null);
+  renderer.autoClear = true;
+}
+function refine(pass) {   // pass 0 is the full frame that draw() has just made
+  const { width, height } = renderer.domElement, e = camera.projectionMatrix.elements, x = e[8], y = e[9];
+  if (pass) {
+    e[8] += (2 * halton(pass, 2) - 1) / width; e[9] += (2 * halton(pass, 3) - 1) / height;
+    draw(1, false, false);
+    e[8] = x; e[9] = y;
+  } else average.setSize(width, height);
+  copyTo(average, still.texture, 1 / (pass + 1));
+  if (pass) copyTo(null, average.texture, 1);
+}
+function draw(scale = 1, soft = false, show = true) {   // scale: draw this fraction of the pixels each way and stretch them; soft: a moving frame
   const target = soft ? quickTarget : still;
   quick.value = soft;
   const { width, height } = renderer.domElement, w = Math.round(width * scale), h = Math.round(height * scale);
@@ -918,15 +948,16 @@ function draw(scale = 1, soft = false) {   // scale: draw this fraction of the p
   clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT); depth.setClear(0);
   renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null);
   clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.NEGATIVE_ONE_TO_ONE_EXT); depth.setClear(1);
+  if (!show) return;
   renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, renderer.properties.get(target).__webglFramebuffer);
   renderer.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
   gl.blitFramebuffer(0, 0, w, h, 0, 0, width, height, gl.COLOR_BUFFER_BIT, scale < 1 ? gl.LINEAR : gl.NEAREST);
   renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
 }
-// Moving frames get simpler clouds and shadows, rougher edges and, on a slow GPU, fewer pixels until they keep up.
-// Standing still always ends on a full frame.
+// Moving frames get simpler clouds and shadows, on phones rougher edges and, on a slow GPU, fewer pixels until they keep up.
+// Standing still always ends on a full frame, which refine() then smooths.
 const LATE = 28, STILL = 150, SLEEP = 1000;   // ms between frames, ms without movement, ms without anything
-let scale = 1, minScale = 0.4, moving = false, lastDraw = 0, late = 0;   // late: how many frames in a row
+let scale = 1, minScale = 0.4, moving = false, pass = PASSES, lastDraw = 0, late = 0;   // late: how many frames in a row
 const drawnView = new THREE.Matrix4(), drawnLens = new THREE.Matrix4();   // the camera of the last frame drawn
 
 // Pick the resolution of moving frames before the first move, instead of finding it by stuttering
@@ -981,7 +1012,8 @@ function frame(now) {
   } else if (moving && now - lastDraw > STILL) {
     moving = false;
     draw();
-  }
+    pass = 0;
+  } else if (!moving && REVERSED && pass < PASSES) refine(pass++);   // one for each frame of the page, so that a new move starts at once
   setText($("statustext"), statusText());
   if (fly.mode === "run") setText($("speed"), `${fly.speed.toFixed(1)} m/s`);
   if (!$("help").hidden) setText($("coords"), viewText());
@@ -992,7 +1024,7 @@ function frame(now) {
     lastT = performance.now();
     history.replaceState(null, "", h);
   }
-  if (!moving && !fly.awake && now - Math.max(lastDraw, lastEvent) > SLEEP) { cancelAnimationFrame(loop); loop = 0; }
+  if (!moving && (pass === PASSES || !REVERSED) && !fly.awake && now - Math.max(lastDraw, lastEvent) > SLEEP) { cancelAnimationFrame(loop); loop = 0; }
 }
 // Even a loop that draws nothing keeps the whole browser busy, so it stops after a quiet second and any input restarts it.
 function wake() {
