@@ -188,7 +188,7 @@ class Face:
 
 
 ROWS = [0.12 + 1.205 * i for i in range(13)]  # joints of the south face up the slope; the doors reach row 4
-OPEN = True  # armoured leaves of the leg rooms
+OPEN = False  # armoured leaves of the leg rooms: shut in the video
 DOORS = ((-6.12, -2.02), (1.9, 6.08))
 
 
@@ -257,8 +257,8 @@ def south_face(K):
 
 def doors(K):
     """The two rooms in the south legs: deep reveals, frame with a round vent, the plumbing inside and the
-    armoured leaves. They stand open, as photographed in May 2026 with a booster on the mount; the aerial
-    photos of December show them shut (OPEN = False)"""
+    armoured leaves. The video and the aerial photos of December show them shut; with OPEN = True they stand
+    open, as photographed in May 2026 with a booster on the mount"""
     dy = FS + 19.2
     for (x0, x1), sg in zip(DOORS, (-1, 1)):
         a, b = (x0 + 0.3, x1 - 0.7) if sg < 0 else (x0 + 0.36, x1 - 0.28)
