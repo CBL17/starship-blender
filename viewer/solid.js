@@ -27,7 +27,7 @@ class Shape {
     this.stride = a.isInterleavedBufferAttribute ? a.data.stride : a.itemSize;
     this.offset = a.isInterleavedBufferAttribute ? a.offset : 0;
     this.index = g.index?.array;
-    this.count = g.index?.count ?? a.count;
+    this.count = g.userData.details?.[0] ?? g.index?.count ?? a.count;   // without the simpler shapes for far away
     this.unit = a.normalized ? THREE.MathUtils.denormalize(1, this.array) : 1;
     this.chunks = this.packs = null;   // six numbers for each box: its lowest x, y, z and its highest
   }

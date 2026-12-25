@@ -1,11 +1,12 @@
 // Shrink a .glb for the web and split it in PARTS: node viewer/compress.mjs viewer/w3.glb writes w3_pad.glb and so on, then removes w3.glb
 // Positions become whole numbers of a small step, normals and tones 8-bit. Parts that differ only in colour share their shape, and all copies
-// of a part share one list of places. Then everything is packed with meshopt. No vertex or triangle is removed.
+// of a part share one list of places. Shapes get simpler versions of themselves to draw from far away. Then everything is packed with meshopt.
+// No vertex or triangle of the real shapes is removed.
 import { statSync, unlinkSync, writeFileSync } from "node:fs";
 import { Accessor, NodeIO, PropertyType } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { dedup, prune, quantize, reorder } from "@gltf-transform/functions";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
 // Positions are stored as 16-bit counts of a step: this one (m) for parts, a coarser one for meshes too wide for it, about 5 mm at 300 m.
 // Wider meshes than that (sea, beach, soil: 120 km) keep exact positions. Labels and plates lie 0.6 mm above what they are on: stay below that.
@@ -14,6 +15,14 @@ const MAX_WIDTH = 300;
 const MAX_ERROR = 0.005;
 // Their positions are only rounded, to these steps (m; x, height, z): the zeros that leaves pack well. Height is finer, to keep thin layers apart.
 const WIDE_STEP = [1 / 256, 1 / 2048, 1 / 256];
+
+// How far (m) the simpler shapes may be from the real one. Each is kept only if it saves this share of the triangles of the one before,
+// and at least this many, or if nothing is left: then the viewer need not draw it at all.
+const LOOSENESS = [0.05, 0.2, 0.7];
+const WORTH = 0.7, WORTH_COUNT = 100;
+// Simpler shapes may use a vertex whose normal is within this cosine of the triangle's own. Pipes with few sides so keep their round shading,
+// up to 60 degrees away; the normal of the next face of a box is 90 degrees away, and would light it from a wrong side.
+const ASKEW = 0.4;
 
 // The viewer loads the parts in this order, so the opening view comes first. "rest" gets every model that is not listed.
 const PARTS = {
@@ -24,7 +33,7 @@ const PARTS = {
 const listed = Object.values(PARTS).flatMap(names => names ?? []);
 
 const file = process.argv[2];
-await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO()
   .registerExtensions([EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization])
   .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
@@ -37,13 +46,13 @@ function width(accessor) {
   return Math.max(...hi.map((h, i) => h - lo[i]));
 }
 
-// x, y, z of every vertex of a mesh at the place m, in one flat array: an array per vertex runs out of memory on a scene this size
+// x, y, z of every vertex of a mesh's real shape at the place m, in one flat array: an array per vertex runs out of memory on a scene this size
 function worldPoints(node, m = node.getWorldMatrix()) {
-  const accessors = positions(node), e = [];
-  const points = new Float64Array(3 * accessors.reduce((n, a) => n + a.getCount(), 0));
+  const lists = node.getMesh().listPrimitives().map(p => [p.getAttribute("POSITION"), p.getExtras().vertices ?? p.getAttribute("POSITION").getCount()]), e = [];
+  const points = new Float64Array(3 * lists.reduce((n, [, count]) => n + count, 0));
   let at = 0;
-  for (const a of accessors) {
-    for (let i = 0; i < a.getCount(); i++) {
+  for (const [a, count] of lists) {
+    for (let i = 0; i < count; i++) {
       const [x, y, z] = a.getElement(i, e);
       for (let k = 0; k < 3; k++) points[at++] = m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k];
     }
@@ -74,6 +83,66 @@ function countSteps(mesh, nodes) {
     for (let k = 0; k < 3; k++) m[12 + k] += m[k] * middle[0] + m[4 + k] * middle[1] + m[8 + k] * middle[2];
     for (let k = 0; k < 12; k++) m[k] *= step;
     n.setMatrix(m);
+  }
+}
+
+// Simplifying joins corners that have the same place but belong to faces with other normals. Give each corner of a triangle the vertex at its
+// place that faces the way the triangle does. Where there is none, add one: a copy with a normal of its own.
+function relight(shape, points, normals, twins, added) {
+  const at = v => points.subarray(3 * v, 3 * v + 3), first = points.length / 3;
+  for (let i = 0; i < shape.length; i += 3) {
+    const [a, b, c] = [at(shape[i]), at(shape[i + 1]), at(shape[i + 2])];
+    const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, area = Math.hypot(x, y, z);
+    if (!area) continue;
+    for (let k = i; k < i + 3; k++) {
+      let best = -2, vertex = shape[k];
+      for (const v of twins.get(at(shape[k]).join())) {
+        const fit = (normals[3 * v] * x + normals[3 * v + 1] * y + normals[3 * v + 2] * z) / area;
+        if (fit > best + 1e-4) [best, vertex] = [fit, v];
+      }
+      if (best < ASKEW) {
+        const normal = [x, y, z].map(n => Math.round(n / area * 20) / 20), key = `${at(vertex).join()} ${normal.join()}`;   // neighbours share it
+        if (!added.has(key)) added.set(key, { copy: vertex, normal: normal.map(n => n / Math.hypot(...normal)), index: first + added.size });
+        vertex = added.get(key).index;
+      }
+      shape[k] = vertex;
+    }
+  }
+}
+
+// Add simpler shapes behind the real one in a mesh's index. They use the same vertices and a few more, so they cost little to store. The viewer
+// reads the primitive's "details", [count, error, count, error...] in the order of the index, and chooses by the error in pixels. Call this after countSteps.
+function simpler(mesh, nodes) {
+  const longest = m => Math.max(...[0, 4, 8].map(k => Math.hypot(m[k], m[k + 1], m[k + 2])));
+  const metres = Math.max(...nodes.map(n => longest(n.getWorldMatrix())));
+  for (const p of mesh.listPrimitives()) {
+    if (p.getAttribute("TEXCOORD_0")) continue;   // few and flat
+    const points = Float32Array.from(p.getAttribute("POSITION").getArray()), normals = p.getAttribute("NORMAL").getArray();
+    const real = Uint32Array.from(p.getIndices().getArray()), twins = Map.groupBy(new Set(real), v => points.subarray(3 * v, 3 * v + 3).join());
+    const shapes = [real], details = [{ start: 0, count: real.length, error: 0 }], added = new Map();
+    for (const error of LOOSENESS) {
+      // Permissive: nearly every edge here is a hard one, and those would otherwise all stay
+      const [shape] = MeshoptSimplifier.simplify(real, points, 3, 0, error / metres, ["ErrorAbsolute", "Prune", "Permissive"]);
+      const last = details.at(-1);
+      if (shape.length && shape.length > Math.min(last.count * (1 - WORTH), last.count - 3 * WORTH_COUNT)) continue;
+      relight(shape, points, normals, twins, added);
+      details.push({ start: last.start + last.count, count: shape.length, error });
+      shapes.push(shape);
+      if (!shape.length) break;
+    }
+    if (details.length === 1) continue;
+    const vertices = points.length / 3, more = [...added.values()];
+    for (const name of more.length ? p.listSemantics() : []) {
+      const a = p.getAttribute(name), size = a.getElementSize(), old = a.getArray(), array = new old.constructor((vertices + more.length) * size);
+      array.set(old);
+      more.forEach(({ copy, normal }, i) => array.set(name === "NORMAL" ? normal : old.subarray(copy * size, (copy + 1) * size), (vertices + i) * size));
+      p.setAttribute(name, a.clone().setArray(array));
+    }
+    const all = new (vertices + more.length > 65535 ? Uint32Array : Uint16Array)(details.at(-1).start + details.at(-1).count);
+    shapes.forEach((shape, i) => all.set(shape, details[i].start));
+    p.setIndices(p.getIndices().clone().setArray(all))
+      .setExtras({ ...p.getExtras(), vertices, details: details.flatMap(({ count, error }) => [count, error]) });
   }
 }
 
@@ -196,7 +265,10 @@ async function writePart(out, names) {
     .map(n => ({ node: n, exact: positions(n).map(rounded) }));
   const users = Map.groupBy(meshNodes(doc), n => n.getMesh());
   for (const { node } of wide) users.delete(node.getMesh());
-  for (const [mesh, nodes] of users) countSteps(mesh, nodes);
+  for (const [mesh, nodes] of users) {
+    countSteps(mesh, nodes);
+    simpler(mesh, nodes);
+  }
   for (const { node, exact } of wide) node.getMesh().listPrimitives().forEach((p, i) => p.setAttribute("POSITION", exact[i]));
   byteTones(doc);
   await doc.transform(quantize({ pattern: /^(NORMAL|TEXCOORD_\d)$/, quantizeNormal: 8, cleanup: false }));
