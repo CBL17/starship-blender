@@ -11,7 +11,8 @@ const layout = g => Object.keys(g.attributes).sort()
   .map(n => { const a = g.attributes[n]; return `${n} ${a.array.constructor.name} ${a.itemSize} ${a.normalized}`; }).join();
 
 const TOO_SMALL = 2;      // a mesh whose radius is under this many pixels is not drawn: far bolts and valves cost most and show least
-const LOOSE = 0.5;        // a simpler shape is drawn once it differs from the real one by less than this many pixels
+// A simpler shape is drawn once it differs from the real one by less than this many pixels. The viewer allows more while the camera moves.
+export const LOOSE = 0.5, detail = { loose: LOOSE };
 const SLICES = 64;        // depth steps for drawing near things first
 const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4(), sphere = new THREE.Sphere(), eye = new THREE.Vector3(), ahead = new THREE.Vector3();
 
@@ -48,7 +49,7 @@ class Batch extends THREE.BatchedMesh {
       const depth = (x - eye.x) * ahead.x + (y - eye.y) * ahead.y + (z - eye.z) * ahead.z;
       if (r < smallest * (flat ? 1 : Math.max(depth, 0))) continue;
       for (let k = 0; k < 24; k += 4) if (sides[k] * x + sides[k + 1] * y + sides[k + 2] * z + sides[k + 3] < -r) continue choose;
-      const { details } = shapes[info[i].geometryIndex], error = flat ? 0 : LOOSE * pixel * (depth - r);   // shadows keep every detail: they are drawn once
+      const { details } = shapes[info[i].geometryIndex], error = flat ? 0 : detail.loose * pixel * (depth - r);   // shadows keep every detail: they are drawn once
       let level = 0;
       while (level + 1 < details.length && details[level + 1].error <= error) level++;
       if (!details[level].count) continue;   // nothing of it is wide enough to see

@@ -119,6 +119,7 @@ function cut(axis, at, side) {
 // meshes(): every mesh that can be stood on or walked into, visible ones only
 export function makeSolid(meshes) {
   const placed = new Map(), blocks = new Map(), around = new THREE.Box3();
+  let edges = new Float64Array(0);   // of the boxes around the meshes in here: six numbers for each, to find the near ones fast
   let here = [], unread = [], seen = 0, held = 0, bottom = 0, top = 0, asked = 0, calls = 0, early = true;   // early: a block may still be made ahead of time in this frame; here: the meshes there are now; seen: tells one set of them from another
 
   function place(mesh) {
@@ -142,6 +143,8 @@ export function makeSolid(meshes) {
     seen = sum;
     for (const m of list) if (!placed.has(m)) placed.set(m, place(m));
     here = list.filter(m => !isSoft(m)).map(m => placed.get(m));
+    edges = new Float64Array(6 * here.length);
+    here.forEach(({ box }, i) => { box.min.toArray(edges, 6 * i); box.max.toArray(edges, 6 * i + 3); });
     bottom = Math.min(...here.map(({ box }) => box.min.y));
     top = Math.max(...here.map(({ box }) => box.max.y));
     unread = here.map(({ shape }) => shape).filter(shape => !shape.chunks);
@@ -154,8 +157,10 @@ export function makeSolid(meshes) {
     const box = new THREE.Box3(new THREE.Vector3(bx, by, bz).multiplyScalar(BLOCK), new THREE.Vector3(bx + 1, by + 1, bz + 1).multiplyScalar(BLOCK));
     box.expandByScalar(1e-4);
     const inner = new THREE.Box3(), list = [], cells = [];
-    for (const { shape, matrix, back, box: outer } of here) {
-      if (!outer.intersectsBox(box)) continue;
+    const { min, max } = box;
+    for (let m = 0, e = 0; m < here.length; m++, e += 6) {
+      if (edges[e] > max.x || edges[e + 3] < min.x || edges[e + 1] > max.y || edges[e + 4] < min.y || edges[e + 2] > max.z || edges[e + 5] < min.z) continue;
+      const { shape, matrix, back } = here[m];
       shape.near(inner.copy(box).expandByScalar(0.005).applyMatrix4(back), i => {
         shape.corner(i, a).applyMatrix4(matrix);
         shape.corner(i + 1, b).applyMatrix4(matrix);
