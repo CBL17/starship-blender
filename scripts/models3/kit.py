@@ -54,7 +54,13 @@ COL = {
     "soil": (0.54, 0.41, 0.31),
     "grass": (0.30, 0.33, 0.19),
     "sea": (0.055, 0.23, 0.40),
-    "beach": (0.74, 0.69, 0.58),
+    "surf": (0.055, 0.23, 0.40),  # sea with breaking waves; materials.py adds the foam
+    "beach": (0.86, 0.765, 0.61),  # dry sand
+    "bank": (0.74, 0.69, 0.58),  # sand banked against the pad's kerb
+    "cream": (0.74, 0.69, 0.58),  # painted container
+    "duneGrass": (0.40, 0.44, 0.23),  # sea oats and cordgrass; plant colours are guesses
+    "duneStraw": (0.70, 0.60, 0.38),
+    "duneLeaf": (0.30, 0.38, 0.19),
     "yellow": (0.75, 0.55, 0.1),
     "orange": (0.80, 0.30, 0.10),
     "blue": (0.12, 0.25, 0.5),

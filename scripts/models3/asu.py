@@ -533,7 +533,7 @@ def compressor_hall(K):
         K.mat("rust").tube((a, b, 0.3), (a, b, 0.36), 0.5, 24)
     container(K, (459.1, 349.7), 69.3, 6.06, "grey")
     container(K, (463.3, 360.6), 69.3, 7.3, "grey", office=True)
-    container(K, (467.4, 319.2), -20.0, 12.19, "beach", opened=True)
+    container(K, (467.4, 319.2), -20.0, 12.19, "cream", opened=True)
 
 
 def cut_pipe(K, p, d, r, long, short, up=(0, 0, 1), n=24):

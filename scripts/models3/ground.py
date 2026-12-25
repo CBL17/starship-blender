@@ -10,7 +10,9 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
+from coast import Coast, gradients, refine, smooth
 from kit import COL, Kit, V, unit
+from materials import EDGE, LAND, linear
 from mount import PIT, YAW
 from production_plan import offset
 from site_plan import FENCE, ISLAND, ISLAND_R, KERBED, LOT, PAD, ROAD, ROUNDABOUT
@@ -18,23 +20,40 @@ from site_plan import FENCE, ISLAND, ISLAND_R, KERBED, LOT, PAD, ROAD, ROUNDABOU
 R_ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 COL.update({"kerbPaint": (0.55, 0.47, 0.31)})  # yellow paint under dust
 SURFACE = -0.1  # top of the road
-TERRAIN = {"sea", "beach", "sand", "soil", "scrub", "grass", "mud", "pond", "fill", "foam"}
+TERRAIN = {"sea", "beach", "sand", "soil", "scrub", "grass", "mud", "pond", "fill"}
+BLEND = [
+    "beach",
+    "sand",
+    "soil",
+    "scrub",
+    "grass",
+    "fill",
+]  # these run into each other; mud and water have edges
+EARTH = 2 * 6.371e6
+
+
+def load():
+    """East, north, height per point; borders as (points, class left, class right); names; rotation"""
+    data = np.load(R_ + "/work/sat/terrain.npz")
+    v = np.cumsum(data["verts"], 0) * (0.1, 0.1, 0.01)
+    runs = np.split(np.cumsum(data["runs"]), np.cumsum(data["borders"][:, 0])[:-1])
+    chains = [(r.tolist(), a, b) for r, (_, a, b) in zip(runs, data["borders"].tolist())]
+    return v, chains, [str(c) for c in data["classes"]], data["rotation"]
 
 
 def terrain(K, hole):
-    """Land, water and sea as one sheet; `hole` (4 corners) is left open for the flame trench."""
-    data = np.load(R_ + "/work/sat/terrain.npz")
-    names = [str(c) for c in data["classes"]]
-    v = np.cumsum(data["verts"], 0) * (0.1, 0.1, 0.01)  # east, north, height
-    xy = v[:, :2] @ data["rotation"].T
-    runs = np.cumsum(data["runs"])
+    """Land, water and sea as one sheet; `hole` (4 corners) is left open for the flame trench.
+
+    Returns per class what makes its borders soft: the normals of the whole sheet, and how much the colour
+    of each vertex differs from the class's own."""
+    v, chains, names, turn = load()
+    coast = Coast(v, chains, names, turn)
+    v, chains = coast.reshape(v, chains)
+    xy = v[:, :2] @ turn.T
     edges, sides = [], []  # class borders, and the class on the left and right of each piece
-    i = 0
-    for n, left, right in data["borders"].tolist():
-        r = runs[i : i + n].tolist()
-        i += n
+    for r, left, right in chains:
         edges += zip(r, r[1:])
-        sides += [(left, right)] * (n - 1)
+        sides += [(left, right)] * (len(r) - 1)
     n = len(xy)
     P, out_edges, tris, from_vert, from_edge, _ = delaunay_2d_cdt(
         [Vector(p) for p in np.concatenate([xy, hole]).tolist()],
@@ -54,7 +73,6 @@ def terrain(K, hole):
     z = np.array([known[o[0]] if o else np.nan for o in from_vert])
     for k in np.nonzero(np.isnan(z))[0]:
         z[k] = np.nanmean(z[tris[(tris == k).any(1)]])
-    z -= (P**2).sum(1) / (2 * 6.371e6)
 
     # a triangle beside a border knows its class; the others share it with their neighbours
     border = {tuple(sorted(e)): o[0] for e, o in zip(out_edges, from_edge) if o}
@@ -84,15 +102,65 @@ def terrain(K, hole):
         tally[find(t), cls] += w
     cls = tally.argmax(1)[[find(t) for t in range(len(tris))]]
 
+    # finer relief in the dunes by the beach, without the spikes where the lidar's points are sparse
+    z = coast.calm(P @ turn, z, tris)
+    for longest in (6, 3.5):
+        P, z, tris, cls = refine(P, z, tris, cls, lambda p: coast.dunes(p @ turn) > 0, longest)
+    z += coast.hummocks(P @ turn)
+    z -= (P**2).sum(1) / EARTH
+
+    # colour at a vertex: the mean of the classes that meet there; far away the borders stay sharp
+    own = np.array([linear(COL[name]) for name in names])
+    soft = np.array([name in BLEND for name in names])
+    meets = np.zeros((len(P), len(names)), bool)
+    for k in range(3):
+        meets[tris[:, k], cls] = True
+    meets &= soft
+    mean = (meets @ own) / np.maximum(meets.sum(1), 1)[:, None]
+    near = 1 - smooth(900, 1500, np.hypot(*P.T))
+    edge = (meets.sum(1) > 1) * near
+    slope = gradients(P, z, tris)
+    normal = np.c_[-slope, np.ones(len(P))]
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+
     # leave the trench open
     hx, hy = unit(V(*hole[1]) - V(*hole[0])), unit(V(*hole[3]) - V(*hole[0]))
     mid = P[tris].mean(1) - hole[0]
     inside = (mid @ hx > 0) & (mid @ hx < math.dist(hole[0], hole[1]))
     inside &= (mid @ hy > 0) & (mid @ hy < math.dist(hole[0], hole[3]))
+    looks = {}
     for m, name in enumerate(names):
         t = tris[(cls == m) & ~inside]
+        if not len(t):
+            continue
         used, idx = np.unique(t, return_inverse=True)
         K.mat(name).add(np.c_[P[used], z[used]], idx.reshape(-1, 3).tolist())
+        looks[name] = normal[used], (mean[used] - own[m]) * near[used, None] * soft[m], edge[used] * soft[m]
+
+    v, faces, phase = coast.surf()
+    v[:, :2] = v[:, :2] @ turn.T
+    v[:, 2] -= (v[:, :2] ** 2).sum(1) / EARTH
+    K.mat("surf").add(v, faces.tolist(), phase.tolist())
+    return looks
+
+
+def soften(o, normals, tint, edge):
+    """Give the first vertices of a sheet the normals and colour shift that terrain() worked out."""
+    me = o.data
+    n = len(normals)
+    all_tints = np.zeros((len(me.vertices), 3), "f")
+    all_tints[:n] = tint
+    me.attributes.new(LAND, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", all_tints.ravel())
+    all_edges = np.zeros(len(me.vertices), "f")
+    all_edges[:n] = edge
+    me.attributes.new(EDGE, "FLOAT", "POINT").data.foreach_set("value", all_edges)
+    all_normals = np.empty(len(me.vertices) * 3, "f")
+    me.vertex_normals.foreach_get("vector", all_normals)
+    all_normals = all_normals.reshape(-1, 3)
+    all_normals[:n] = normals
+    if "sharp_edge" in me.attributes:  # Kit marks steep edges, which would split the vertices there
+        me.attributes.remove(me.attributes["sharp_edge"])
+    me.normals_split_custom_set_from_vertices(all_normals)
 
 
 BOLLARD_X = (-18.1, -16.2, -14.1, -12.1, -9.6, -6.6, -3.5, -0.5, 2.5, 5.6, 8.7, 11.0, 13.2, 15.3, 17.5)
@@ -289,7 +357,7 @@ def build():
     island(K)
     for sign in SIGNS:
         give_way(K, *sign)
-    terrain(K, H)
+    looks = terrain(K, H)
 
     # silt fence, spoil berm and north service lot (plan traced from f1/f150/f300)
     K.mat("black")
@@ -327,10 +395,13 @@ def build():
     root = K.done()
     # open sheets have no inside, so make their normals point up
     for o in root.children:
-        if o.data.materials[0].name in TERRAIN:
+        name = o.data.materials[0].name
+        if name in TERRAIN | {"surf"}:
             bm = bmesh.new()
             bm.from_mesh(o.data)
             bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0])
             bm.to_mesh(o.data)
             bm.free()
+        if name in looks:
+            soften(o, *looks[name])
     return root
